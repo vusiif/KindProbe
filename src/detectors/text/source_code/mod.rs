@@ -1,7 +1,10 @@
 mod devops_and_idl;
+mod idl_and_diagrams;
 mod infra_and_langs;
+mod infra_configs;
 mod pre_token;
 mod specialized_and_styles;
+mod specialized_extra;
 mod token_scan;
 
 use crate::model::{

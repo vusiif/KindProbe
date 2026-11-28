@@ -2,6 +2,7 @@ pub mod apk_manifest;
 pub mod cd_check;
 mod direct_reader;
 pub mod epub;
+mod ooxml_fast;
 pub mod opc;
 pub mod packages;
 pub mod schemas;
@@ -19,12 +20,12 @@ use crate::model::{
 use apk_manifest::ApkManifestStatus;
 use cd_check::precheck_zip_central_directory;
 use direct_reader::{
-    stream_zip_xml_bounded, try_detect_ooxml_from_cd_cache, verify_apk_manifest_direct,
-    DirectManifestOutcome, XmlPartSpec,
+    stream_zip_xml_bounded, verify_apk_manifest_direct, DirectManifestOutcome, XmlPartSpec,
 };
 use epub::check_epub_or_odf;
+use ooxml_fast::try_detect_ooxml_from_cd_cache;
 use opc::{parse_content_types, parse_package_relationships, resolve_target_path};
-use packages::{apply_apk, check_zip_packages_with_options};
+use packages::{apply_apk, check_cd_packages, check_zip_packages_with_options};
 use schemas::classify_ooxml_content_type;
 use xml::{verify_main_part_xml, MainPartXmlOutcome};
 
@@ -235,124 +236,7 @@ pub fn detect_zip_ooxml<R: Read + Seek>(
                 .evidence
                 .push(EvidenceItem::new("zip.central_directory"));
 
-            // 1b. Android App Bundle (AAB): BundleConfig.pb
-            if cd_check.has_aab_bundle {
-                report.identification = Identification::Format;
-                report.format_id = Some("aab".to_string());
-                report.category = "package".to_string();
-                report.container_id = Some("zip".to_string());
-                report.verification = Verification::Structure;
-                report.inspection = Inspection::Complete;
-                report.recommended_extension = Some("aab".to_string());
-                report.accepted_extensions = vec!["aab".to_string()];
-                report.evidence.push(EvidenceItem::new("zip.aab.bundle"));
-                return Ok(report);
-            }
-
-            // 2. iOS Application Archive (IPA): Payload/*.app/Info.plist
-            if cd_check.has_ipa_payload {
-                report.identification = Identification::Format;
-                report.format_id = Some("ipa".to_string());
-                report.category = "package".to_string();
-                report.container_id = Some("zip".to_string());
-                report.verification = Verification::Structure;
-                report.inspection = Inspection::Complete;
-                report.recommended_extension = Some("ipa".to_string());
-                report.accepted_extensions = vec!["ipa".to_string()];
-                report.evidence.push(EvidenceItem::new("zip.ipa.payload"));
-                return Ok(report);
-            }
-
-            // 3. Java Archive (JAR): META-INF/MANIFEST.MF
-            if cd_check.has_jar_manifest {
-                report.identification = Identification::Format;
-                report.format_id = Some("jar".to_string());
-                report.category = "package".to_string();
-                report.container_id = Some("zip".to_string());
-                report.verification = Verification::Structure;
-                report.inspection = Inspection::Complete;
-                report.recommended_extension = Some("jar".to_string());
-                report.accepted_extensions =
-                    vec!["jar".to_string(), "war".to_string(), "ear".to_string()];
-                report.evidence.push(EvidenceItem::new("zip.jar.manifest"));
-                return Ok(report);
-            }
-
-            // 4. Keyhole Markup Zip (KMZ): doc.kml
-            if cd_check.has_kmz_kml {
-                report.identification = Identification::Format;
-                report.format_id = Some("kmz".to_string());
-                report.category = "geospatial".to_string();
-                report.container_id = Some("zip".to_string());
-                report.verification = Verification::Structure;
-                report.inspection = Inspection::Complete;
-                report.recommended_extension = Some("kmz".to_string());
-                report.accepted_extensions = vec!["kmz".to_string(), "kml".to_string()];
-                report.evidence.push(EvidenceItem::new("zip.kmz.kml"));
-                return Ok(report);
-            }
-
-            // 4b. NumPy NPZ archive: contains *.npy arrays
-            if cd_check.has_npz_array {
-                report.identification = Identification::Format;
-                report.format_id = Some("npz".to_string());
-                report.category = "scientific".to_string();
-                report.container_id = Some("zip".to_string());
-                report.verification = Verification::Structure;
-                report.inspection = Inspection::Complete;
-                report.recommended_extension = Some("npz".to_string());
-                report.accepted_extensions = vec!["npz".to_string()];
-                report.evidence.push(EvidenceItem::new("zip.npz.array"));
-                return Ok(report);
-            }
-
-            // 4c. Python Wheel (.whl), VS Code Extension (.vsix), NuGet (.nupkg), Firefox Add-on (.xpi)
-            if cd_check.has_whl_dist_info {
-                report.identification = Identification::Format;
-                report.format_id = Some("whl".to_string());
-                report.category = "package".to_string();
-                report.container_id = Some("zip".to_string());
-                report.verification = Verification::Structure;
-                report.inspection = Inspection::Complete;
-                report.recommended_extension = Some("whl".to_string());
-                report.accepted_extensions = vec!["whl".to_string()];
-                report.evidence.push(EvidenceItem::new("zip.whl.wheel"));
-                return Ok(report);
-            }
-            if cd_check.has_vsix_manifest {
-                report.identification = Identification::Format;
-                report.format_id = Some("vsix".to_string());
-                report.category = "package".to_string();
-                report.container_id = Some("zip".to_string());
-                report.verification = Verification::Structure;
-                report.inspection = Inspection::Complete;
-                report.recommended_extension = Some("vsix".to_string());
-                report.accepted_extensions = vec!["vsix".to_string()];
-                report.evidence.push(EvidenceItem::new("zip.vsix.manifest"));
-                return Ok(report);
-            }
-            if cd_check.has_nupkg_nuspec {
-                report.identification = Identification::Format;
-                report.format_id = Some("nupkg".to_string());
-                report.category = "package".to_string();
-                report.container_id = Some("zip".to_string());
-                report.verification = Verification::Structure;
-                report.inspection = Inspection::Complete;
-                report.recommended_extension = Some("nupkg".to_string());
-                report.accepted_extensions = vec!["nupkg".to_string()];
-                report.evidence.push(EvidenceItem::new("zip.nupkg.nuspec"));
-                return Ok(report);
-            }
-            if cd_check.has_xpi_manifest {
-                report.identification = Identification::Format;
-                report.format_id = Some("xpi".to_string());
-                report.category = "package".to_string();
-                report.container_id = Some("zip".to_string());
-                report.verification = Verification::Structure;
-                report.inspection = Inspection::Complete;
-                report.recommended_extension = Some("xpi".to_string());
-                report.accepted_extensions = vec!["xpi".to_string()];
-                report.evidence.push(EvidenceItem::new("zip.xpi.manifest"));
+            if check_cd_packages(&cd_check, &mut report) {
                 return Ok(report);
             }
 

@@ -5,6 +5,7 @@ use crate::budget::DetectOptions;
 use crate::model::{DetectionReport, EvidenceItem, Identification, Inspection, Verification};
 
 use super::apk_manifest::{verify_apk_manifest_stream, ApkManifestStatus};
+use super::cd_check::ZipCdPreCheckResult;
 
 pub(super) fn apply_apk(report: &mut DetectionReport, has_dex: bool) {
     apply_pkg(report, "apk", "package", "apk", &["apk", "xapk"]);
@@ -12,6 +13,97 @@ pub(super) fn apply_apk(report: &mut DetectionReport, has_dex: bool) {
     if has_dex {
         report.evidence.push(EvidenceItem::new("zip.apk.dex"));
     }
+}
+
+type CdPkgSpec<'a> = (bool, &'a str, &'a str, &'a str, &'a [&'a str], &'a str);
+
+pub(super) fn check_cd_packages(
+    cd_check: &ZipCdPreCheckResult,
+    report: &mut DetectionReport,
+) -> bool {
+    let specs: &[CdPkgSpec<'_>] = &[
+        (
+            cd_check.has_aab_bundle,
+            "aab",
+            "package",
+            "aab",
+            &["aab"],
+            "zip.aab.bundle",
+        ),
+        (
+            cd_check.has_ipa_payload,
+            "ipa",
+            "package",
+            "ipa",
+            &["ipa"],
+            "zip.ipa.payload",
+        ),
+        (
+            cd_check.has_jar_manifest,
+            "jar",
+            "package",
+            "jar",
+            &["jar", "war", "ear"],
+            "zip.jar.manifest",
+        ),
+        (
+            cd_check.has_kmz_kml,
+            "kmz",
+            "geospatial",
+            "kmz",
+            &["kmz", "kml"],
+            "zip.kmz.kml",
+        ),
+        (
+            cd_check.has_npz_array,
+            "npz",
+            "scientific",
+            "npz",
+            &["npz"],
+            "zip.npz.array",
+        ),
+        (
+            cd_check.has_whl_dist_info,
+            "whl",
+            "package",
+            "whl",
+            &["whl"],
+            "zip.whl.wheel",
+        ),
+        (
+            cd_check.has_vsix_manifest,
+            "vsix",
+            "package",
+            "vsix",
+            &["vsix"],
+            "zip.vsix.manifest",
+        ),
+        (
+            cd_check.has_nupkg_nuspec,
+            "nupkg",
+            "package",
+            "nupkg",
+            &["nupkg"],
+            "zip.nupkg.nuspec",
+        ),
+        (
+            cd_check.has_xpi_manifest,
+            "xpi",
+            "package",
+            "xpi",
+            &["xpi"],
+            "zip.xpi.manifest",
+        ),
+    ];
+
+    for &(matched, fid, cat, rec, exts, evidence) in specs {
+        if matched {
+            apply_pkg(report, fid, cat, rec, exts);
+            report.evidence.push(EvidenceItem::new(evidence));
+            return true;
+        }
+    }
+    false
 }
 
 /// Inspects ZIP archive for package derivatives: APK, IPA, JAR, or KMZ using default budgets.

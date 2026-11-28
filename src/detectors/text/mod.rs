@@ -5,6 +5,7 @@ pub mod json;
 pub mod plain;
 pub mod source_code;
 pub mod xml_html;
+mod xml_subformats;
 
 use config::probe_config_core;
 use csv::probe_csv_or_tsv_core;

@@ -1,0 +1,277 @@
+use std::io::{Read, Seek, SeekFrom};
+
+use super::cfb::{detect_cfb, CFB_MAGIC};
+use super::dmg::{probe_dmg_header_at_exact_eof, probe_dmg_stream_core};
+use super::fast_path::{probe_fast_path, probe_fast_path_core, FastPathCoreOutcome};
+use super::signatures::{
+    probe_signatures, probe_signatures_core, SignatureMatch, SignatureMatchCore,
+};
+use super::zip_ooxml::detect_zip_ooxml;
+use super::{
+    can_probe_beyond_header, disks, text, truncated_candidate_str, truncated_report,
+    truncated_slice_report,
+};
+use crate::budget::{BudgetReader, DetectOptions};
+use crate::model::{
+    DetectError, DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection,
+    Verification, WarningItem,
+};
+
+enum HeaderReadOutcome {
+    Ready {
+        total_read: usize,
+        reached_eof: bool,
+    },
+    BudgetExceeded,
+}
+
+fn read_stream_header_and_rewind<R: Read + Seek>(
+    reader: &mut BudgetReader<R>,
+    header_buf: &mut [u8],
+    options: &DetectOptions,
+) -> Result<HeaderReadOutcome, DetectError> {
+    let mut total_read = 0;
+    let mut reached_eof = false;
+    while total_read < header_buf.len() {
+        match reader.read(&mut header_buf[total_read..]) {
+            Ok(0) => {
+                reached_eof = true;
+                break;
+            }
+            Ok(bytes) => total_read += bytes,
+            Err(e) => {
+                if reader.is_budget_exceeded() {
+                    return Ok(HeaderReadOutcome::BudgetExceeded);
+                }
+                return Err(DetectError::Io(e));
+            }
+        }
+    }
+
+    if !reached_eof
+        && options.max_source_bytes_read < options.initial_window_size
+        && total_read == options.max_source_bytes_read
+    {
+        let mut probe = [0u8; 1];
+        match reader.read(&mut probe) {
+            Ok(0) => reached_eof = true,
+            Ok(_) => {}
+            Err(e) => {
+                if reader.is_budget_exceeded() {
+                    return Ok(HeaderReadOutcome::BudgetExceeded);
+                }
+                return Err(DetectError::Io(e));
+            }
+        }
+    }
+
+    if let Err(e) = reader.seek(SeekFrom::Start(0)) {
+        if reader.is_budget_exceeded() {
+            return Ok(HeaderReadOutcome::BudgetExceeded);
+        }
+        return Err(DetectError::Io(e));
+    }
+
+    Ok(HeaderReadOutcome::Ready {
+        total_read,
+        reached_eof,
+    })
+}
+
+/// Zero-allocation stream detector returning DetectionCore directly for all non-ZIP/non-CFB formats.
+pub fn detect_stream_core<R: Read + Seek>(
+    reader: &mut BudgetReader<R>,
+    options: &DetectOptions,
+) -> Result<DetectionCore, DetectError> {
+    let header_cap = options
+        .initial_window_size
+        .min(options.max_source_bytes_read);
+    let mut stack_buf = [0u8; 4096];
+    let mut heap_buf;
+    let header_buf: &mut [u8] = if header_cap <= 4096 {
+        &mut stack_buf[..header_cap]
+    } else {
+        heap_buf = vec![0u8; header_cap];
+        &mut heap_buf[..]
+    };
+
+    let (total_read, reached_eof) =
+        match read_stream_header_and_rewind(reader, header_buf, options)? {
+            HeaderReadOutcome::Ready {
+                total_read,
+                reached_eof,
+            } => (total_read, reached_eof),
+            HeaderReadOutcome::BudgetExceeded => return Ok(DetectionCore::budget_exceeded()),
+        };
+    let header = &header_buf[..total_read];
+
+    if header.is_empty() {
+        return Ok(DetectionCore::empty());
+    }
+
+    match probe_fast_path_core(reader, header, options)? {
+        FastPathCoreOutcome::Core(core) => return Ok(core),
+        FastPathCoreOutcome::Report(rep) => return Ok(DetectionCore::from_report(&rep)),
+        FastPathCoreOutcome::None => (),
+    }
+
+    match probe_signatures_core(header) {
+        SignatureMatchCore::Confirmed(core) => return Ok(core),
+        SignatureMatchCore::Truncated(fmt) => {
+            return Ok(DetectionCore::truncated(truncated_candidate_str(fmt)));
+        }
+        SignatureMatchCore::None => (),
+    }
+
+    if header.len() >= 4 && (header.starts_with(b"PK\x03\x04") || header.starts_with(b"PK\x05\x06"))
+    {
+        let rep = detect_zip_ooxml(reader, options)?;
+        return Ok(DetectionCore::from_report(&rep));
+    } else if (header.len() >= 2 && header.starts_with(b"PK")) && header.len() < 4 {
+        return Ok(DetectionCore::truncated("zip"));
+    }
+
+    if header.len() >= 8 && header.starts_with(CFB_MAGIC) {
+        let rep = detect_cfb(reader, options)?;
+        return Ok(DetectionCore::from_report(&rep));
+    } else if header.len() >= 2 && header.starts_with(&[0xD0, 0xCF]) && header.len() < 8 {
+        return Ok(DetectionCore::truncated("cfb"));
+    }
+
+    if let Some(iso_core) = disks::probe_iso_buffer_core(header) {
+        return Ok(iso_core);
+    }
+
+    if let Some(core) = text::probe_text_core(header) {
+        return Ok(core);
+    }
+
+    if let Some(dmg_core) = probe_dmg_header_at_exact_eof(reader, header, reached_eof)? {
+        return Ok(dmg_core);
+    }
+
+    if !reached_eof {
+        if header.len() < (disks::iso::ISO_OFFSET as usize) + 6
+            && can_probe_beyond_header(reader.total_read_bytes(), options.max_source_bytes_read, 6)
+        {
+            if let Some(core) = disks::probe_iso_stream_core(reader) {
+                return Ok(core);
+            }
+        }
+
+        if can_probe_beyond_header(reader.total_read_bytes(), options.max_source_bytes_read, 8) {
+            if let Some(dmg_core) = probe_dmg_stream_core(reader) {
+                return Ok(dmg_core);
+            }
+        }
+    }
+
+    Ok(DetectionCore::unknown())
+}
+
+pub fn detect_stream<R: Read + Seek>(
+    reader: &mut BudgetReader<R>,
+    options: &DetectOptions,
+) -> Result<DetectionReport, DetectError> {
+    // Clamp header allocation to the readable budget ceiling (stack buffer up to 4 KiB)
+    let header_cap = options
+        .initial_window_size
+        .min(options.max_source_bytes_read);
+    let mut stack_buf = [0u8; 4096];
+    let mut heap_buf;
+    let header_buf: &mut [u8] = if header_cap <= 4096 {
+        &mut stack_buf[..header_cap]
+    } else {
+        heap_buf = vec![0u8; header_cap];
+        &mut heap_buf[..]
+    };
+    let (total_read, reached_eof) =
+        match read_stream_header_and_rewind(reader, header_buf, options)? {
+            HeaderReadOutcome::Ready {
+                total_read,
+                reached_eof,
+            } => (total_read, reached_eof),
+            HeaderReadOutcome::BudgetExceeded => {
+                return Ok(DetectionCore::budget_exceeded()
+                    .to_report(Default::default(), ExtensionStatus::Undetermined));
+            }
+        };
+    let header = &header_buf[..total_read];
+
+    if header.is_empty() {
+        return Ok(
+            DetectionCore::empty().to_report(Default::default(), ExtensionStatus::Undetermined)
+        );
+    }
+
+    if let Some(rep) = probe_fast_path(reader, header, options)? {
+        return Ok(rep);
+    }
+
+    match probe_signatures(header) {
+        SignatureMatch::Confirmed(rep) => return Ok(*rep),
+        SignatureMatch::Truncated(fmt) => return Ok(truncated_report(fmt, 0)),
+        SignatureMatch::None => (),
+    }
+
+    if header.len() >= 4 && (header.starts_with(b"PK\x03\x04") || header.starts_with(b"PK\x05\x06"))
+    {
+        return detect_zip_ooxml(reader, options);
+    } else if (header.len() >= 2 && header.starts_with(b"PK")) && header.len() < 4 {
+        return Ok(truncated_slice_report("zip", 0));
+    }
+
+    if header.len() >= 8 && header.starts_with(CFB_MAGIC) {
+        return detect_cfb(reader, options);
+    } else if header.len() >= 2 && header.starts_with(&[0xD0, 0xCF]) && header.len() < 8 {
+        return Ok(truncated_slice_report("cfb", 0));
+    }
+
+    if let Some(rep) = disks::probe_iso_buffer(header).into_report() {
+        return Ok(rep);
+    }
+
+    if let Some(rep) = text::probe_text(header) {
+        return Ok(rep);
+    }
+
+    if let Some(dmg_core) = probe_dmg_header_at_exact_eof(reader, header, reached_eof)? {
+        return Ok(dmg_core.to_report(Default::default(), ExtensionStatus::Undetermined));
+    }
+
+    if !reached_eof {
+        if header.len() < (disks::iso::ISO_OFFSET as usize) + 6
+            && can_probe_beyond_header(reader.total_read_bytes(), options.max_source_bytes_read, 6)
+        {
+            if let Some(rep) = disks::probe_iso_stream(reader) {
+                return Ok(rep);
+            }
+        }
+
+        if can_probe_beyond_header(reader.total_read_bytes(), options.max_source_bytes_read, 8) {
+            if let Some(dmg_core) = probe_dmg_stream_core(reader) {
+                return Ok(dmg_core.to_report(Default::default(), ExtensionStatus::Undetermined));
+            }
+        }
+    }
+
+    Ok(DetectionReport {
+        schema_version: 1,
+        format_id: None,
+        category: "unknown".to_string(),
+        container_id: None,
+        identification: Identification::Unknown,
+        verification: Verification::None,
+        inspection: Inspection::Complete,
+        recommended_extension: None,
+        accepted_extensions: Vec::new(),
+        extension_status: ExtensionStatus::Undetermined,
+        evidence: Vec::new(),
+        warnings: vec![WarningItem::new(
+            "format.unknown",
+            "No matching signature or structural evidence found",
+        )],
+        stats: Default::default(),
+        candidates: None,
+    })
+}
