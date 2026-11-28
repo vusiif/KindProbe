@@ -105,7 +105,7 @@ enum DirectEntryOutcome<T> {
 }
 
 pub(super) enum DirectManifestOutcome {
-    Done(super::packages::ApkManifestStatus),
+    Done(super::apk_manifest::ApkManifestStatus),
     Fallback,
 }
 
@@ -132,7 +132,7 @@ pub(super) fn verify_apk_manifest_direct<R: Read + Seek>(
                     "Total source read budget exceeded during detection",
                 ));
                 return Ok(DirectManifestOutcome::Done(
-                    super::packages::ApkManifestStatus::BudgetExceeded,
+                    super::apk_manifest::ApkManifestStatus::BudgetExceeded,
                 ));
             }
             return Ok(DirectManifestOutcome::Fallback);
@@ -145,7 +145,7 @@ pub(super) fn verify_apk_manifest_direct<R: Read + Seek>(
                     "Total source read budget exceeded during detection",
                 ));
                 return Ok(DirectManifestOutcome::Done(
-                    super::packages::ApkManifestStatus::BudgetExceeded,
+                    super::apk_manifest::ApkManifestStatus::BudgetExceeded,
                 ));
             }
             return Err(e);
@@ -154,8 +154,8 @@ pub(super) fn verify_apk_manifest_direct<R: Read + Seek>(
 
     let compressed = (&mut *reader).take(meta.compressed_size as u64);
     let status = match meta.compression_method {
-        0 => super::packages::verify_apk_manifest_stream(compressed, options, report),
-        8 => super::packages::verify_apk_manifest_stream(
+        0 => super::apk_manifest::verify_apk_manifest_stream(compressed, options, report),
+        8 => super::apk_manifest::verify_apk_manifest_stream(
             direct_deflate_decoder(compressed, meta.compressed_size),
             options,
             report,
@@ -163,7 +163,7 @@ pub(super) fn verify_apk_manifest_direct<R: Read + Seek>(
         _ => return Ok(DirectManifestOutcome::Fallback),
     };
 
-    if status != super::packages::ApkManifestStatus::Valid && reader.is_budget_exceeded() {
+    if status != super::apk_manifest::ApkManifestStatus::Valid && reader.is_budget_exceeded() {
         report.inspection = Inspection::Limited;
         if !report
             .warnings
@@ -176,7 +176,7 @@ pub(super) fn verify_apk_manifest_direct<R: Read + Seek>(
             ));
         }
         return Ok(DirectManifestOutcome::Done(
-            super::packages::ApkManifestStatus::BudgetExceeded,
+            super::apk_manifest::ApkManifestStatus::BudgetExceeded,
         ));
     }
 

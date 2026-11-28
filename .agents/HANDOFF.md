@@ -1,11 +1,12 @@
 # KindProbe Handoff
 
 ## [已完成] (Completed)
-- Fixed batch worker-panic deadlock (`src/cli/batch.rs`), Reader 4,096-byte DMG EOF detection (`src/detectors/mod.rs`), strict AXML node validation + 2-arg `check_zip_packages` API compatibility (`src/detectors/zip_ooxml/packages.rs`).
-- Tightened plain-XML `AndroidManifest.xml` validation (`validate_plain_xml_manifest` in `src/detectors/zip_ooxml/packages.rs`) to enforce `check_end_names`, require exactly one closed `<manifest>` root element (`root_count == 1 && root_valid && root_closed && depth == 0`), and added negative regression tests for unclosed `<manifest>` and dual-root XML manifests (`tests/test_packages_and_audio_extended.rs`).
+- Split monolithic `src/cli/batch.rs` (1,183 lines) into focused submodules under `src/cli/batch/`: `mod.rs`, `format.rs`, `queue.rs`, `walker.rs`, and `tests.rs`.
+- Extracted `src/detectors/zip_ooxml/apk_manifest.rs` from `src/detectors/zip_ooxml/packages.rs` (shrinking `packages.rs` from 593 lines to ~140 lines).
+- Deduplicated `probe_signatures` in `src/detectors/signatures.rs` to delegate directly to `probe_signatures_core`, removing ~250 lines of duplicated dispatch logic.
 
 ## [当前状态] (Current State)
-- Verification running after plain-XML manifest hardening; will auto-commit once checks pass.
+- Full fmt / clippy / test verification running on slimmed layout.
 
 ## [待办与阻塞] (Blockers & Next Steps)
-- Push to remote when requested by user.
+- Continue slimming other large modules (`src/detectors/mod.rs`, `src/model.rs`, etc.) or push when requested.

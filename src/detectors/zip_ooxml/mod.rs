@@ -1,3 +1,4 @@
+pub mod apk_manifest;
 pub mod cd_check;
 mod direct_reader;
 pub mod epub;
@@ -15,6 +16,7 @@ use crate::model::{
     Verification, WarningItem,
 };
 
+use apk_manifest::ApkManifestStatus;
 use cd_check::precheck_zip_central_directory;
 use direct_reader::{
     stream_zip_xml_bounded, try_detect_ooxml_from_cd_cache, verify_apk_manifest_direct,
@@ -22,7 +24,7 @@ use direct_reader::{
 };
 use epub::check_epub_or_odf;
 use opc::{parse_content_types, parse_package_relationships, resolve_target_path};
-use packages::{apply_apk, check_zip_packages_with_options, ApkManifestStatus};
+use packages::{apply_apk, check_zip_packages_with_options};
 use schemas::classify_ooxml_content_type;
 use xml::{verify_main_part_xml, MainPartXmlOutcome};
 
