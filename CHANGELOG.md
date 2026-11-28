@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.2.1] - 2026-11-28
+
+### Fixes
+
+- Run batch workers concurrently, preserve JSONL output order, bound queued work, and report worker and output failures.
+- Align slice and reader detection at source-budget boundaries, including DMG trailers at the end of the header window.
+- Check CFB directory limits before parsing the compound file and validate APK manifests in both binary and plain XML. APK identification allows packages without DEX files.
+
+### Performance
+
+- Select discriminating signature bytes at compile time to reduce the candidates checked in dense rule buckets.
+- Size direct Deflate input buffers to the compressed ZIP member, reducing allocation for small OOXML parts and APK manifests.
+
+### Maintenance
+
+- Split the batch CLI, detection API, report model, and container and text parsers into focused modules.
+
 ## [0.2.0] - 2026-11-27
 
 ### Performance
