@@ -81,6 +81,10 @@
 - 默认**只减不增**依赖。确需新增时，先问用户，并说明用途、许可和替代方案。
 - 许可保持 GPL-3.0-or-later。从外部来源取得的签名或数据（例如 `tools/data/tika-mimetypes.xml`，Apache-2.0），必须在 `research/signature_sources.md` 中记录来源和许可；导出的规则表若含这类数据，要在 `seedarc/PROVENANCE.md` 中列明。
 - 不得联网下载数据、样本或工具，除非用户为那一次下载明确同意。
+- 导出 `ruleset_id` 要用的 SHA-256（2026-11-29 补充）：
+  - 在 `seedarc-export` 里手写，纯 safe Rust，不引入 `sha2`。
+  - 必须通过 FIPS 180-4 的标准向量：空串、`"abc"`、448 位那条、100 万个 `'a'`。
+  - 至少一次用系统工具（`sha256sum` 或 `certutil`）对规范化后的字节做交叉核对，并写进报告。
 
 ### 2.5 诚实报告
 
@@ -101,9 +105,9 @@
 ### 3.2 可以删去的（删去，不必保留开关）
 
 - OOXML / ODF / EPUB / APK / IPA / JAR 的严格判别（`[Content_Types].xml`、关系、根元素、清单）。这些文件统一报告为 ZIP 容器加第 4.3 节的条目统计。
-  - 例外：如果用户另有指示，要把 APK、JAR、DOCX 当作不同格式报告，就保留"内部条目名"这一级的轻量判别，不做 XML 解析。
+  - 2026-11-29 已定：APK、JAR、DOCX 一律报告为 `zip`，不按内部条目名区分。SeedArc 只看条目统计。
 - CFB 里 DOC / XLS / PPT 的严格判别（FIB、BIFF、流联动）。统一报告为 CFB 容器加第 4.4 节的事实。
-- 文本子类型（JSON / YAML / TOML / CSV / TSV / XML / HTML / 各种源码语言）。统一报告为文本。
+- 文本子类型（JSON / YAML / TOML / CSV / TSV / XML / HTML / 各种源码语言、带 BOM 的 UTF-16）。统一报告为单一格式 `text`，`payload = none`。
 - 扩展名诊断、推荐扩展名、扩展名映射表（`src/extension/`）。
 - CLI 的多语言输出和人读的文本报告；CLI 只保留第 5 节导出工具需要的部分。
 - 随之可能删去的依赖：`quick-xml`、`cfb`，以及 `zip` 中只为严格判别服务的部分。`serde` 和 `serde_json` 可以保留，用于导出。
@@ -141,6 +145,18 @@
 
 一个格式的 `payload` 可以依赖它的事实，例如 ZIP 的条目统计。这时要写明判定规则，而且规则要在第 5 节的导出中可以复现。
 
+已定的几个大户格式（2026-11-29 补充）：
+- **PE**：
+  - 没有附加数据：`none`。
+  - 有附加数据：`mixed`，同时报告附加数据的事实。`payload` 不随 `overlay_format` 改变，怎么组合由 SeedArc 决定。
+- **ZIP**：按字节判定，不按条目数判定，依次检查：
+  1. `limited` 为真：`unknown`；
+  2. 0 个条目：`none`；
+  3. `stored_bytes == 0` 且有压缩条目：`compressed`；
+  4. `compressed_bytes == 0`：`none`；
+  5. 其余情况：`mixed`。
+- **ISO 9660 镜像**：一律 `mixed`。
+
 ### 4.3 必须报告的容器事实
 
 1. **ZIP 类**（ZIP、APK、JAR、DOCX 等所有以 ZIP 为容器的格式）：从中央目录读出
@@ -148,7 +164,7 @@
    - `stored_entries` 和 `stored_bytes`：method 0，按未压缩大小计；
    - `compressed_entries` 和 `compressed_bytes`：method ≠ 0，按压缩后大小计。
 
-   中央目录必须完全落在读取额度之内；否则 `limited = true`，统计字段为 null，不得估算。条目数、目录大小都要有上限（沿用 `max_entries`）。
+   中央目录必须完全落在 `tail` 内，或者落在第 5.3 节那一次专用的中央目录读取之内（上限 `budget.zip_directory_bytes`）；否则 `limited = true`，统计字段为 null，`payload = unknown`，不得估算。条目数、目录大小都要有上限（沿用 `max_entries`）。
 2. **PE 附加数据（overlay）**：用节表算出最后一个节的结束位置。如果文件更长，报告
    - `overlay_offset`、`overlay_size`；
    - `overlay_format`：在 `overlay_offset` 处按本规则集识别出的格式（7z、zip、cab、NSIS、Inno Setup 等），或 null。
@@ -198,7 +214,8 @@
   "schema": "kindprobe-seedarc-rules/1",
   "source": {"kindprobe": "<版本>", "commit": "<提交号>"},
   "ruleset_id": "sha256:…",
-  "budget": {"head": 65536, "tail": 65536, "extra_reads": 2, "extra_read_bytes": 4096},
+  "budget": {"head": 65536, "tail": 65536, "extra_reads": 2, "extra_read_bytes": 4096,
+             "zip_directory_bytes": 1048576},
   "formats": [{"id": "jpeg", "container": null, "payload": "compressed"}],
   "rules": [
     {"order": 0, "id": "<稳定的规则 ID>", "format": "jpeg",
@@ -221,6 +238,10 @@
   - 它有哪些上限。
 
   写到的程度，要让一个只看这份文档的 C++ 程序员能写出结果完全相同的实现。检查的算法一旦改变，就要升 `version`。
+- **现有的非掩码检测器**（2026-11-29 补充），按下面的顺序处理：
+  1. 能改写成纯 `match` 的，就改写。例如 DMG 的 `koly` 在倒数第 512 字节处，用一条尾部规则即可。
+  2. 改写不了的，做成命名检查。例如 `mp3_frame_sync`（MP3 必须保留）、`tar_header_checksum`、`text_utf8`。
+  3. 启发式检查只能用整数规则，不得用浮点打分。两样都做不到的，就删掉，并在报告里列出删了什么。
 - `formats` 按 `id` 排序，`rules` 按 `order` 排序，`checks` 按 `name` 排序。
 
 ### 5.3 额外读取
@@ -230,6 +251,12 @@
 - 一次识别最多 `budget.extra_reads` 次，每次最多 `budget.extra_read_bytes` 字节；
 - 偏移必须只由 `head`、`tail`、`size` 确定性地算出，并在 `CHECKS.md` 中写明算法；
 - 测试向量中要包含这些额外读到的字节（5.4 节）。
+- **ZIP 中央目录的专用读取**（2026-11-29 补充）：
+  - 每次识别最多读一次，最多 `budget.zip_directory_bytes` 字节，默认 1 MiB；它**不计入** `extra_reads`。
+  - 偏移和长度只取自 `tail` 里的 EOCD；有 ZIP64 时取 ZIP64 EOCD。
+  - 中央目录已经完全在 `tail` 内时，不做这次读取。
+  - 超过上限，或者偏移、长度越界、不自洽时：`limited = true`。
+  - 向量至少要覆盖三种情况：中央目录在 64 KiB 以内、在 64 KiB 到 1 MiB 之间、超过 1 MiB。
 
 ### 5.4 `seedarc/vectors.jsonl`
 
