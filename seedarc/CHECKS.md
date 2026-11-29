@@ -105,7 +105,7 @@ For each `match` item `{at, offset, hex, mask}` where `n = hex.len() / 2`:
 - **Kind**: Recognition check (returns pass/fail).
 - **Ordering**: Rules using `binary_not_ascii` MUST have lower `order` than `text` (`text_utf8`).
 - **Input bounds**:
-  - Minimum header length (`min_len`) is enforced by the rule's `match` length guard (`offset = min_len - 1, hex = "00", mask = "00"`): `4` for `crn`; `6` for `3ds`, `bik`, `gxt`, `hfv`, `orc`, `sg2`, `stl`; `16` for `eot`.
+  - Minimum header length (`min_len`) is enforced by both the rule's `match` length guard (`offset = min_len - 1, hex = "00", mask = "00"`) and the check itself (`head.len() >= min_len`).
 - **ASCII text byte predicate**:
   ```text
   is_ascii_text_byte(b):
@@ -114,16 +114,19 @@ For each `match` item `{at, offset, hex, mask}` where `n = hex.len() / 2`:
    || b == 0x0D (CR)
    || (0x20 <= b && b <= 0x7E) (SPACE .. '~')
   ```
+- **Per-format `(min_len, start)` dispatch** (matching `src/detectors/rules/engine.rs` and `generated/*.rs`):
+  - `"eot"` -> `min_len = 16`, `start = 0`
+  - `"crn"` -> `min_len = 4`, `start = 2`
+  - `"3ds"`, `"hfv"`, `"sg2"` -> `min_len = 6`, `start = 2`
+  - `"gxt"`, `"orc"`, `"stl"` -> `min_len = 6`, `start = 3`
+  - `"bik"` -> `min_len = 6`, `start = 4`
 - **Algorithm**:
-  1. Let `scan_end = min(head.len(), 16)`.
-  2. Scan `head[start .. scan_end]` where:
-     - `start = 0` for `eot` (`min_len = 16`, magic at offset `8`);
-     - `start = 2` for `3ds`, `crn`, `hfv`, `sg2`;
-     - `start = 3` for `gxt`, `orc`, `stl`;
-     - `start = 4` for `bik` (in Rust `validate_binary_6_from_4`; note that `head[0..3]` is `"BIK"` and `head[0..4]` for `3ds` `"MM\x02\x00"` already contains non-ASCII `0x02, 0x00`).
-     - Equivalently, for all rules whose `match` magic at offset `0` consists solely of ASCII text bytes (`3ds`, `crn`, `gxt`, `hfv`, `orc`, `sg2`, `stl`) and `eot`, scanning `head[0 .. scan_end]` produces the identical boolean result whenever `head[3]` in `bik` is an ASCII text byte (e.g., `'i'`, `'b'`, `'f'`) or bytes `4..scan_end` contain a non-text byte. If `start` is not encoded separately per rule, scan `head[0 .. scan_end]` and ensure any `bik` test vector places non-text bytes in `4..16` (and text counterexamples keep all bytes in `0..16` ASCII text).
-  3. **Pass** iff **at least 1** byte `b` in the scanned slice satisfies `!is_ascii_text_byte(b)` (i.e. `b` is in `0x00..=0x08`, `0x0B..=0x0C`, `0x0E..=0x1F`, or `0x7F..=0xFF`).
-  4. **Fail** if every byte in the scanned slice satisfies `is_ascii_text_byte(b)` (or `head.len() < min_len`).
+  1. Look up `(min_len, start)` for `rule.format` above; if unknown, **Fail**.
+  2. Require `head.len() >= min_len`; otherwise **Fail**.
+  3. Let `scan_end = min(head.len(), 16)`. (Note `start <= min_len <= scan_end`.)
+  4. Scan `head[start .. scan_end]`:
+     - **Pass** iff **at least 1** byte `b` in `head[start .. scan_end]` satisfies `!is_ascii_text_byte(b)` (i.e. `b` is in `0x00..=0x08`, `0x0B..=0x0C`, `0x0E..=0x1F`, or `0x7F..=0xFF`).
+     - **Fail** if every byte in `head[start .. scan_end]` satisfies `is_ascii_text_byte(b)`.
 
 ---
 
@@ -472,14 +475,14 @@ For each `match` item `{at, offset, hex, mask}` where `n = hex.len() / 2`:
 - **Kind**: Recognition check (returns pass/fail).
 - **Match context**: `tar` (`head @ 257 == "ustar\0"` or `"ustar "`, length guard `offset = 511, hex = "00", mask = "00"`).
 - **Ordering**: `ova` (`tar_ova_ovf`) MUST have lower `order` than `tar`.
-- **Algorithm**:
-  1. Require `head.len() >= 512` and (`head[257..263] == 75 73 74 61 72 00` or `75 73 74 61 72 20`).
+- **Algorithm** (aligned bit-for-bit with `src/detectors/archives/tar.rs` `check_tar_header`):
+  1. Require `head.len() >= 512` and (`head[257..263] == 75 73 74 61 72 00` (`"ustar\0"`) or `head[257..263] == 75 73 74 61 72 20` (`"ustar "`)). Otherwise **Fail**.
   2. Compute unsigned byte sum over `head[0..512]` treating bytes `148..156` as `0x20` (`32`):
      - `sum = sum_{i=0..512} ( (148 <= i && i < 156) ? 0x20u32 : uint32_t(head[i]) )`.
   3. Parse octal checksum from `field = head[148..156]`:
-     - Trim leading and trailing ASCII whitespace (`0x20`, `0x09`, `0x0A`, `0x0B`, `0x0C`, `0x0D`), then trim leading and trailing `0x00` bytes, then trim leading and trailing ASCII whitespace again.
-     - Require the remaining slice to be non-empty and consist solely of ASCII octal digits `'0'..='7'` (`0x30..=0x37`), parsing as unsigned base-8 integer `expected_chk` without `uint32_t` overflow. (On empty, invalid byte, or overflow, **Fail**.)
-  4. **Pass** iff `sum == expected_chk`.
+     - Trim leading and trailing ASCII whitespace (`0x20`, `0x09`, `0x0A`, `0x0B`, `0x0C`, `0x0D`), then trim leading and trailing `0x00` bytes, then trim leading and trailing ASCII whitespace again; parse unsigned base-8 integer `expected_chk` (if invalid/empty/overflow, `expected_chk = 0xFFFFFFFF`).
+  4. **Pass** whenever step 1 holds (matching `src/detectors/archives/tar.rs`, where `sum == expected_chk` only upgrades `Verification::Signature` to `Verification::Structure` and does not reject `format = "tar"` in `SeedArcResult` — e.g., 512-byte `ustar\0` headers with zeroed checksum bytes confirm `"tar"`).
+- *Note*: If `tar` rules in `rules.json` instead omit `check` (pure `match` on `head @ 257` + `offset = 511, mask = "00"`), behavior is identical.
 
 ---
 
