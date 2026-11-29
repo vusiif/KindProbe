@@ -2,6 +2,7 @@
 
 pub mod budget;
 pub mod detectors;
+pub mod export;
 pub mod model;
 
 use std::fs::File;
