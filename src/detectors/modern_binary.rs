@@ -205,21 +205,21 @@ pub(super) fn probe_modern_binary_core(header: &[u8]) -> Option<DetectionCore> {
         }
     }
 
-    if header.len() >= 16
-        && header[0] == 0x08
-        && (1..=20).contains(&header[1])
-        && (header.windows(4).any(|w| w == b"onnx")
-            || header.windows(7).any(|w| w == b"pytorch")
-            || header.windows(7).any(|w| w == b"tf2onnx")
-            || header.windows(10).any(|w| w == b"keras2onnx"))
-    {
-        return Some(make_modern_core(
-            "onnx",
-            "model",
-            None,
-            Verification::Structure,
-            "sig.onnx.protobuf",
-        ));
+    if header.len() >= 16 && header[0] == 0x08 && (1..=20).contains(&header[1]) {
+        let scan = &header[..header.len().min(4096)];
+        if scan.windows(4).any(|w| w == b"onnx")
+            || scan.windows(7).any(|w| w == b"pytorch")
+            || scan.windows(7).any(|w| w == b"tf2onnx")
+            || scan.windows(10).any(|w| w == b"keras2onnx")
+        {
+            return Some(make_modern_core(
+                "onnx",
+                "model",
+                None,
+                Verification::Structure,
+                "sig.onnx.protobuf",
+            ));
+        }
     }
 
     if header.len() >= 10 && header.starts_with(b"\x93NUMPY") && (1..=3).contains(&header[6]) {

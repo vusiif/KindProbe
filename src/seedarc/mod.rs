@@ -12,6 +12,6 @@ pub use input::{
     DEFAULT_TAIL_BYTES, DEFAULT_ZIP_DIRECTORY_BYTES,
 };
 pub use model::{
-    detect_seedarc_reader, detect_seedarc_source, detect_seedarc_window, PayloadState,
-    SeedArcError, SeedArcResult,
+    detect_seedarc_reader, detect_seedarc_source, detect_seedarc_window, probe_overlay_format,
+    PayloadState, SeedArcError, SeedArcResult,
 };
