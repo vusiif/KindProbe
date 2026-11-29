@@ -2,6 +2,7 @@
 
 pub mod input;
 pub mod model;
+pub mod pe_cfb_facts;
 pub mod zip_facts;
 
 pub use input::{
