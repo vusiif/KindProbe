@@ -208,11 +208,11 @@ fn test_detect_generated_documents_and_archives() {
     assert_eq!(rep_mo.format_id.as_deref(), Some("mo"));
     assert_eq!(rep_mo.category, "translation");
 
-    // 10. SQL database script
+    // 10. SQL database script -> merges into text
     let sql_bytes = b"CREATE TABLE users (id INT PRIMARY KEY, name VARCHAR(255));\n";
     let rep_sql = detect_bytes(sql_bytes, &opts).expect("detect sql");
-    assert_eq!(rep_sql.format_id.as_deref(), Some("sql"));
-    assert_eq!(rep_sql.category, "database");
+    assert_eq!(rep_sql.format_id.as_deref(), Some("text"));
+    assert_eq!(rep_sql.category, "text");
 
     // 11. Geomview Object File Format 3D mesh (off)
     let off_bytes = b"OFF\n8 6 12\n";
@@ -226,17 +226,17 @@ fn test_detect_generated_documents_and_archives() {
     assert_eq!(rep_fb2.format_id.as_deref(), Some("fb2"));
     assert_eq!(rep_fb2.category, "document");
 
-    // 13. PHP Source Script (php / phtml)
+    // 13. PHP Source Script (php / phtml) -> merges into text
     let php_bytes = b"<?php echo 'Hello KindProbe'; ?>";
     let rep_php = detect_bytes(php_bytes, &opts).expect("detect php");
-    assert_eq!(rep_php.format_id.as_deref(), Some("php"));
-    assert_eq!(rep_php.category, "source");
+    assert_eq!(rep_php.format_id.as_deref(), Some("text"));
+    assert_eq!(rep_php.category, "text");
 
-    // 14. Protocol Buffers (proto)
+    // 14. Protocol Buffers (proto) -> merges into text
     let proto_bytes = b"syntax = \"proto3\";\npackage kindprobe;\nmessage Detection {}\n";
     let rep_proto = detect_bytes(proto_bytes, &opts).expect("detect proto");
-    assert_eq!(rep_proto.format_id.as_deref(), Some("proto"));
-    assert_eq!(rep_proto.category, "schema");
+    assert_eq!(rep_proto.format_id.as_deref(), Some("text"));
+    assert_eq!(rep_proto.category, "text");
 
     // 15. Ren'Py Game Archive (rpa)
     let rpa_bytes = b"RPA-3.0 01234567 89abcdef\n";

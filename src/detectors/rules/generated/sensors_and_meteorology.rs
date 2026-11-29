@@ -1,4 +1,3 @@
-use crate::detectors::rules::engine::validate_min_6;
 use crate::detectors::rules::types::{MagicPattern, SignatureRule};
 use crate::model::Verification;
 
@@ -96,20 +95,9 @@ pub static SENSORS_AND_METEOROLOGY_RULES: &[SignatureRule] = &[
         category: "location",
         container_id: None,
         patterns: &[MagicPattern::new(0, b"\xb5\x62")],
-        min_header_len: 2,
+        min_header_len: 6,
         priority: 50,
         evidence_code: "rule.ubx.magic",
-        verification: Verification::Signature,
-        validator: Some(validate_min_6),
-    },
-    SignatureRule {
-        format_id: "nmea",
-        category: "location",
-        container_id: None,
-        patterns: &[MagicPattern::new(0, b"$GPRMC,")],
-        min_header_len: 7,
-        priority: 50,
-        evidence_code: "rule.nmea.magic",
         verification: Verification::Signature,
         validator: None,
     },

@@ -24,11 +24,11 @@ fn test_detect_batch_500_system_and_media() {
     assert_eq!(rep_bc.format_id.as_deref(), Some("bc"));
     assert_eq!(rep_bc.category, "bytecode");
 
-    // 4. KML Keyhole Markup Language (kml)
+    // 4. KML Keyhole Markup Language (kml) -> merges into text
     let kml_data = b"<kml xmlns=\"http://www.opengis.net/kml/2.2\"><Document></Document></kml>";
     let rep_kml = detect_bytes(kml_data, &opts).expect("detect kml");
-    assert_eq!(rep_kml.format_id.as_deref(), Some("kml"));
-    assert_eq!(rep_kml.category, "geospatial");
+    assert_eq!(rep_kml.format_id.as_deref(), Some("text"));
+    assert_eq!(rep_kml.category, "text");
 
     // 5. OpenSSH Ed25519 Public Key (pub)
     let pub_data = b"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKey pubkey";
@@ -102,11 +102,11 @@ fn test_detect_batch_500_engineering_and_protocols() {
     assert_eq!(rep_pam.format_id.as_deref(), Some("pam"));
     assert_eq!(rep_pam.category, "image");
 
-    // 16. HTTP Archive (har)
+    // 16. HTTP Archive (har) -> merges into text
     let har_data = b"{\"log\":{\"version\":\"1.2\"}}";
     let rep_har = detect_bytes(har_data, &opts).expect("detect har");
-    assert_eq!(rep_har.format_id.as_deref(), Some("har"));
-    assert_eq!(rep_har.category, "web");
+    assert_eq!(rep_har.format_id.as_deref(), Some("text"));
+    assert_eq!(rep_har.category, "text");
 
     // 17. Synchronized Multimedia Integration Language (smil)
     let smil_data = b"<smil><head></head><body></body></smil>";
@@ -245,11 +245,11 @@ fn test_detect_batch_535_multidisciplinary_formats() {
     assert_eq!(rep_xm.format_id.as_deref(), Some("xm"));
     assert_eq!(rep_xm.category, "audio");
 
-    // 15. X BitMap (xbm)
+    // 15. X BitMap (xbm) -> merges into text
     let xbm_data = b"#define test_width 16\n#define test_height 16\n";
     let rep_xbm = detect_bytes(xbm_data, &opts).expect("detect xbm");
-    assert_eq!(rep_xbm.format_id.as_deref(), Some("xbm"));
-    assert_eq!(rep_xbm.category, "image");
+    assert_eq!(rep_xbm.format_id.as_deref(), Some("text"));
+    assert_eq!(rep_xbm.category, "text");
 
     // 16. JAR Manifest (manifest / mf)
     let mf_data = b"Manifest-Version: 1.0\r\nCreated-By: 17.0.1\r\n";

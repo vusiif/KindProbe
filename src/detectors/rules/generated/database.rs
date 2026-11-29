@@ -114,17 +114,6 @@ pub static DATABASE_RULES: &[SignatureRule] = &[
         validator: None,
     },
     SignatureRule {
-        format_id: "sql",
-        category: "database",
-        container_id: None,
-        patterns: &[MagicPattern::new(0, b"CREATE TABLE ")],
-        min_header_len: 13,
-        priority: 50,
-        evidence_code: "rule.sql.create",
-        verification: Verification::Signature,
-        validator: None,
-    },
-    SignatureRule {
         format_id: "orc",
         category: "database",
         container_id: None,

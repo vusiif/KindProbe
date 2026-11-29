@@ -1,28 +1,6 @@
 use super::types::{MagicPattern, SignatureRule, ValidationStatus};
 use crate::model::Verification;
 
-fn validate_flac(header: &[u8]) -> ValidationStatus {
-    if header.len() < 8 {
-        return ValidationStatus::Truncated;
-    }
-    if (header[4] & 0x7F) == 0 {
-        ValidationStatus::Valid
-    } else {
-        ValidationStatus::Invalid
-    }
-}
-
-fn validate_ogg(header: &[u8]) -> ValidationStatus {
-    if header.len() < 6 {
-        return ValidationStatus::Truncated;
-    }
-    if header[4] == 0 && header[5] <= 7 {
-        ValidationStatus::Valid
-    } else {
-        ValidationStatus::Invalid
-    }
-}
-
 fn validate_tiff_le(header: &[u8]) -> ValidationStatus {
     if header.len() < 8 {
         return ValidationStatus::Truncated;
@@ -59,66 +37,6 @@ fn validate_ico_or_cur(header: &[u8]) -> ValidationStatus {
     }
 }
 
-fn validate_psd(header: &[u8]) -> ValidationStatus {
-    if header.len() < 12 {
-        return ValidationStatus::Truncated;
-    }
-    let version = u16::from_be_bytes([header[4], header[5]]);
-    let reserved_zero = header[6..12] == [0, 0, 0, 0, 0, 0];
-    if version == 1 && reserved_zero {
-        ValidationStatus::Valid
-    } else {
-        ValidationStatus::Invalid
-    }
-}
-
-fn validate_rpm(header: &[u8]) -> ValidationStatus {
-    if header.len() < 6 {
-        return ValidationStatus::Truncated;
-    }
-    if header[4] == 3 || header[4] == 4 {
-        ValidationStatus::Valid
-    } else {
-        ValidationStatus::Invalid
-    }
-}
-
-fn validate_crx(header: &[u8]) -> ValidationStatus {
-    if header.len() < 8 {
-        return ValidationStatus::Truncated;
-    }
-    let ver = u32::from_le_bytes([header[4], header[5], header[6], header[7]]);
-    if ver == 2 || ver == 3 {
-        ValidationStatus::Valid
-    } else {
-        ValidationStatus::Invalid
-    }
-}
-
-fn validate_mid(header: &[u8]) -> ValidationStatus {
-    if header.len() < 8 {
-        return ValidationStatus::Truncated;
-    }
-    let length = u32::from_be_bytes([header[4], header[5], header[6], header[7]]);
-    if length == 6 {
-        ValidationStatus::Valid
-    } else {
-        ValidationStatus::Invalid
-    }
-}
-
-fn validate_chm(header: &[u8]) -> ValidationStatus {
-    if header.len() < 8 {
-        return ValidationStatus::Truncated;
-    }
-    let ver = u32::from_le_bytes([header[4], header[5], header[6], header[7]]);
-    if ver == 3 || ver == 4 {
-        ValidationStatus::Valid
-    } else {
-        ValidationStatus::Invalid
-    }
-}
-
 pub static DECLARATIVE_RULES: &[SignatureRule] = &[
     // 1. Debian Package (Multi-pattern magic)
     SignatureRule {
@@ -135,65 +53,88 @@ pub static DECLARATIVE_RULES: &[SignatureRule] = &[
         verification: Verification::Structure,
         validator: None,
     },
-    // 2. Red Hat Package (RPM)
+    // 2. Red Hat Package (RPM v3 / v4)
     SignatureRule {
         format_id: "rpm",
         category: "package",
         container_id: None,
-        patterns: &[MagicPattern::new(0, &[0xED, 0xAB, 0xEE, 0xDB])],
+        patterns: &[MagicPattern::new(0, &[0xED, 0xAB, 0xEE, 0xDB, 0x03])],
         min_header_len: 6,
         priority: 95,
         evidence_code: "sig.rpm.magic",
         verification: Verification::Structure,
-        validator: Some(validate_rpm),
+        validator: None,
     },
-    // 3. Chrome Extension (CRX)
+    SignatureRule {
+        format_id: "rpm",
+        category: "package",
+        container_id: None,
+        patterns: &[MagicPattern::new(0, &[0xED, 0xAB, 0xEE, 0xDB, 0x04])],
+        min_header_len: 6,
+        priority: 95,
+        evidence_code: "sig.rpm.magic",
+        verification: Verification::Structure,
+        validator: None,
+    },
+    // 3. Chrome Extension (CRX v2 / v3)
     SignatureRule {
         format_id: "crx",
         category: "package",
         container_id: None,
-        patterns: &[MagicPattern::new(0, b"Cr24")],
+        patterns: &[
+            MagicPattern::new(0, b"Cr24"),
+            MagicPattern::with_mask(4, &[0x02, 0x00, 0x00, 0x00], &[0xFE, 0xFF, 0xFF, 0xFF]),
+        ],
         min_header_len: 8,
         priority: 95,
         evidence_code: "sig.crx.magic",
         verification: Verification::Structure,
-        validator: Some(validate_crx),
+        validator: None,
     },
     // 4. FLAC Audio
     SignatureRule {
         format_id: "flac",
         category: "audio",
         container_id: None,
-        patterns: &[MagicPattern::new(0, b"fLaC")],
+        patterns: &[
+            MagicPattern::new(0, b"fLaC"),
+            MagicPattern::with_mask(4, &[0x00], &[0x7F]),
+        ],
         min_header_len: 8,
         priority: 90,
         evidence_code: "sig.flac.magic",
         verification: Verification::Structure,
-        validator: Some(validate_flac),
+        validator: None,
     },
     // 5. Ogg Media Container
     SignatureRule {
         format_id: "ogg",
         category: "audio",
         container_id: Some("ogg"),
-        patterns: &[MagicPattern::new(0, b"OggS")],
+        patterns: &[
+            MagicPattern::new(0, b"OggS"),
+            MagicPattern::with_mask(4, &[0x00, 0x00], &[0xFF, 0xF8]),
+        ],
         min_header_len: 6,
         priority: 90,
         evidence_code: "sig.ogg.magic",
         verification: Verification::Structure,
-        validator: Some(validate_ogg),
+        validator: None,
     },
     // 6. Photoshop Document (PSD)
     SignatureRule {
         format_id: "psd",
         category: "image",
         container_id: None,
-        patterns: &[MagicPattern::new(0, b"8BPS")],
+        patterns: &[MagicPattern::new(
+            0,
+            b"8BPS\x00\x01\x00\x00\x00\x00\x00\x00",
+        )],
         min_header_len: 12,
         priority: 90,
         evidence_code: "sig.psd.magic",
         verification: Verification::Structure,
-        validator: Some(validate_psd),
+        validator: None,
     },
     // 7. TIFF Little-Endian
     SignatureRule {
@@ -294,23 +235,34 @@ pub static DECLARATIVE_RULES: &[SignatureRule] = &[
         format_id: "mid",
         category: "audio",
         container_id: None,
-        patterns: &[MagicPattern::new(0, b"MThd")],
+        patterns: &[MagicPattern::new(0, b"MThd\x00\x00\x00\x06")],
         min_header_len: 8,
         priority: 90,
         evidence_code: "sig.mid.magic",
         verification: Verification::Structure,
-        validator: Some(validate_mid),
+        validator: None,
     },
-    // 14. Compiled HTML Help (CHM)
+    // 14. Compiled HTML Help (CHM v3 / v4)
     SignatureRule {
         format_id: "chm",
         category: "document",
         container_id: None,
-        patterns: &[MagicPattern::new(0, b"ITSF")],
+        patterns: &[MagicPattern::new(0, b"ITSF\x03\x00\x00\x00")],
         min_header_len: 8,
         priority: 90,
         evidence_code: "sig.chm.magic",
         verification: Verification::Structure,
-        validator: Some(validate_chm),
+        validator: None,
+    },
+    SignatureRule {
+        format_id: "chm",
+        category: "document",
+        container_id: None,
+        patterns: &[MagicPattern::new(0, b"ITSF\x04\x00\x00\x00")],
+        min_header_len: 8,
+        priority: 90,
+        evidence_code: "sig.chm.magic",
+        verification: Verification::Structure,
+        validator: None,
     },
 ];

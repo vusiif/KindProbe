@@ -8,18 +8,15 @@ use super::types::SignatureRule;
 pub static BUCKETS: [&[&SignatureRule]; 256] = [
     // 0x00 (31 rules)
     &[
-        &DECLARATIVE_RULES[8],
         &DECLARATIVE_RULES[9],
+        &DECLARATIVE_RULES[10],
         &GENERATED_RULES[0][12],
-        &GENERATED_RULES[4][8],
+        &GENERATED_RULES[4][7],
         &GENERATED_RULES[5][6],
         &GENERATED_RULES[6][8],
-        &GENERATED_RULES[11][7],
         &GENERATED_RULES[14][5],
         &GENERATED_RULES[14][6],
         &GENERATED_RULES[18][0],
-        &GENERATED_RULES[23][6],
-        &GENERATED_RULES[24][3],
         &GENERATED_RULES[27][3],
         &GENERATED_RULES[28][1],
         &GENERATED_RULES[29][4],
@@ -36,14 +33,18 @@ pub static BUCKETS: [&[&SignatureRule]; 256] = [
         &GENERATED_RULES[58][0],
         &GENERATED_RULES[58][1],
         &GENERATED_RULES[58][2],
-        &GENERATED_RULES[58][7],
-        &GENERATED_RULES[58][8],
-        &GENERATED_RULES[58][11],
+        &GENERATED_RULES[58][9],
+        &GENERATED_RULES[58][10],
+        &GENERATED_RULES[24][3],
+        &GENERATED_RULES[11][7],
+        &GENERATED_RULES[23][6],
+        &GENERATED_RULES[58][12],
     ],
-    // 0x01 (5 rules)
+    // 0x01 (6 rules)
     &[
         &GENERATED_RULES[23][0],
         &GENERATED_RULES[23][5],
+        &GENERATED_RULES[36][5],
         &GENERATED_RULES[36][6],
         &GENERATED_RULES[40][3],
         &GENERATED_RULES[56][1],
@@ -57,49 +58,71 @@ pub static BUCKETS: [&[&SignatureRule]; 256] = [
         &GENERATED_RULES[14][2],
     ],
     // 0x04 (2 rules)
-    &[&GENERATED_RULES[23][10], &GENERATED_RULES[42][7]],
+    &[&GENERATED_RULES[23][10], &GENERATED_RULES[42][10]],
+    // 0x05 (0 rules)
     &[],
+    // 0x06 (0 rules)
     &[],
+    // 0x07 (0 rules)
     &[],
     // 0x08 (1 rules)
     &[&GENERATED_RULES[28][5]],
+    // 0x09 (0 rules)
     &[],
-    // 0x0A (2 rules)
-    &[&GENERATED_RULES[36][7], &GENERATED_RULES[54][8]],
-    // 0x0B (3 rules)
+    // 0x0a (1 rules)
+    &[&GENERATED_RULES[36][7]],
+    // 0x0b (5 rules)
     &[
+        &GENERATED_RULES[58][4],
+        &GENERATED_RULES[58][5],
+        &GENERATED_RULES[58][6],
         &GENERATED_RULES[13][1],
         &GENERATED_RULES[33][2],
-        &GENERATED_RULES[58][4],
     ],
+    // 0x0c (0 rules)
     &[],
+    // 0x0d (0 rules)
     &[],
-    // 0x0E (1 rules)
+    // 0x0e (1 rules)
     &[&GENERATED_RULES[50][1]],
+    // 0x0f (0 rules)
     &[],
+    // 0x10 (0 rules)
     &[],
     // 0x11 (1 rules)
     &[&GENERATED_RULES[39][3]],
     // 0x12 (2 rules)
-    &[&GENERATED_RULES[24][8], &GENERATED_RULES[45][1]],
+    &[&GENERATED_RULES[45][1], &GENERATED_RULES[24][8]],
     // 0x13 (2 rules)
     &[&GENERATED_RULES[15][3], &GENERATED_RULES[55][3]],
+    // 0x14 (0 rules)
     &[],
+    // 0x15 (0 rules)
     &[],
+    // 0x16 (0 rules)
     &[],
+    // 0x17 (0 rules)
     &[],
+    // 0x18 (0 rules)
     &[],
+    // 0x19 (0 rules)
     &[],
-    // 0x1A (2 rules)
+    // 0x1a (2 rules)
     &[&GENERATED_RULES[10][10], &GENERATED_RULES[51][3]],
-    // 0x1B (1 rules)
+    // 0x1b (1 rules)
     &[&GENERATED_RULES[7][4]],
+    // 0x1c (0 rules)
     &[],
+    // 0x1d (0 rules)
     &[],
+    // 0x1e (0 rules)
     &[],
-    // 0x1F (3 rules)
+    // 0x1f (6 rules)
     &[
         &GENERATED_RULES[42][1],
+        &GENERATED_RULES[42][2],
+        &GENERATED_RULES[42][3],
+        &GENERATED_RULES[42][4],
         &GENERATED_RULES[46][4],
         &GENERATED_RULES[47][10],
     ],
@@ -108,22 +131,17 @@ pub static BUCKETS: [&[&SignatureRule]; 256] = [
     // 0x21 (6 rules)
     &[
         &DECLARATIVE_RULES[0],
-        &GENERATED_RULES[7][5],
-        &GENERATED_RULES[8][7],
+        &GENERATED_RULES[8][4],
         &GENERATED_RULES[28][2],
         &GENERATED_RULES[37][3],
-        &GENERATED_RULES[53][8],
+        &GENERATED_RULES[53][4],
+        &GENERATED_RULES[7][5],
     ],
-    // 0x22 (3 rules)
-    &[
-        &GENERATED_RULES[26][8],
-        &GENERATED_RULES[54][0],
-        &GENERATED_RULES[57][7],
-    ],
-    // 0x23 (25 rules)
+    // 0x22 (2 rules)
+    &[&GENERATED_RULES[26][8], &GENERATED_RULES[57][7]],
+    // 0x23 (23 rules)
     &[
         &GENERATED_RULES[2][1],
-        &GENERATED_RULES[2][9],
         &GENERATED_RULES[4][1],
         &GENERATED_RULES[8][1],
         &GENERATED_RULES[10][4],
@@ -135,7 +153,6 @@ pub static BUCKETS: [&[&SignatureRule]; 256] = [
         &GENERATED_RULES[30][8],
         &GENERATED_RULES[32][11],
         &GENERATED_RULES[33][1],
-        &GENERATED_RULES[36][4],
         &GENERATED_RULES[36][9],
         &GENERATED_RULES[37][2],
         &GENERATED_RULES[37][4],
@@ -148,18 +165,16 @@ pub static BUCKETS: [&[&SignatureRule]; 256] = [
         &GENERATED_RULES[56][5],
         &GENERATED_RULES[59][11],
     ],
-    // 0x24 (6 rules)
+    // 0x24 (4 rules)
     &[
         &GENERATED_RULES[5][1],
-        &GENERATED_RULES[8][3],
         &GENERATED_RULES[18][2],
         &GENERATED_RULES[32][6],
         &GENERATED_RULES[38][6],
-        &GENERATED_RULES[51][9],
     ],
-    // 0x25 (9 rules)
+    // 0x25 (8 rules)
     &[
-        &GENERATED_RULES[2][10],
+        &GENERATED_RULES[2][9],
         &GENERATED_RULES[17][1],
         &GENERATED_RULES[18][1],
         &GENERATED_RULES[18][7],
@@ -167,60 +182,62 @@ pub static BUCKETS: [&[&SignatureRule]; 256] = [
         &GENERATED_RULES[26][0],
         &GENERATED_RULES[30][12],
         &GENERATED_RULES[43][11],
-        &GENERATED_RULES[48][8],
     ],
+    // 0x26 (0 rules)
     &[],
     // 0x27 (1 rules)
     &[&GENERATED_RULES[48][4]],
     // 0x28 (9 rules)
     &[
-        &GENERATED_RULES[1][11],
+        &GENERATED_RULES[1][8],
         &GENERATED_RULES[5][3],
         &GENERATED_RULES[8][2],
         &GENERATED_RULES[10][9],
         &GENERATED_RULES[17][5],
         &GENERATED_RULES[19][10],
-        &GENERATED_RULES[24][11],
+        &GENERATED_RULES[24][10],
         &GENERATED_RULES[32][0],
         &GENERATED_RULES[32][12],
     ],
+    // 0x29 (0 rules)
     &[],
-    // 0x2A (4 rules)
+    // 0x2a (4 rules)
     &[
         &GENERATED_RULES[18][11],
         &GENERATED_RULES[38][9],
         &GENERATED_RULES[40][11],
         &GENERATED_RULES[43][10],
     ],
-    // 0x2B (1 rules)
+    // 0x2b (1 rules)
     &[&GENERATED_RULES[37][5]],
+    // 0x2c (0 rules)
     &[],
-    // 0x2D (9 rules)
+    // 0x2d (9 rules)
     &[
         &GENERATED_RULES[9][0],
         &GENERATED_RULES[11][2],
         &GENERATED_RULES[11][3],
         &GENERATED_RULES[11][4],
         &GENERATED_RULES[11][5],
-        &GENERATED_RULES[11][6],
         &GENERATED_RULES[12][0],
         &GENERATED_RULES[12][2],
         &GENERATED_RULES[37][1],
+        &GENERATED_RULES[11][6],
     ],
-    // 0x2E (4 rules)
+    // 0x2e (4 rules)
     &[
         &GENERATED_RULES[1][1],
         &GENERATED_RULES[9][9],
         &GENERATED_RULES[33][3],
         &GENERATED_RULES[35][1],
     ],
-    // 0x2F (5 rules)
+    // 0x2f (5 rules)
     &[
         &GENERATED_RULES[9][12],
         &GENERATED_RULES[19][4],
         &GENERATED_RULES[28][3],
         &GENERATED_RULES[32][10],
-        &GENERATED_RULES[36][5],
+        &GENERATED_RULES[36][4],
     ],
     // 0x30 (7 rules)
     &[
@@ -230,7 +247,7 @@ pub static BUCKETS: [&[&SignatureRule]; 256] = [
         &GENERATED_RULES[45][12],
         &GENERATED_RULES[51][7],
         &GENERATED_RULES[52][7],
-        &GENERATED_RULES[53][9],
+        &GENERATED_RULES[53][5],
     ],
     // 0x31 (4 rules)
     &[
@@ -245,43 +262,42 @@ pub static BUCKETS: [&[&SignatureRule]; 256] = [
     &[&GENERATED_RULES[47][4]],
     // 0x34 (1 rules)
     &[&GENERATED_RULES[25][5]],
+    // 0x35 (0 rules)
     &[],
+    // 0x36 (0 rules)
     &[],
     // 0x37 (2 rules)
-    &[&GENERATED_RULES[1][10], &GENERATED_RULES[49][3]],
+    &[&GENERATED_RULES[1][7], &GENERATED_RULES[49][3]],
     // 0x38 (4 rules)
     &[
-        &DECLARATIVE_RULES[5],
+        &DECLARATIVE_RULES[6],
         &GENERATED_RULES[6][6],
         &GENERATED_RULES[21][0],
         &GENERATED_RULES[52][12],
     ],
+    // 0x39 (0 rules)
     &[],
-    // 0x3A (4 rules)
+    // 0x3a (3 rules)
     &[
         &GENERATED_RULES[21][1],
         &GENERATED_RULES[22][5],
         &GENERATED_RULES[45][11],
-        &GENERATED_RULES[53][7],
     ],
-    // 0x3B (3 rules)
+    // 0x3b (3 rules)
     &[
         &GENERATED_RULES[9][7],
         &GENERATED_RULES[9][8],
         &GENERATED_RULES[19][6],
     ],
-    // 0x3C (62 rules)
+    // 0x3c (58 rules)
     &[
         &GENERATED_RULES[2][2],
         &GENERATED_RULES[2][6],
         &GENERATED_RULES[4][3],
-        &GENERATED_RULES[4][4],
-        &GENERATED_RULES[4][10],
-        &GENERATED_RULES[4][11],
+        &GENERATED_RULES[4][9],
+        &GENERATED_RULES[8][3],
         &GENERATED_RULES[8][6],
-        &GENERATED_RULES[8][9],
-        &GENERATED_RULES[8][10],
-        &GENERATED_RULES[8][11],
+        &GENERATED_RULES[8][7],
         &GENERATED_RULES[10][2],
         &GENERATED_RULES[12][11],
         &GENERATED_RULES[16][0],
@@ -304,7 +320,6 @@ pub static BUCKETS: [&[&SignatureRule]; 256] = [
         &GENERATED_RULES[28][4],
         &GENERATED_RULES[28][6],
         &GENERATED_RULES[28][7],
-        &GENERATED_RULES[28][12],
         &GENERATED_RULES[30][9],
         &GENERATED_RULES[32][1],
         &GENERATED_RULES[32][3],
@@ -312,7 +327,6 @@ pub static BUCKETS: [&[&SignatureRule]; 256] = [
         &GENERATED_RULES[32][8],
         &GENERATED_RULES[39][8],
         &GENERATED_RULES[39][9],
-        &GENERATED_RULES[42][10],
         &GENERATED_RULES[43][1],
         &GENERATED_RULES[43][2],
         &GENERATED_RULES[43][7],
@@ -323,8 +337,8 @@ pub static BUCKETS: [&[&SignatureRule]; 256] = [
         &GENERATED_RULES[44][6],
         &GENERATED_RULES[44][9],
         &GENERATED_RULES[44][11],
-        &GENERATED_RULES[48][11],
-        &GENERATED_RULES[48][12],
+        &GENERATED_RULES[48][9],
+        &GENERATED_RULES[48][10],
         &GENERATED_RULES[52][4],
         &GENERATED_RULES[52][8],
         &GENERATED_RULES[52][10],
@@ -334,22 +348,23 @@ pub static BUCKETS: [&[&SignatureRule]; 256] = [
         &GENERATED_RULES[59][0],
         &GENERATED_RULES[59][9],
         &GENERATED_RULES[59][10],
+        &GENERATED_RULES[28][12],
     ],
+    // 0x3d (0 rules)
     &[],
+    // 0x3e (0 rules)
     &[],
-    // 0x3F (2 rules)
+    // 0x3f (2 rules)
     &[&GENERATED_RULES[17][8], &GENERATED_RULES[17][12]],
-    // 0x40 (5 rules)
+    // 0x40 (3 rules)
     &[
         &GENERATED_RULES[6][4],
-        &GENERATED_RULES[8][4],
-        &GENERATED_RULES[8][5],
         &GENERATED_RULES[20][4],
         &GENERATED_RULES[49][2],
     ],
     // 0x41 (24 rules)
     &[
-        &GENERATED_RULES[4][6],
+        &GENERATED_RULES[4][5],
         &GENERATED_RULES[5][4],
         &GENERATED_RULES[6][1],
         &GENERATED_RULES[6][5],
@@ -365,20 +380,20 @@ pub static BUCKETS: [&[&SignatureRule]; 256] = [
         &GENERATED_RULES[30][3],
         &GENERATED_RULES[31][10],
         &GENERATED_RULES[37][8],
-        &GENERATED_RULES[42][5],
-        &GENERATED_RULES[42][6],
+        &GENERATED_RULES[42][8],
+        &GENERATED_RULES[42][9],
         &GENERATED_RULES[44][10],
         &GENERATED_RULES[50][10],
         &GENERATED_RULES[51][2],
         &GENERATED_RULES[51][5],
-        &GENERATED_RULES[54][7],
+        &GENERATED_RULES[54][6],
         &GENERATED_RULES[56][10],
     ],
     // 0x42 (28 rules)
     &[
-        &GENERATED_RULES[1][12],
-        &GENERATED_RULES[4][12],
-        &GENERATED_RULES[7][9],
+        &GENERATED_RULES[1][9],
+        &GENERATED_RULES[4][10],
+        &GENERATED_RULES[7][10],
         &GENERATED_RULES[13][8],
         &GENERATED_RULES[25][6],
         &GENERATED_RULES[25][10],
@@ -400,14 +415,14 @@ pub static BUCKETS: [&[&SignatureRule]; 256] = [
         &GENERATED_RULES[48][6],
         &GENERATED_RULES[49][8],
         &GENERATED_RULES[51][0],
-        &GENERATED_RULES[53][4],
-        &GENERATED_RULES[53][5],
+        &GENERATED_RULES[53][1],
+        &GENERATED_RULES[53][2],
         &GENERATED_RULES[56][9],
         &GENERATED_RULES[59][8],
     ],
-    // 0x43 (32 rules)
+    // 0x43 (31 rules)
     &[
-        &DECLARATIVE_RULES[2],
+        &DECLARATIVE_RULES[3],
         &GENERATED_RULES[1][0],
         &GENERATED_RULES[2][4],
         &GENERATED_RULES[2][5],
@@ -415,7 +430,6 @@ pub static BUCKETS: [&[&SignatureRule]; 256] = [
         &GENERATED_RULES[10][6],
         &GENERATED_RULES[12][6],
         &GENERATED_RULES[13][7],
-        &GENERATED_RULES[14][10],
         &GENERATED_RULES[15][9],
         &GENERATED_RULES[16][2],
         &GENERATED_RULES[19][0],
@@ -438,7 +452,7 @@ pub static BUCKETS: [&[&SignatureRule]; 256] = [
         &GENERATED_RULES[50][2],
         &GENERATED_RULES[50][11],
         &GENERATED_RULES[51][4],
-        &GENERATED_RULES[55][12],
+        &GENERATED_RULES[55][13],
     ],
     // 0x44 (15 rules)
     &[
@@ -453,9 +467,9 @@ pub static BUCKETS: [&[&SignatureRule]; 256] = [
         &GENERATED_RULES[41][5],
         &GENERATED_RULES[46][0],
         &GENERATED_RULES[47][0],
-        &GENERATED_RULES[48][9],
-        &GENERATED_RULES[54][3],
-        &GENERATED_RULES[54][5],
+        &GENERATED_RULES[48][8],
+        &GENERATED_RULES[54][2],
+        &GENERATED_RULES[54][4],
         &GENERATED_RULES[55][0],
     ],
     // 0x45 (12 rules)
@@ -475,8 +489,8 @@ pub static BUCKETS: [&[&SignatureRule]; 256] = [
     ],
     // 0x46 (18 rules)
     &[
-        &DECLARATIVE_RULES[12],
         &DECLARATIVE_RULES[13],
+        &DECLARATIVE_RULES[14],
         &GENERATED_RULES[5][2],
         &GENERATED_RULES[5][5],
         &GENERATED_RULES[6][2],
@@ -490,8 +504,8 @@ pub static BUCKETS: [&[&SignatureRule]; 256] = [
         &GENERATED_RULES[41][6],
         &GENERATED_RULES[44][2],
         &GENERATED_RULES[47][5],
-        &GENERATED_RULES[51][12],
-        &GENERATED_RULES[53][12],
+        &GENERATED_RULES[51][11],
+        &GENERATED_RULES[53][8],
         &GENERATED_RULES[56][4],
     ],
     // 0x47 (12 rules)
@@ -521,13 +535,14 @@ pub static BUCKETS: [&[&SignatureRule]; 256] = [
         &GENERATED_RULES[50][7],
         &GENERATED_RULES[57][3],
     ],
-    // 0x49 (16 rules)
+    // 0x49 (17 rules)
     &[
-        &DECLARATIVE_RULES[6],
-        &DECLARATIVE_RULES[15],
+        &DECLARATIVE_RULES[16],
+        &DECLARATIVE_RULES[17],
+        &DECLARATIVE_RULES[7],
         &GENERATED_RULES[0][9],
+        &GENERATED_RULES[1][4],
         &GENERATED_RULES[1][5],
-        &GENERATED_RULES[1][6],
         &GENERATED_RULES[3][6],
         &GENERATED_RULES[10][3],
         &GENERATED_RULES[16][10],
@@ -540,21 +555,21 @@ pub static BUCKETS: [&[&SignatureRule]; 256] = [
         &GENERATED_RULES[34][5],
         &GENERATED_RULES[37][9],
     ],
-    // 0x4A (2 rules)
-    &[&GENERATED_RULES[6][10], &GENERATED_RULES[7][10]],
-    // 0x4B (6 rules)
+    // 0x4a (2 rules)
+    &[&GENERATED_RULES[6][10], &GENERATED_RULES[7][11]],
+    // 0x4b (6 rules)
     &[
         &GENERATED_RULES[19][5],
         &GENERATED_RULES[25][7],
         &GENERATED_RULES[34][2],
         &GENERATED_RULES[45][6],
-        &GENERATED_RULES[54][10],
+        &GENERATED_RULES[54][8],
         &GENERATED_RULES[57][9],
     ],
-    // 0x4C (11 rules)
+    // 0x4c (11 rules)
     &[
         &GENERATED_RULES[0][1],
-        &GENERATED_RULES[4][7],
+        &GENERATED_RULES[4][6],
         &GENERATED_RULES[5][8],
         &GENERATED_RULES[13][11],
         &GENERATED_RULES[14][4],
@@ -565,10 +580,10 @@ pub static BUCKETS: [&[&SignatureRule]; 256] = [
         &GENERATED_RULES[57][0],
         &GENERATED_RULES[59][7],
     ],
-    // 0x4D (25 rules)
+    // 0x4d (25 rules)
     &[
-        &DECLARATIVE_RULES[7],
-        &DECLARATIVE_RULES[14],
+        &DECLARATIVE_RULES[15],
+        &DECLARATIVE_RULES[8],
         &GENERATED_RULES[0][4],
         &GENERATED_RULES[0][5],
         &GENERATED_RULES[5][0],
@@ -584,16 +599,16 @@ pub static BUCKETS: [&[&SignatureRule]; 256] = [
         &GENERATED_RULES[34][3],
         &GENERATED_RULES[34][11],
         &GENERATED_RULES[41][1],
-        &GENERATED_RULES[42][12],
+        &GENERATED_RULES[42][13],
         &GENERATED_RULES[46][1],
         &GENERATED_RULES[46][8],
         &GENERATED_RULES[46][10],
         &GENERATED_RULES[50][5],
         &GENERATED_RULES[51][1],
-        &GENERATED_RULES[54][2],
+        &GENERATED_RULES[54][1],
         &GENERATED_RULES[57][6],
     ],
-    // 0x4E (12 rules)
+    // 0x4e (12 rules)
     &[
         &GENERATED_RULES[3][11],
         &GENERATED_RULES[15][8],
@@ -608,10 +623,10 @@ pub static BUCKETS: [&[&SignatureRule]; 256] = [
         &GENERATED_RULES[57][11],
         &GENERATED_RULES[59][6],
     ],
-    // 0x4F (11 rules)
+    // 0x4f (11 rules)
     &[
-        &DECLARATIVE_RULES[4],
-        &GENERATED_RULES[14][11],
+        &DECLARATIVE_RULES[5],
+        &GENERATED_RULES[14][10],
         &GENERATED_RULES[20][9],
         &GENERATED_RULES[22][1],
         &GENERATED_RULES[22][3],
@@ -619,7 +634,7 @@ pub static BUCKETS: [&[&SignatureRule]; 256] = [
         &GENERATED_RULES[30][5],
         &GENERATED_RULES[34][10],
         &GENERATED_RULES[40][9],
-        &GENERATED_RULES[53][11],
+        &GENERATED_RULES[53][7],
         &GENERATED_RULES[59][5],
     ],
     // 0x50 (22 rules)
@@ -654,7 +669,7 @@ pub static BUCKETS: [&[&SignatureRule]; 256] = [
         &GENERATED_RULES[0][10],
         &GENERATED_RULES[3][8],
         &GENERATED_RULES[3][9],
-        &GENERATED_RULES[4][9],
+        &GENERATED_RULES[4][8],
         &GENERATED_RULES[15][1],
         &GENERATED_RULES[15][4],
         &GENERATED_RULES[22][0],
@@ -665,11 +680,11 @@ pub static BUCKETS: [&[&SignatureRule]; 256] = [
         &GENERATED_RULES[45][5],
         &GENERATED_RULES[46][9],
         &GENERATED_RULES[50][8],
-        &GENERATED_RULES[54][11],
+        &GENERATED_RULES[54][9],
         &GENERATED_RULES[57][5],
         &GENERATED_RULES[57][10],
     ],
-    // 0x53 (34 rules)
+    // 0x53 (32 rules)
     &[
         &GENERATED_RULES[0][6],
         &GENERATED_RULES[0][7],
@@ -678,7 +693,7 @@ pub static BUCKETS: [&[&SignatureRule]; 256] = [
         &GENERATED_RULES[9][1],
         &GENERATED_RULES[12][1],
         &GENERATED_RULES[13][6],
-        &GENERATED_RULES[14][12],
+        &GENERATED_RULES[14][11],
         &GENERATED_RULES[15][6],
         &GENERATED_RULES[15][10],
         &GENERATED_RULES[18][10],
@@ -699,11 +714,9 @@ pub static BUCKETS: [&[&SignatureRule]; 256] = [
         &GENERATED_RULES[40][2],
         &GENERATED_RULES[40][12],
         &GENERATED_RULES[47][3],
-        &GENERATED_RULES[51][11],
-        &GENERATED_RULES[53][1],
-        &GENERATED_RULES[53][2],
-        &GENERATED_RULES[53][3],
+        &GENERATED_RULES[51][10],
         &GENERATED_RULES[55][10],
+        &GENERATED_RULES[55][11],
         &GENERATED_RULES[59][1],
     ],
     // 0x54 (13 rules)
@@ -717,7 +730,7 @@ pub static BUCKETS: [&[&SignatureRule]; 256] = [
         &GENERATED_RULES[33][9],
         &GENERATED_RULES[38][12],
         &GENERATED_RULES[43][4],
-        &GENERATED_RULES[54][4],
+        &GENERATED_RULES[54][3],
         &GENERATED_RULES[55][7],
         &GENERATED_RULES[57][2],
         &GENERATED_RULES[57][12],
@@ -727,19 +740,19 @@ pub static BUCKETS: [&[&SignatureRule]; 256] = [
         &GENERATED_RULES[20][0],
         &GENERATED_RULES[20][5],
         &GENERATED_RULES[25][4],
-        &GENERATED_RULES[28][8],
         &GENERATED_RULES[34][9],
         &GENERATED_RULES[45][8],
         &GENERATED_RULES[49][10],
-        &GENERATED_RULES[53][10],
+        &GENERATED_RULES[53][6],
+        &GENERATED_RULES[28][8],
     ],
     // 0x56 (14 rules)
     &[
         &GENERATED_RULES[3][2],
-        &GENERATED_RULES[4][5],
+        &GENERATED_RULES[4][4],
         &GENERATED_RULES[5][7],
         &GENERATED_RULES[6][3],
-        &GENERATED_RULES[8][12],
+        &GENERATED_RULES[8][8],
         &GENERATED_RULES[9][11],
         &GENERATED_RULES[18][4],
         &GENERATED_RULES[24][1],
@@ -776,15 +789,15 @@ pub static BUCKETS: [&[&SignatureRule]; 256] = [
         &GENERATED_RULES[22][11],
         &GENERATED_RULES[26][12],
         &GENERATED_RULES[36][8],
-        &GENERATED_RULES[54][6],
+        &GENERATED_RULES[54][5],
     ],
-    // 0x5A (3 rules)
+    // 0x5a (3 rules)
     &[
         &GENERATED_RULES[35][4],
         &GENERATED_RULES[46][2],
         &GENERATED_RULES[47][11],
     ],
-    // 0x5B (13 rules)
+    // 0x5b (13 rules)
     &[
         &GENERATED_RULES[12][4],
         &GENERATED_RULES[19][7],
@@ -800,17 +813,20 @@ pub static BUCKETS: [&[&SignatureRule]; 256] = [
         &GENERATED_RULES[52][6],
         &GENERATED_RULES[59][12],
     ],
-    // 0x5C (1 rules)
+    // 0x5c (1 rules)
     &[&GENERATED_RULES[45][2]],
+    // 0x5d (0 rules)
     &[],
+    // 0x5e (0 rules)
     &[],
+    // 0x5f (0 rules)
     &[],
     // 0x60 (1 rules)
     &[&GENERATED_RULES[0][2]],
     // 0x61 (1 rules)
     &[&GENERATED_RULES[11][9]],
     // 0x62 (2 rules)
-    &[&GENERATED_RULES[53][0], &GENERATED_RULES[54][9]],
+    &[&GENERATED_RULES[53][0], &GENERATED_RULES[54][7]],
     // 0x63 (3 rules)
     &[
         &GENERATED_RULES[12][5],
@@ -831,8 +847,8 @@ pub static BUCKETS: [&[&SignatureRule]; 256] = [
     &[&GENERATED_RULES[5][9]],
     // 0x66 (3 rules)
     &[
-        &DECLARATIVE_RULES[3],
-        &GENERATED_RULES[1][8],
+        &DECLARATIVE_RULES[4],
+        &GENERATED_RULES[1][6],
         &GENERATED_RULES[27][10],
     ],
     // 0x67 (3 rules)
@@ -845,17 +861,20 @@ pub static BUCKETS: [&[&SignatureRule]; 256] = [
     &[&GENERATED_RULES[0][11]],
     // 0x69 (2 rules)
     &[&GENERATED_RULES[29][3], &GENERATED_RULES[39][10]],
+    // 0x6a (0 rules)
     &[],
+    // 0x6b (0 rules)
     &[],
-    // 0x6C (2 rules)
+    // 0x6c (2 rules)
     &[&GENERATED_RULES[10][1], &GENERATED_RULES[18][6]],
+    // 0x6d (0 rules)
     &[],
-    // 0x6E (1 rules)
+    // 0x6e (1 rules)
     &[&GENERATED_RULES[27][11]],
-    // 0x6F (2 rules)
-    &[&GENERATED_RULES[9][5], &GENERATED_RULES[54][12]],
+    // 0x6f (2 rules)
+    &[&GENERATED_RULES[9][5], &GENERATED_RULES[54][10]],
     // 0x70 (2 rules)
-    &[&GENERATED_RULES[24][12], &GENERATED_RULES[34][4]],
+    &[&GENERATED_RULES[24][11], &GENERATED_RULES[34][4]],
     // 0x71 (1 rules)
     &[&GENERATED_RULES[29][11]],
     // 0x72 (4 rules)
@@ -863,17 +882,16 @@ pub static BUCKETS: [&[&SignatureRule]; 256] = [
         &GENERATED_RULES[22][8],
         &GENERATED_RULES[43][0],
         &GENERATED_RULES[44][12],
-        &GENERATED_RULES[58][12],
+        &GENERATED_RULES[58][13],
     ],
-    // 0x73 (7 rules)
+    // 0x73 (6 rules)
     &[
         &GENERATED_RULES[6][12],
         &GENERATED_RULES[8][0],
         &GENERATED_RULES[11][12],
         &GENERATED_RULES[14][7],
         &GENERATED_RULES[16][7],
-        &GENERATED_RULES[48][10],
-        &GENERATED_RULES[55][11],
+        &GENERATED_RULES[55][12],
     ],
     // 0x74 (3 rules)
     &[
@@ -887,8 +905,8 @@ pub static BUCKETS: [&[&SignatureRule]; 256] = [
     &[
         &GENERATED_RULES[9][4],
         &GENERATED_RULES[29][1],
-        &GENERATED_RULES[53][6],
-        &GENERATED_RULES[58][9],
+        &GENERATED_RULES[53][3],
+        &GENERATED_RULES[58][11],
     ],
     // 0x77 (3 rules)
     &[
@@ -898,12 +916,13 @@ pub static BUCKETS: [&[&SignatureRule]; 256] = [
     ],
     // 0x78 (1 rules)
     &[&GENERATED_RULES[17][7]],
+    // 0x79 (0 rules)
     &[],
-    // 0x7A (1 rules)
-    &[&GENERATED_RULES[42][4]],
-    // 0x7B (16 rules)
+    // 0x7a (1 rules)
+    &[&GENERATED_RULES[42][7]],
+    // 0x7b (14 rules)
     &[
-        &GENERATED_RULES[8][8],
+        &GENERATED_RULES[8][5],
         &GENERATED_RULES[10][0],
         &GENERATED_RULES[12][10],
         &GENERATED_RULES[13][5],
@@ -912,19 +931,19 @@ pub static BUCKETS: [&[&SignatureRule]; 256] = [
         &GENERATED_RULES[21][2],
         &GENERATED_RULES[39][7],
         &GENERATED_RULES[40][0],
-        &GENERATED_RULES[42][11],
         &GENERATED_RULES[44][8],
         &GENERATED_RULES[52][11],
-        &GENERATED_RULES[58][10],
         &GENERATED_RULES[59][2],
         &GENERATED_RULES[59][3],
         &GENERATED_RULES[59][4],
     ],
+    // 0x7c (0 rules)
     &[],
+    // 0x7d (0 rules)
     &[],
-    // 0x7E (2 rules)
-    &[&GENERATED_RULES[51][6], &GENERATED_RULES[54][1]],
-    // 0x7F (2 rules)
+    // 0x7e (2 rules)
+    &[&GENERATED_RULES[51][6], &GENERATED_RULES[54][0]],
+    // 0x7f (2 rules)
     &[&GENERATED_RULES[35][5], &GENERATED_RULES[37][10]],
     // 0x80 (3 rules)
     &[
@@ -932,173 +951,271 @@ pub static BUCKETS: [&[&SignatureRule]; 256] = [
         &GENERATED_RULES[29][10],
         &GENERATED_RULES[49][1],
     ],
+    // 0x81 (0 rules)
     &[],
+    // 0x82 (0 rules)
     &[],
+    // 0x83 (0 rules)
     &[],
+    // 0x84 (0 rules)
     &[],
+    // 0x85 (0 rules)
     &[],
+    // 0x86 (0 rules)
     &[],
     // 0x87 (1 rules)
     &[&GENERATED_RULES[10][11]],
+    // 0x88 (0 rules)
     &[],
     // 0x89 (3 rules)
     &[
-        &GENERATED_RULES[42][9],
+        &GENERATED_RULES[42][12],
         &GENERATED_RULES[48][0],
         &GENERATED_RULES[50][0],
     ],
-    // 0x8A (1 rules)
+    // 0x8a (1 rules)
     &[&GENERATED_RULES[33][6]],
+    // 0x8b (0 rules)
     &[],
+    // 0x8c (0 rules)
     &[],
+    // 0x8d (0 rules)
     &[],
+    // 0x8e (0 rules)
     &[],
+    // 0x8f (0 rules)
     &[],
+    // 0x90 (0 rules)
     &[],
+    // 0x91 (0 rules)
     &[],
+    // 0x92 (0 rules)
     &[],
+    // 0x93 (0 rules)
     &[],
+    // 0x94 (0 rules)
     &[],
+    // 0x95 (0 rules)
     &[],
     // 0x96 (1 rules)
     &[&GENERATED_RULES[31][1]],
+    // 0x97 (0 rules)
     &[],
+    // 0x98 (0 rules)
     &[],
+    // 0x99 (0 rules)
     &[],
+    // 0x9a (0 rules)
     &[],
+    // 0x9b (0 rules)
     &[],
+    // 0x9c (0 rules)
     &[],
+    // 0x9d (0 rules)
     &[],
-    // 0x9E (1 rules)
+    // 0x9e (1 rules)
     &[&GENERATED_RULES[26][4]],
+    // 0x9f (0 rules)
     &[],
+    // 0xa0 (0 rules)
     &[],
+    // 0xa1 (0 rules)
     &[],
+    // 0xa2 (0 rules)
     &[],
+    // 0xa3 (0 rules)
     &[],
+    // 0xa4 (0 rules)
     &[],
+    // 0xa5 (0 rules)
     &[],
+    // 0xa6 (0 rules)
     &[],
+    // 0xa7 (0 rules)
     &[],
+    // 0xa8 (0 rules)
     &[],
+    // 0xa9 (0 rules)
     &[],
-    // 0xAA (1 rules)
-    &[&GENERATED_RULES[51][10]],
-    // 0xAB (2 rules)
+    // 0xaa (1 rules)
+    &[&GENERATED_RULES[51][9]],
+    // 0xab (2 rules)
     &[&GENERATED_RULES[55][1], &GENERATED_RULES[55][2]],
-    // 0xAC (1 rules)
+    // 0xac (1 rules)
     &[&GENERATED_RULES[58][3]],
+    // 0xad (0 rules)
     &[],
+    // 0xae (0 rules)
     &[],
+    // 0xaf (0 rules)
     &[],
+    // 0xb0 (0 rules)
     &[],
+    // 0xb1 (0 rules)
     &[],
+    // 0xb2 (0 rules)
     &[],
+    // 0xb3 (0 rules)
     &[],
+    // 0xb4 (0 rules)
     &[],
-    // 0xB5 (1 rules)
+    // 0xb5 (1 rules)
     &[&GENERATED_RULES[51][8]],
+    // 0xb6 (0 rules)
     &[],
+    // 0xb7 (0 rules)
     &[],
+    // 0xb8 (0 rules)
     &[],
+    // 0xb9 (0 rules)
     &[],
+    // 0xba (0 rules)
     &[],
+    // 0xbb (0 rules)
     &[],
+    // 0xbc (0 rules)
     &[],
+    // 0xbd (0 rules)
     &[],
+    // 0xbe (0 rules)
     &[],
-    // 0xBF (1 rules)
+    // 0xbf (1 rules)
     &[&GENERATED_RULES[37][11]],
-    // 0xC0 (1 rules)
+    // 0xc0 (1 rules)
     &[&GENERATED_RULES[13][3]],
-    // 0xC1 (2 rules)
+    // 0xc1 (2 rules)
     &[&GENERATED_RULES[25][11], &GENERATED_RULES[26][3]],
+    // 0xc2 (0 rules)
     &[],
+    // 0xc3 (0 rules)
     &[],
+    // 0xc4 (0 rules)
     &[],
-    // 0xC5 (1 rules)
+    // 0xc5 (1 rules)
     &[&GENERATED_RULES[56][8]],
+    // 0xc6 (0 rules)
     &[],
+    // 0xc7 (0 rules)
     &[],
+    // 0xc8 (0 rules)
     &[],
+    // 0xc9 (0 rules)
     &[],
-    // 0xCA (1 rules)
+    // 0xca (1 rules)
     &[&GENERATED_RULES[0][8]],
+    // 0xcb (0 rules)
     &[],
+    // 0xcc (0 rules)
     &[],
+    // 0xcd (0 rules)
     &[],
+    // 0xce (0 rules)
     &[],
+    // 0xcf (0 rules)
     &[],
-    // 0xD0 (2 rules)
-    &[&GENERATED_RULES[20][2], &GENERATED_RULES[48][3]],
+    // 0xd0 (2 rules)
+    &[&GENERATED_RULES[48][3], &GENERATED_RULES[20][2]],
+    // 0xd1 (0 rules)
     &[],
+    // 0xd2 (0 rules)
     &[],
+    // 0xd3 (0 rules)
     &[],
-    // 0xD4 (1 rules)
+    // 0xd4 (1 rules)
     &[&GENERATED_RULES[15][0]],
+    // 0xd5 (0 rules)
     &[],
+    // 0xd6 (0 rules)
     &[],
-    // 0xD7 (1 rules)
+    // 0xd7 (1 rules)
     &[&GENERATED_RULES[56][0]],
+    // 0xd8 (0 rules)
     &[],
-    // 0xD9 (1 rules)
+    // 0xd9 (1 rules)
     &[&GENERATED_RULES[14][9]],
+    // 0xda (0 rules)
     &[],
+    // 0xdb (0 rules)
     &[],
+    // 0xdc (0 rules)
     &[],
+    // 0xdd (0 rules)
     &[],
-    // 0xDE (2 rules)
-    &[&GENERATED_RULES[7][8], &GENERATED_RULES[15][11]],
+    // 0xde (2 rules)
+    &[&GENERATED_RULES[7][9], &GENERATED_RULES[15][11]],
+    // 0xdf (0 rules)
     &[],
+    // 0xe0 (0 rules)
     &[],
+    // 0xe1 (0 rules)
     &[],
+    // 0xe2 (0 rules)
     &[],
+    // 0xe3 (0 rules)
     &[],
+    // 0xe4 (0 rules)
     &[],
+    // 0xe5 (0 rules)
     &[],
+    // 0xe6 (0 rules)
     &[],
+    // 0xe7 (0 rules)
     &[],
+    // 0xe8 (0 rules)
     &[],
-    // 0xE9 (1 rules)
+    // 0xe9 (1 rules)
     &[&GENERATED_RULES[20][1]],
-    // 0xEA (1 rules)
-    &[&GENERATED_RULES[42][8]],
-    // 0xEB (2 rules)
-    &[&GENERATED_RULES[20][3], &GENERATED_RULES[22][4]],
+    // 0xea (1 rules)
+    &[&GENERATED_RULES[42][11]],
+    // 0xeb (2 rules)
+    &[&GENERATED_RULES[22][4], &GENERATED_RULES[20][3]],
+    // 0xec (0 rules)
     &[],
-    // 0xED (1 rules)
-    &[&DECLARATIVE_RULES[1]],
+    // 0xed (2 rules)
+    &[&DECLARATIVE_RULES[1], &DECLARATIVE_RULES[2]],
+    // 0xee (0 rules)
     &[],
+    // 0xef (0 rules)
     &[],
+    // 0xf0 (0 rules)
     &[],
+    // 0xf1 (0 rules)
     &[],
+    // 0xf2 (0 rules)
     &[],
+    // 0xf3 (0 rules)
     &[],
+    // 0xf4 (0 rules)
     &[],
+    // 0xf5 (0 rules)
     &[],
+    // 0xf6 (0 rules)
     &[],
-    // 0xF7 (5 rules)
+    // 0xf7 (4 rules)
     &[
         &GENERATED_RULES[23][7],
         &GENERATED_RULES[23][8],
         &GENERATED_RULES[24][5],
         &GENERATED_RULES[24][6],
-        &GENERATED_RULES[24][10],
     ],
+    // 0xf8 (0 rules)
     &[],
-    // 0xF9 (1 rules)
+    // 0xf9 (1 rules)
     &[&GENERATED_RULES[13][0]],
+    // 0xfa (0 rules)
     &[],
-    // 0xFB (1 rules)
+    // 0xfb (1 rules)
     &[&GENERATED_RULES[13][2]],
+    // 0xfc (0 rules)
     &[],
+    // 0xfd (0 rules)
     &[],
-    // 0xFE (1 rules)
+    // 0xfe (1 rules)
     &[&GENERATED_RULES[11][0]],
-    // 0xFF (9 rules)
+    // 0xff (9 rules)
     &[
-        &DECLARATIVE_RULES[10],
         &DECLARATIVE_RULES[11],
+        &DECLARATIVE_RULES[12],
         &GENERATED_RULES[6][11],
         &GENERATED_RULES[38][1],
         &GENERATED_RULES[38][7],
@@ -1118,29 +1235,33 @@ pub struct OffsetGroup {
 
 pub static OFFSET_GROUPS: &[OffsetGroup] = &[
     OffsetGroup {
+        offset: 1,
+        min_header_len: 16,
+        rules: &[&GENERATED_RULES[7][7], &GENERATED_RULES[7][8]],
+    },
+    OffsetGroup {
         offset: 2,
         min_header_len: 5,
-        rules: &[&GENERATED_RULES[7][7], &GENERATED_RULES[42][2]],
+        rules: &[&GENERATED_RULES[42][5]],
     },
     OffsetGroup {
         offset: 4,
         min_header_len: 6,
         rules: &[
-            &GENERATED_RULES[1][4],
             &GENERATED_RULES[20][11],
             &GENERATED_RULES[30][6],
             &GENERATED_RULES[35][7],
             &GENERATED_RULES[49][4],
             &GENERATED_RULES[56][6],
             &GENERATED_RULES[56][7],
-            &GENERATED_RULES[58][5],
-            &GENERATED_RULES[58][6],
+            &GENERATED_RULES[58][7],
+            &GENERATED_RULES[58][8],
         ],
     },
     OffsetGroup {
         offset: 7,
         min_header_len: 14,
-        rules: &[&GENERATED_RULES[42][3]],
+        rules: &[&GENERATED_RULES[42][6]],
     },
     OffsetGroup {
         offset: 8,
@@ -1168,24 +1289,14 @@ pub static OFFSET_GROUPS: &[OffsetGroup] = &[
             &GENERATED_RULES[0][3],
             &GENERATED_RULES[2][7],
             &GENERATED_RULES[2][8],
+            &GENERATED_RULES[2][10],
             &GENERATED_RULES[2][11],
-            &GENERATED_RULES[2][12],
         ],
     },
     OffsetGroup {
         offset: 44,
         min_header_len: 48,
         rules: &[&GENERATED_RULES[3][4]],
-    },
-    OffsetGroup {
-        offset: 60,
-        min_header_len: 68,
-        rules: &[&GENERATED_RULES[1][9]],
-    },
-    OffsetGroup {
-        offset: 68,
-        min_header_len: 72,
-        rules: &[&GENERATED_RULES[1][7]],
     },
     OffsetGroup {
         offset: 72,
@@ -1228,15 +1339,14 @@ pub static BY_FORMAT: &[(&str, &SignatureRule)] = &[
     ("3ds", &GENERATED_RULES[34][3]),
     ("3ds", &GENERATED_RULES[34][11]),
     ("a2l", &GENERATED_RULES[5][4]),
-    ("aac", &DECLARATIVE_RULES[10]),
     ("aac", &DECLARATIVE_RULES[11]),
+    ("aac", &DECLARATIVE_RULES[12]),
     ("ab1", &GENERATED_RULES[6][1]),
     ("abf", &GENERATED_RULES[50][10]),
-    ("ableton_preset_adv", &GENERATED_RULES[4][4]),
     ("ac3", &GENERATED_RULES[33][2]),
     ("ac4", &GENERATED_RULES[58][3]),
     ("accdb", &GENERATED_RULES[14][6]),
-    ("ace", &GENERATED_RULES[42][3]),
+    ("ace", &GENERATED_RULES[42][6]),
     ("adf", &GENERATED_RULES[46][0]),
     ("adobe_framemaker_fm", &GENERATED_RULES[39][9]),
     ("adobe_indesign_idml_manifest", &GENERATED_RULES[39][10]),
@@ -1249,27 +1359,27 @@ pub static BY_FORMAT: &[(&str, &SignatureRule)] = &[
     ("afni_head", &GENERATED_RULES[38][5]),
     ("age", &GENERATED_RULES[11][9]),
     ("age_identity", &GENERATED_RULES[12][9]),
-    ("aiff", &DECLARATIVE_RULES[12]),
     ("aiff", &DECLARATIVE_RULES[13]),
+    ("aiff", &DECLARATIVE_RULES[14]),
     ("aimppl", &GENERATED_RULES[44][10]),
     ("airodump_ivs", &GENERATED_RULES[37][11]),
     ("aix_core_dump", &GENERATED_RULES[40][3]),
     ("alcohol_mds", &GENERATED_RULES[41][1]),
     ("ale", &GENERATED_RULES[57][3]),
     ("allwinner_egon", &GENERATED_RULES[20][11]),
-    ("alz", &GENERATED_RULES[42][6]),
+    ("alz", &GENERATED_RULES[42][9]),
     ("amiga_hdf_hardfile", &GENERATED_RULES[47][0]),
     ("amr", &GENERATED_RULES[33][1]),
     ("android_adb_backup", &GENERATED_RULES[12][12]),
     ("android_tombstone", &GENERATED_RULES[40][11]),
-    ("antex", &GENERATED_RULES[2][11]),
+    ("antex", &GENERATED_RULES[2][10]),
     ("apa", &GENERATED_RULES[30][3]),
     ("ape", &GENERATED_RULES[33][7]),
     ("apple_spin_dump", &GENERATED_RULES[40][10]),
     ("apr", &GENERATED_RULES[28][3]),
-    ("aprs_packet", &GENERATED_RULES[54][7]),
+    ("aprs_packet", &GENERATED_RULES[54][6]),
     ("ar", &GENERATED_RULES[7][5]),
-    ("arc", &GENERATED_RULES[42][5]),
+    ("arc", &GENERATED_RULES[42][8]),
     ("argus_audit_record", &GENERATED_RULES[37][8]),
     ("arj", &GENERATED_RULES[0][2]),
     ("arrow", &GENERATED_RULES[14][0]),
@@ -1285,26 +1395,24 @@ pub static BY_FORMAT: &[(&str, &SignatureRule)] = &[
     ("asx", &GENERATED_RULES[44][6]),
     ("atr", &GENERATED_RULES[31][1]),
     ("au", &GENERATED_RULES[33][3]),
-    ("audacity_aup_classic", &GENERATED_RULES[4][10]),
-    ("audiomulch_document", &GENERATED_RULES[4][6]),
+    ("audacity_aup_classic", &GENERATED_RULES[4][9]),
+    ("audiomulch_document", &GENERATED_RULES[4][5]),
     ("autosar_arxml", &GENERATED_RULES[19][3]),
-    ("avs", &GENERATED_RULES[58][7]),
-    ("avs2", &GENERATED_RULES[58][8]),
+    ("avs", &GENERATED_RULES[58][9]),
+    ("avs2", &GENERATED_RULES[58][10]),
     ("b4s", &GENERATED_RULES[44][7]),
     ("baf", &GENERATED_RULES[43][5]),
     ("bag", &GENERATED_RULES[48][1]),
-    ("basis", &GENERATED_RULES[55][11]),
-    ("bc", &GENERATED_RULES[7][9]),
+    ("basis", &GENERATED_RULES[55][12]),
+    ("bc", &GENERATED_RULES[7][10]),
     ("bcf", &GENERATED_RULES[48][6]),
     ("bcfks", &GENERATED_RULES[11][7]),
     ("bcm_trx", &GENERATED_RULES[20][6]),
     ("bdf", &GENERATED_RULES[23][1]),
     ("bdf_biosemi", &GENERATED_RULES[38][1]),
     ("beam", &GENERATED_RULES[7][6]),
-    ("bgi", &GENERATED_RULES[24][12]),
+    ("bgi", &GENERATED_RULES[24][11]),
     ("bhyve_nvram_image", &GENERATED_RULES[59][8]),
-    ("bib", &GENERATED_RULES[8][4]),
-    ("bib", &GENERATED_RULES[8][5]),
     ("big", &GENERATED_RULES[25][6]),
     ("bigbed_annotation", &GENERATED_RULES[10][11]),
     ("bik", &GENERATED_RULES[25][10]),
@@ -1314,7 +1422,7 @@ pub static BY_FORMAT: &[(&str, &SignatureRule)] = &[
     ("bitcoin_blk_dat", &GENERATED_RULES[13][0]),
     ("bitcoin_testnet_blk", &GENERATED_RULES[13][1]),
     ("bitwarden_export", &GENERATED_RULES[12][10]),
-    ("bitwig_preset_bw", &GENERATED_RULES[4][12]),
+    ("bitwig_preset_bw", &GENERATED_RULES[4][10]),
     ("bkd", &GENERATED_RULES[31][6]),
     ("blend", &GENERATED_RULES[34][0]),
     ("blf", &GENERATED_RULES[48][7]),
@@ -1330,10 +1438,10 @@ pub static BY_FORMAT: &[(&str, &SignatureRule)] = &[
     ("brainvision_vmrk", &GENERATED_RULES[38][4]),
     ("bsdl", &GENERATED_RULES[5][9]),
     ("bsp", &GENERATED_RULES[25][12]),
-    ("btsnoop", &GENERATED_RULES[54][9]),
+    ("btsnoop", &GENERATED_RULES[54][7]),
     ("bufr", &GENERATED_RULES[51][0]),
     ("bvh", &GENERATED_RULES[34][7]),
-    ("bzip3_archive", &GENERATED_RULES[1][12]),
+    ("bzip3_archive", &GENERATED_RULES[1][9]),
     ("c4d", &GENERATED_RULES[57][6]),
     ("cab", &GENERATED_RULES[0][4]),
     ("caf", &GENERATED_RULES[33][4]),
@@ -1343,7 +1451,6 @@ pub static BY_FORMAT: &[(&str, &SignatureRule)] = &[
     ("can_open_eds", &GENERATED_RULES[19][7]),
     ("candump_log", &GENERATED_RULES[19][10]),
     ("canmatrix_sym", &GENERATED_RULES[19][9]),
-    ("canon_cr3", &GENERATED_RULES[1][4]),
     ("cardano_chunk", &GENERATED_RULES[13][7]),
     ("cas", &GENERATED_RULES[46][4]),
     ("cassandra_sstable_toc", &GENERATED_RULES[15][6]),
@@ -1354,12 +1461,13 @@ pub static BY_FORMAT: &[(&str, &SignatureRule)] = &[
     ("cdrwin_cue", &GENERATED_RULES[41][6]),
     ("cdx", &GENERATED_RULES[6][3]),
     ("cff", &GENERATED_RULES[23][5]),
-    ("cfile", &GENERATED_RULES[58][11]),
+    ("cfile", &GENERATED_RULES[58][12]),
     ("cgm", &GENERATED_RULES[56][9]),
     ("ch8", &GENERATED_RULES[24][8]),
     ("chd", &GENERATED_RULES[16][1]),
     ("chia_plot_v1", &GENERATED_RULES[13][12]),
-    ("chm", &DECLARATIVE_RULES[15]),
+    ("chm", &DECLARATIVE_RULES[16]),
+    ("chm", &DECLARATIVE_RULES[17]),
     ("chr", &GENERATED_RULES[24][9]),
     ("cif", &GENERATED_RULES[50][9]),
     ("cin", &GENERATED_RULES[29][10]),
@@ -1369,7 +1477,7 @@ pub static BY_FORMAT: &[(&str, &SignatureRule)] = &[
     ("clamav_cvd", &GENERATED_RULES[12][6]),
     ("claris_works_cwk", &GENERATED_RULES[39][12]),
     ("clickhouse_bin_column", &GENERATED_RULES[15][9]),
-    ("clk", &GENERATED_RULES[2][12]),
+    ("clk", &GENERATED_RULES[2][11]),
     ("clonecd_ccd", &GENERATED_RULES[41][0]),
     ("cloud_init_userdata", &GENERATED_RULES[59][11]),
     ("clustal_alignment", &GENERATED_RULES[10][6]),
@@ -1383,19 +1491,19 @@ pub static BY_FORMAT: &[(&str, &SignatureRule)] = &[
     ("cpm_imd", &GENERATED_RULES[31][11]),
     ("cpt", &GENERATED_RULES[6][7]),
     ("cram", &GENERATED_RULES[48][5]),
-    ("cramfs_img", &GENERATED_RULES[1][11]),
+    ("cramfs_img", &GENERATED_RULES[1][8]),
     ("cranelift_clif", &GENERATED_RULES[9][6]),
     ("crl", &GENERATED_RULES[11][5]),
-    ("crn", &GENERATED_RULES[55][12]),
+    ("crn", &GENERATED_RULES[55][13]),
     ("crt_c64", &GENERATED_RULES[31][2]),
-    ("crx", &DECLARATIVE_RULES[2]),
+    ("crx", &DECLARATIVE_RULES[3]),
     ("cryengine_chunk", &GENERATED_RULES[26][5]),
     ("cso", &GENERATED_RULES[16][2]),
     ("csr", &GENERATED_RULES[11][4]),
     ("cube", &GENERATED_RULES[57][0]),
     ("cue", &GENERATED_RULES[44][2]),
     ("cuneiform_fed", &GENERATED_RULES[1][0]),
-    ("cur", &DECLARATIVE_RULES[9]),
+    ("cur", &DECLARATIVE_RULES[10]),
     ("cwls_las", &GENERATED_RULES[51][6]),
     ("cxd", &GENERATED_RULES[30][5]),
     ("cxp", &GENERATED_RULES[30][4]),
@@ -1413,7 +1521,7 @@ pub static BY_FORMAT: &[(&str, &SignatureRule)] = &[
     ("dex", &GENERATED_RULES[7][1]),
     ("dex", &GENERATED_RULES[7][2]),
     ("dex", &GENERATED_RULES[7][3]),
-    ("dfu", &GENERATED_RULES[48][9]),
+    ("dfu", &GENERATED_RULES[48][8]),
     ("dgn", &GENERATED_RULES[28][5]),
     ("dicom", &GENERATED_RULES[17][0]),
     ("dim", &GENERATED_RULES[31][4]),
@@ -1422,17 +1530,17 @@ pub static BY_FORMAT: &[(&str, &SignatureRule)] = &[
     ("dlink_fw", &GENERATED_RULES[20][7]),
     ("dls", &GENERATED_RULES[3][9]),
     ("dmp", &GENERATED_RULES[16][8]),
-    ("dmr_capture", &GENERATED_RULES[54][3]),
+    ("dmr_capture", &GENERATED_RULES[54][2]),
     ("docker_image_manifest_v2", &GENERATED_RULES[59][3]),
     ("dogecoin_blk_dat", &GENERATED_RULES[13][3]),
-    ("dorade", &GENERATED_RULES[51][11]),
+    ("dorade", &GENERATED_RULES[51][10]),
     ("dotnet_cil_text", &GENERATED_RULES[9][9]),
     ("dpx", &GENERATED_RULES[29][9]),
     ("drc", &GENERATED_RULES[33][5]),
     ("dreamcast_gdi", &GENERATED_RULES[47][4]),
     ("dsk", &GENERATED_RULES[46][1]),
     ("dsk_cpc", &GENERATED_RULES[31][7]),
-    ("dstar_voice", &GENERATED_RULES[54][5]),
+    ("dstar_voice", &GENERATED_RULES[54][4]),
     ("dtb", &GENERATED_RULES[48][3]),
     ("dted_elevation", &GENERATED_RULES[27][0]),
     ("dts", &GENERATED_RULES[35][5]),
@@ -1446,12 +1554,14 @@ pub static BY_FORMAT: &[(&str, &SignatureRule)] = &[
     ("e00_cov", &GENERATED_RULES[28][10]),
     ("e57", &GENERATED_RULES[51][5]),
     ("eac3", &GENERATED_RULES[58][4]),
+    ("eac3", &GENERATED_RULES[58][5]),
+    ("eac3", &GENERATED_RULES[58][6]),
     ("ebics_request", &GENERATED_RULES[21][10]),
     ("ecm", &GENERATED_RULES[16][5]),
     ("ecw_compressed", &GENERATED_RULES[27][3]),
     ("edf", &GENERATED_RULES[45][12]),
     ("edif", &GENERATED_RULES[5][3]),
-    ("edifact", &GENERATED_RULES[53][10]),
+    ("edifact", &GENERATED_RULES[53][6]),
     ("edl", &GENERATED_RULES[57][2]),
     ("eds", &GENERATED_RULES[30][7]),
     ("eeglab_set", &GENERATED_RULES[38][8]),
@@ -1486,13 +1596,13 @@ pub static BY_FORMAT: &[(&str, &SignatureRule)] = &[
     ("firebird_fdb", &GENERATED_RULES[15][3]),
     ("fits", &GENERATED_RULES[29][2]),
     ("fix_protocol", &GENERATED_RULES[21][0]),
-    ("flac", &DECLARATIVE_RULES[3]),
+    ("flac", &DECLARATIVE_RULES[4]),
     ("flc", &GENERATED_RULES[56][6]),
     ("fli", &GENERATED_RULES[56][7]),
     ("flif", &GENERATED_RULES[56][4]),
     ("flv", &GENERATED_RULES[33][0]),
     ("fnt", &GENERATED_RULES[23][6]),
-    ("fpa", &GENERATED_RULES[51][12]),
+    ("fpa", &GENERATED_RULES[51][11]),
     ("fpml_financial", &GENERATED_RULES[21][7]),
     ("freebsd_minidump", &GENERATED_RULES[40][4]),
     ("freesurfer_surf", &GENERATED_RULES[38][7]),
@@ -1507,16 +1617,14 @@ pub static BY_FORMAT: &[(&str, &SignatureRule)] = &[
     ("gaussian", &GENERATED_RULES[43][11]),
     ("gb", &GENERATED_RULES[49][5]),
     ("gba", &GENERATED_RULES[49][4]),
-    ("gbr", &GENERATED_RULES[48][8]),
     ("gbs", &GENERATED_RULES[3][12]),
     ("gdal_vrt_xml", &GENERATED_RULES[27][8]),
     ("gdsii", &GENERATED_RULES[18][0]),
     ("gear_mastering_p01", &GENERATED_RULES[41][8]),
-    ("gedcom", &GENERATED_RULES[53][9]),
+    ("gedcom", &GENERATED_RULES[53][5]),
     ("gen", &GENERATED_RULES[25][8]),
     ("genbank_xml", &GENERATED_RULES[10][2]),
     ("geogebra_ggb_xml", &GENERATED_RULES[32][8]),
-    ("geopackage", &GENERATED_RULES[1][7]),
     ("gerber_x2", &GENERATED_RULES[18][7]),
     ("gf", &GENERATED_RULES[24][5]),
     ("gff3_annotation", &GENERATED_RULES[10][4]),
@@ -1526,7 +1634,7 @@ pub static BY_FORMAT: &[(&str, &SignatureRule)] = &[
     ("glb", &GENERATED_RULES[34][1]),
     ("gml", &GENERATED_RULES[28][0]),
     ("gnucash_xml", &GENERATED_RULES[21][4]),
-    ("gnuradio_grc", &GENERATED_RULES[54][12]),
+    ("gnuradio_grc", &GENERATED_RULES[54][10]),
     ("godot_resource", &GENERATED_RULES[26][2]),
     ("godot_scene", &GENERATED_RULES[26][1]),
     ("gpx_trk", &GENERATED_RULES[28][12]),
@@ -1539,11 +1647,10 @@ pub static BY_FORMAT: &[(&str, &SignatureRule)] = &[
     ("gxt", &GENERATED_RULES[28][11]),
     ("h264", &GENERATED_RULES[58][1]),
     ("h265", &GENERATED_RULES[58][0]),
-    ("har", &GENERATED_RULES[42][11]),
     ("hdf4", &GENERATED_RULES[50][1]),
     ("hdf5", &GENERATED_RULES[50][0]),
     ("hdi", &GENERATED_RULES[31][12]),
-    ("hdlc_stream", &GENERATED_RULES[54][1]),
+    ("hdlc_stream", &GENERATED_RULES[54][0]),
     ("hdr", &GENERATED_RULES[36][9]),
     ("het", &GENERATED_RULES[31][0]),
     ("hfv", &GENERATED_RULES[46][7]),
@@ -1551,16 +1658,15 @@ pub static BY_FORMAT: &[(&str, &SignatureRule)] = &[
     ("hpux_crash_dump", &GENERATED_RULES[40][6]),
     ("hve", &GENERATED_RULES[22][8]),
     ("icns", &GENERATED_RULES[29][3]),
-    ("ico", &DECLARATIVE_RULES[8]),
-    ("ics", &GENERATED_RULES[53][5]),
+    ("ico", &DECLARATIVE_RULES[9]),
+    ("ics", &GENERATED_RULES[53][2]),
     ("idrisi_raster_doc", &GENERATED_RULES[27][10]),
     ("idx", &GENERATED_RULES[52][9]),
     ("iges", &GENERATED_RULES[56][11]),
-    ("ihex", &GENERATED_RULES[53][7]),
     ("ilbm", &GENERATED_RULES[36][10]),
     ("infinity_ward_ff", &GENERATED_RULES[26][10]),
     ("intel_conf", &GENERATED_RULES[20][12]),
-    ("internet_archive_arc", &GENERATED_RULES[1][8]),
+    ("internet_archive_arc", &GENERATED_RULES[1][6]),
     ("ipc2581", &GENERATED_RULES[18][9]),
     ("ipf", &GENERATED_RULES[31][8]),
     ("ipfix_stream", &GENERATED_RULES[37][9]),
@@ -1577,7 +1683,7 @@ pub static BY_FORMAT: &[(&str, &SignatureRule)] = &[
     ("jed", &GENERATED_RULES[5][10]),
     ("jks", &GENERATED_RULES[11][0]),
     ("jlink_hex", &GENERATED_RULES[20][10]),
-    ("jmod", &GENERATED_RULES[7][10]),
+    ("jmod", &GENERATED_RULES[7][11]),
     ("jp2", &GENERATED_RULES[29][4]),
     ("jspf", &GENERATED_RULES[44][8]),
     ("juniper_set_config", &GENERATED_RULES[37][4]),
@@ -1587,8 +1693,7 @@ pub static BY_FORMAT: &[(&str, &SignatureRule)] = &[
     ("kdb", &GENERATED_RULES[14][2]),
     ("kdbx", &GENERATED_RULES[14][1]),
     ("keepassx_xml", &GENERATED_RULES[12][11]),
-    ("kismet_log", &GENERATED_RULES[54][10]),
-    ("kml", &GENERATED_RULES[8][11]),
+    ("kismet_log", &GENERATED_RULES[54][8]),
     ("korg_ksc_script", &GENERATED_RULES[4][1]),
     ("ksd", &GENERATED_RULES[45][2]),
     ("ktx", &GENERATED_RULES[55][1]),
@@ -1597,11 +1702,11 @@ pub static BY_FORMAT: &[(&str, &SignatureRule)] = &[
     ("landxml", &GENERATED_RULES[28][6]),
     ("las", &GENERATED_RULES[14][4]),
     ("ldf", &GENERATED_RULES[5][8]),
-    ("ldif", &GENERATED_RULES[53][6]),
+    ("ldif", &GENERATED_RULES[53][3]),
     ("ledger_backup_apdu", &GENERATED_RULES[13][11]),
     ("lef", &GENERATED_RULES[18][4]),
     ("leveldb_log", &GENERATED_RULES[15][12]),
-    ("lha", &GENERATED_RULES[42][2]),
+    ("lha", &GENERATED_RULES[42][5]),
     ("liberty_timing", &GENERATED_RULES[18][6]),
     ("lin_protocol_cfg", &GENERATED_RULES[19][1]),
     ("linux_vmcore_elf_note", &GENERATED_RULES[40][1]),
@@ -1610,8 +1715,8 @@ pub static BY_FORMAT: &[(&str, &SignatureRule)] = &[
     ("llvm_mir_yaml", &GENERATED_RULES[9][0]),
     ("lmdb_data_mdb", &GENERATED_RULES[15][11]),
     ("lnx", &GENERATED_RULES[46][6]),
-    ("loc", &GENERATED_RULES[8][10]),
-    ("logic_pro_project_legacy", &GENERATED_RULES[4][7]),
+    ("loc", &GENERATED_RULES[8][7]),
+    ("logic_pro_project_legacy", &GENERATED_RULES[4][6]),
     ("look", &GENERATED_RULES[57][1]),
     ("lotus_123_wk1", &GENERATED_RULES[39][1]),
     ("lotus_123_wk4", &GENERATED_RULES[39][0]),
@@ -1621,12 +1726,12 @@ pub static BY_FORMAT: &[(&str, &SignatureRule)] = &[
     ("luac", &GENERATED_RULES[7][4]),
     ("lwo", &GENERATED_RULES[34][6]),
     ("lz", &GENERATED_RULES[0][1]),
-    ("lz4", &GENERATED_RULES[42][7]),
-    ("lzo", &GENERATED_RULES[42][9]),
+    ("lz4", &GENERATED_RULES[42][10]),
+    ("lzo", &GENERATED_RULES[42][12]),
     ("m2ts", &GENERATED_RULES[35][7]),
     ("m3u", &GENERATED_RULES[44][0]),
     ("macos_panic_report", &GENERATED_RULES[40][0]),
-    ("manifest", &GENERATED_RULES[42][12]),
+    ("manifest", &GENERATED_RULES[42][13]),
     ("maple_worksheet_mw", &GENERATED_RULES[32][1]),
     ("mat5", &GENERATED_RULES[50][5]),
     ("mathcad_xmcd", &GENERATED_RULES[32][3]),
@@ -1641,22 +1746,21 @@ pub static BY_FORMAT: &[(&str, &SignatureRule)] = &[
     ("med", &GENERATED_RULES[46][8]),
     ("mer", &GENERATED_RULES[30][2]),
     ("mgf", &GENERATED_RULES[43][6]),
-    ("mhtml", &GENERATED_RULES[53][12]),
+    ("mhtml", &GENERATED_RULES[53][8]),
     ("micromed_trc", &GENERATED_RULES[38][9]),
     ("microsoft_works_wps", &GENERATED_RULES[39][6]),
-    ("mid", &DECLARATIVE_RULES[14]),
-    ("mif", &GENERATED_RULES[8][12]),
+    ("mid", &DECLARATIVE_RULES[15]),
+    ("mif", &GENERATED_RULES[8][8]),
     ("minisig", &GENERATED_RULES[11][11]),
     ("minitab_mtw", &GENERATED_RULES[32][7]),
     ("mir_rust_dump", &GENERATED_RULES[9][12]),
-    ("mlp", &GENERATED_RULES[58][6]),
+    ("mlp", &GENERATED_RULES[58][8]),
     ("mng", &GENERATED_RULES[33][6]),
-    ("mo", &GENERATED_RULES[7][8]),
-    ("mobipocket", &GENERATED_RULES[1][9]),
+    ("mo", &GENERATED_RULES[7][9]),
     ("mod", &GENERATED_RULES[3][7]),
     ("mol2", &GENERATED_RULES[6][4]),
     ("monero_block_cache", &GENERATED_RULES[13][4]),
-    ("mpt1327", &GENERATED_RULES[54][2]),
+    ("mpt1327", &GENERATED_RULES[54][1]),
     ("mrc", &GENERATED_RULES[50][6]),
     ("mseed", &GENERATED_RULES[51][7]),
     ("msx_rom_cas", &GENERATED_RULES[47][10]),
@@ -1687,10 +1791,8 @@ pub static BY_FORMAT: &[(&str, &SignatureRule)] = &[
     ("nintendo_yaz0", &GENERATED_RULES[26][12]),
     ("nitf", &GENERATED_RULES[29][7]),
     ("nki", &GENERATED_RULES[45][1]),
-    ("nmea", &GENERATED_RULES[8][3]),
-    ("nmea", &GENERATED_RULES[51][9]),
     ("nmredata", &GENERATED_RULES[43][8]),
-    ("novatel_gps", &GENERATED_RULES[51][10]),
+    ("novatel_gps", &GENERATED_RULES[51][9]),
     ("nrg", &GENERATED_RULES[16][3]),
     ("nsf", &GENERATED_RULES[3][11]),
     ("nsp", &GENERATED_RULES[46][12]),
@@ -1701,29 +1803,28 @@ pub static BY_FORMAT: &[(&str, &SignatureRule)] = &[
     ("odb_step", &GENERATED_RULES[18][10]),
     ("oem", &GENERATED_RULES[2][4]),
     ("off", &GENERATED_RULES[34][10]),
-    ("ofx", &GENERATED_RULES[53][11]),
-    ("ogg", &DECLARATIVE_RULES[4]),
+    ("ofx", &GENERATED_RULES[53][7]),
+    ("ogg", &DECLARATIVE_RULES[5]),
     ("ogre3d_mesh", &GENERATED_RULES[26][11]),
-    ("olympus_orf", &GENERATED_RULES[1][6]),
+    ("olympus_orf", &GENERATED_RULES[1][5]),
     ("openvms_crash_dump", &GENERATED_RULES[40][9]),
     ("openvpn_conf", &GENERATED_RULES[12][5]),
     ("openwrt_trx", &GENERATED_RULES[20][9]),
-    ("orc", &GENERATED_RULES[14][11]),
+    ("orc", &GENERATED_RULES[14][10]),
     ("orca", &GENERATED_RULES[43][10]),
-    ("osm", &GENERATED_RULES[8][6]),
+    ("osm", &GENERATED_RULES[8][3]),
     ("otio", &GENERATED_RULES[57][7]),
     ("ovf_envelope", &GENERATED_RULES[59][0]),
     ("pack200", &GENERATED_RULES[0][8]),
     ("padus_cdi_v3", &GENERATED_RULES[41][12]),
     ("pak", &GENERATED_RULES[25][2]),
     ("pam", &GENERATED_RULES[36][3]),
-    ("panasonic_rw2", &GENERATED_RULES[1][5]),
+    ("panasonic_rw2", &GENERATED_RULES[1][4]),
     ("parallels_pvs_config", &GENERATED_RULES[59][9]),
     ("pari_gp_script", &GENERATED_RULES[32][10]),
     ("pat", &GENERATED_RULES[6][6]),
     ("pbf", &GENERATED_RULES[28][1]),
     ("pbm", &GENERATED_RULES[36][0]),
-    ("pcapng", &GENERATED_RULES[54][8]),
     ("pcd", &GENERATED_RULES[48][2]),
     ("pcf", &GENERATED_RULES[23][0]),
     ("pcg", &GENERATED_RULES[45][6]),
@@ -1732,7 +1833,7 @@ pub static BY_FORMAT: &[(&str, &SignatureRule)] = &[
     ("pcu", &GENERATED_RULES[30][12]),
     ("pcx", &GENERATED_RULES[36][7]),
     ("pdb", &GENERATED_RULES[50][7]),
-    ("pea", &GENERATED_RULES[42][8]),
+    ("pea", &GENERATED_RULES[42][11]),
     ("peak_can_trc", &GENERATED_RULES[19][6]),
     ("pem", &GENERATED_RULES[11][6]),
     ("pfa", &GENERATED_RULES[23][9]),
@@ -1740,12 +1841,10 @@ pub static BY_FORMAT: &[(&str, &SignatureRule)] = &[
     ("pfm", &GENERATED_RULES[24][3]),
     ("pgm", &GENERATED_RULES[36][1]),
     ("pgp", &GENERATED_RULES[11][2]),
-    ("php", &GENERATED_RULES[42][10]),
     ("pizzly_fusion_json", &GENERATED_RULES[10][0]),
     ("pk", &GENERATED_RULES[23][7]),
     ("pkcs15_profile", &GENERATED_RULES[12][3]),
     ("pkcs7_pem", &GENERATED_RULES[12][0]),
-    ("pkf", &GENERATED_RULES[24][10]),
     ("pkm", &GENERATED_RULES[55][6]),
     ("plex_tools_pxi", &GENERATED_RULES[41][9]),
     ("plink_bed_binary", &GENERATED_RULES[10][1]),
@@ -1757,17 +1856,17 @@ pub static BY_FORMAT: &[(&str, &SignatureRule)] = &[
     ("ppm", &GENERATED_RULES[36][2]),
     ("prj", &GENERATED_RULES[28][9]),
     ("pro_codesys", &GENERATED_RULES[30][1]),
-    ("pro_tools_session_pts", &GENERATED_RULES[4][8]),
-    ("proto", &GENERATED_RULES[48][10]),
+    ("pro_tools_session_pts", &GENERATED_RULES[4][7]),
     ("ps2_npo_memory_card", &GENERATED_RULES[47][8]),
-    ("psd", &DECLARATIVE_RULES[5]),
+    ("psd", &DECLARATIVE_RULES[6]),
     ("pvr", &GENERATED_RULES[55][4]),
     ("pvrt", &GENERATED_RULES[55][9]),
     ("pyc", &GENERATED_RULES[7][7]),
+    ("pyc", &GENERATED_RULES[7][8]),
     ("qcow", &GENERATED_RULES[16][6]),
     ("qemu_cow_v1", &GENERATED_RULES[59][5]),
     ("qgs", &GENERATED_RULES[28][4]),
-    ("qif", &GENERATED_RULES[53][8]),
+    ("qif", &GENERATED_RULES[53][4]),
     ("qnx_core_dump", &GENERATED_RULES[40][8]),
     ("qnx_ifs", &GENERATED_RULES[20][3]),
     ("qnxifs", &GENERATED_RULES[22][4]),
@@ -1782,11 +1881,10 @@ pub static BY_FORMAT: &[(&str, &SignatureRule)] = &[
     ("ras", &GENERATED_RULES[36][8]),
     ("rdata", &GENERATED_RULES[50][8]),
     ("realm", &GENERATED_RULES[14][3]),
-    ("reaper_peak_file", &GENERATED_RULES[4][9]),
+    ("reaper_peak_file", &GENERATED_RULES[4][8]),
     ("redis_dump_rdb9", &GENERATED_RULES[15][4]),
-    ("renoise_song_xml", &GENERATED_RULES[4][11]),
     ("reuters_data", &GENERATED_RULES[21][12]),
-    ("rfcat_capture", &GENERATED_RULES[54][11]),
+    ("rfcat_capture", &GENERATED_RULES[54][9]),
     ("rfl", &GENERATED_RULES[45][5]),
     ("rinex_nav", &GENERATED_RULES[2][8]),
     ("rinex_obs", &GENERATED_RULES[2][7]),
@@ -1797,6 +1895,7 @@ pub static BY_FORMAT: &[(&str, &SignatureRule)] = &[
     ("root", &GENERATED_RULES[43][0]),
     ("rpa", &GENERATED_RULES[0][10]),
     ("rpm", &DECLARATIVE_RULES[1]),
+    ("rpm", &DECLARATIVE_RULES[2]),
     ("rtf", &GENERATED_RULES[17][2]),
     ("s3m", &GENERATED_RULES[3][4]),
     ("s7opt", &GENERATED_RULES[30][10]),
@@ -1807,23 +1906,22 @@ pub static BY_FORMAT: &[(&str, &SignatureRule)] = &[
     ("sbv", &GENERATED_RULES[52][7]),
     ("scribus_document", &GENERATED_RULES[39][8]),
     ("scylladb_sstable", &GENERATED_RULES[15][10]),
-    ("sdf", &GENERATED_RULES[48][12]),
-    ("sdp", &GENERATED_RULES[58][9]),
+    ("sdf", &GENERATED_RULES[48][10]),
+    ("sdp", &GENERATED_RULES[58][11]),
     ("sega_saturn_cue", &GENERATED_RULES[47][5]),
     ("segy", &GENERATED_RULES[50][11]),
     ("sf2", &GENERATED_RULES[3][8]),
     ("sfd", &GENERATED_RULES[24][0]),
     ("sflow_v5_dump", &GENERATED_RULES[37][0]),
     ("sg2", &GENERATED_RULES[45][11]),
+    ("sgi", &GENERATED_RULES[36][5]),
     ("sgi", &GENERATED_RULES[36][6]),
     ("sharp_x68000_xdf", &GENERATED_RULES[47][12]),
     ("shelx", &GENERATED_RULES[43][4]),
     ("shp", &GENERATED_RULES[50][3]),
     ("sid", &GENERATED_RULES[3][0]),
-    ("sigmf", &GENERATED_RULES[58][10]),
-    ("sigmf_meta", &GENERATED_RULES[54][0]),
     ("simg", &GENERATED_RULES[22][5]),
-    ("sinex", &GENERATED_RULES[2][10]),
+    ("sinex", &GENERATED_RULES[2][9]),
     ("singularity_sif", &GENERATED_RULES[59][1]),
     ("sit", &GENERATED_RULES[0][6]),
     ("sld", &GENERATED_RULES[56][10]),
@@ -1831,6 +1929,7 @@ pub static BY_FORMAT: &[(&str, &SignatureRule)] = &[
     ("smi", &GENERATED_RULES[52][4]),
     ("smil", &GENERATED_RULES[44][11]),
     ("smk", &GENERATED_RULES[55][10]),
+    ("smk", &GENERATED_RULES[55][11]),
     ("snappy", &GENERATED_RULES[42][0]),
     ("snf", &GENERATED_RULES[23][10]),
     ("snmp_mib_definition", &GENERATED_RULES[37][1]),
@@ -1842,7 +1941,6 @@ pub static BY_FORMAT: &[(&str, &SignatureRule)] = &[
     ("source_bsp", &GENERATED_RULES[26][6]),
     ("source_mdl", &GENERATED_RULES[26][7]),
     ("source_vmt", &GENERATED_RULES[26][8]),
-    ("sp3", &GENERATED_RULES[2][9]),
     ("sparseimage", &GENERATED_RULES[16][7]),
     ("spc", &GENERATED_RULES[3][1]),
     ("spd", &GENERATED_RULES[24][7]),
@@ -1853,20 +1951,16 @@ pub static BY_FORMAT: &[(&str, &SignatureRule)] = &[
     ("spk", &GENERATED_RULES[2][0]),
     ("spkac", &GENERATED_RULES[12][1]),
     ("spss_sav_system", &GENERATED_RULES[32][6]),
-    ("sql", &GENERATED_RULES[14][10]),
     ("squashfs", &GENERATED_RULES[0][11]),
     ("sqx", &GENERATED_RULES[0][7]),
-    ("srec", &GENERATED_RULES[53][1]),
-    ("srec", &GENERATED_RULES[53][2]),
-    ("srec", &GENERATED_RULES[53][3]),
     ("srt", &GENERATED_RULES[52][2]),
     ("srt", &GENERATED_RULES[52][3]),
     ("sshkey", &GENERATED_RULES[11][3]),
     ("sshpub", &GENERATED_RULES[11][12]),
-    ("sstable", &GENERATED_RULES[14][12]),
+    ("sstable", &GENERATED_RULES[14][11]),
     ("staroffice_calc_sdc", &GENERATED_RULES[39][5]),
     ("stata_dta_118", &GENERATED_RULES[32][5]),
-    ("steinberg_vstpreset", &GENERATED_RULES[4][5]),
+    ("steinberg_vstpreset", &GENERATED_RULES[4][4]),
     ("step", &GENERATED_RULES[34][5]),
     ("stl", &GENERATED_RULES[8][0]),
     ("stl", &GENERATED_RULES[52][12]),
@@ -1885,25 +1979,25 @@ pub static BY_FORMAT: &[(&str, &SignatureRule)] = &[
     ("systemd_coredump", &GENERATED_RULES[40][12]),
     ("systemd_nspawn_config", &GENERATED_RULES[59][12]),
     ("t64", &GENERATED_RULES[49][9]),
-    ("tab", &GENERATED_RULES[8][7]),
+    ("tab", &GENERATED_RULES[8][4]),
     ("tak", &GENERATED_RULES[3][10]),
     ("tap", &GENERATED_RULES[46][3]),
-    ("tcx", &GENERATED_RULES[8][9]),
+    ("tcx", &GENERATED_RULES[8][6]),
     ("terragen_terrain", &GENERATED_RULES[27][12]),
-    ("tetra_capture", &GENERATED_RULES[54][4]),
+    ("tetra_capture", &GENERATED_RULES[54][3]),
     ("ti_txt", &GENERATED_RULES[20][4]),
-    ("tiff", &DECLARATIVE_RULES[6]),
     ("tiff", &DECLARATIVE_RULES[7]),
+    ("tiff", &DECLARATIVE_RULES[8]),
     ("tle", &GENERATED_RULES[2][3]),
     ("tm2", &GENERATED_RULES[55][7]),
     ("tmsi_poly5", &GENERATED_RULES[38][0]),
     ("toast", &GENERATED_RULES[16][9]),
-    ("topojson", &GENERATED_RULES[8][8]),
+    ("topojson", &GENERATED_RULES[8][5]),
     ("torrent", &GENERATED_RULES[3][3]),
     ("tpl", &GENERATED_RULES[55][8]),
     ("tpm2_key", &GENERATED_RULES[12][7]),
     ("trezor_metadata", &GENERATED_RULES[13][10]),
-    ("truehd", &GENERATED_RULES[58][5]),
+    ("truehd", &GENERATED_RULES[58][7]),
     ("trx", &GENERATED_RULES[22][2]),
     ("ts", &GENERATED_RULES[35][6]),
     ("tss2_key", &GENERATED_RULES[12][2]),
@@ -1927,7 +2021,7 @@ pub static BY_FORMAT: &[(&str, &SignatureRule)] = &[
     ("unreal_uasset", &GENERATED_RULES[26][3]),
     ("unreal_upk", &GENERATED_RULES[26][4]),
     ("ups", &GENERATED_RULES[49][10]),
-    ("urdf", &GENERATED_RULES[48][11]),
+    ("urdf", &GENERATED_RULES[48][9]),
     ("usdc", &GENERATED_RULES[34][8]),
     ("usf", &GENERATED_RULES[52][10]),
     ("v64", &GENERATED_RULES[49][3]),
@@ -1936,7 +2030,7 @@ pub static BY_FORMAT: &[(&str, &SignatureRule)] = &[
     ("vc1", &GENERATED_RULES[58][2]),
     ("vcd", &GENERATED_RULES[5][1]),
     ("vcd_waveform", &GENERATED_RULES[18][2]),
-    ("vcf", &GENERATED_RULES[53][4]),
+    ("vcf", &GENERATED_RULES[53][1]),
     ("vcf_variant_text", &GENERATED_RULES[10][12]),
     ("vdi", &GENERATED_RULES[16][0]),
     ("vector_asc_log", &GENERATED_RULES[19][4]),
@@ -1953,12 +2047,12 @@ pub static BY_FORMAT: &[(&str, &SignatureRule)] = &[
     ("votable", &GENERATED_RULES[2][2]),
     ("vpj", &GENERATED_RULES[57][11]),
     ("vpk", &GENERATED_RULES[25][5]),
-    ("vpl", &GENERATED_RULES[24][11]),
+    ("vpl", &GENERATED_RULES[24][10]),
     ("vrml", &GENERATED_RULES[8][1]),
     ("vtf", &GENERATED_RULES[55][5]),
     ("vtt", &GENERATED_RULES[52][0]),
     ("vxworks_core_dump", &GENERATED_RULES[40][7]),
-    ("w64", &GENERATED_RULES[58][12]),
+    ("w64", &GENERATED_RULES[58][13]),
     ("wad", &GENERATED_RULES[25][0]),
     ("wad", &GENERATED_RULES[25][1]),
     ("warc", &GENERATED_RULES[17][11]),
@@ -1978,7 +2072,6 @@ pub static BY_FORMAT: &[(&str, &SignatureRule)] = &[
     ("wv", &GENERATED_RULES[33][8]),
     ("xar", &GENERATED_RULES[17][7]),
     ("xbe", &GENERATED_RULES[46][11]),
-    ("xbm", &GENERATED_RULES[36][4]),
     ("xcf", &GENERATED_RULES[29][0]),
     ("xcos", &GENERATED_RULES[30][9]),
     ("xdf", &GENERATED_RULES[31][3]),
@@ -1988,17 +2081,20 @@ pub static BY_FORMAT: &[(&str, &SignatureRule)] = &[
     ("xm", &GENERATED_RULES[3][5]),
     ("xm", &GENERATED_RULES[35][9]),
     ("xnb", &GENERATED_RULES[22][12]),
-    ("xpm", &GENERATED_RULES[36][5]),
+    ("xpm", &GENERATED_RULES[36][4]),
     ("xspf", &GENERATED_RULES[44][4]),
     ("yac", &GENERATED_RULES[22][11]),
-    ("yaesu_fusion", &GENERATED_RULES[54][6]),
+    ("yaesu_fusion", &GENERATED_RULES[54][5]),
     ("yamaha_tyros_voice", &GENERATED_RULES[4][2]),
     ("yubikey_oath", &GENERATED_RULES[12][8]),
     ("z", &GENERATED_RULES[42][1]),
+    ("z", &GENERATED_RULES[42][2]),
+    ("z", &GENERATED_RULES[42][3]),
+    ("z", &GENERATED_RULES[42][4]),
     ("z64", &GENERATED_RULES[49][1]),
     ("zoo", &GENERATED_RULES[0][3]),
-    ("zpaq", &GENERATED_RULES[42][4]),
+    ("zpaq", &GENERATED_RULES[42][7]),
     ("zpl", &GENERATED_RULES[44][9]),
-    ("zstd_dict", &GENERATED_RULES[1][10]),
+    ("zstd_dict", &GENERATED_RULES[1][7]),
     ("zx81_p_tape", &GENERATED_RULES[47][11]),
 ];

@@ -1,4 +1,3 @@
-use crate::detectors::rules::engine::validate_min_6;
 use crate::detectors::rules::types::{MagicPattern, SignatureRule};
 use crate::model::Verification;
 
@@ -63,22 +62,22 @@ pub static FONTS_AND_TYPOGRAPHY_RULES: &[SignatureRule] = &[
         category: "font",
         container_id: None,
         patterns: &[MagicPattern::new(0, b"\xf7\x83")],
-        min_header_len: 2,
+        min_header_len: 6,
         priority: 50,
         evidence_code: "rule.gf.magic",
         verification: Verification::Signature,
-        validator: Some(validate_min_6),
+        validator: None,
     },
     SignatureRule {
         format_id: "vf",
         category: "font",
         container_id: None,
         patterns: &[MagicPattern::new(0, b"\xf7\xf6")],
-        min_header_len: 2,
+        min_header_len: 6,
         priority: 50,
         evidence_code: "rule.vf.magic",
         verification: Verification::Signature,
-        validator: Some(validate_min_6),
+        validator: None,
     },
     SignatureRule {
         format_id: "spd",
@@ -112,17 +111,6 @@ pub static FONTS_AND_TYPOGRAPHY_RULES: &[SignatureRule] = &[
         evidence_code: "rule.chr.magic",
         verification: Verification::Signature,
         validator: None,
-    },
-    SignatureRule {
-        format_id: "pkf",
-        category: "font",
-        container_id: None,
-        patterns: &[MagicPattern::new(0, b"\xf7\x59")],
-        min_header_len: 2,
-        priority: 50,
-        evidence_code: "rule.pkf.magic",
-        verification: Verification::Signature,
-        validator: Some(validate_min_6),
     },
     SignatureRule {
         format_id: "vpl",

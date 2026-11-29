@@ -1,4 +1,3 @@
-use crate::detectors::rules::engine::validate_min_4;
 use crate::detectors::rules::types::{MagicPattern, SignatureRule};
 use crate::model::Verification;
 
@@ -19,11 +18,11 @@ pub static MAINFRAME_AND_LEGACY_FS_RULES: &[SignatureRule] = &[
         category: "disk_image",
         container_id: None,
         patterns: &[MagicPattern::new(0, b"\x96\x02")],
-        min_header_len: 2,
+        min_header_len: 4,
         priority: 50,
         evidence_code: "rule.atr.magic",
         verification: Verification::Signature,
-        validator: Some(validate_min_4),
+        validator: None,
     },
     SignatureRule {
         format_id: "crt_c64",

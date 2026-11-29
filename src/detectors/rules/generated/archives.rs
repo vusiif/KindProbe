@@ -1,4 +1,3 @@
-use crate::detectors::rules::engine::validate_min_4;
 use crate::detectors::rules::types::{MagicPattern, SignatureRule};
 use crate::model::Verification;
 
@@ -30,11 +29,11 @@ pub static ARCHIVES_RULES: &[SignatureRule] = &[
         category: "archive",
         container_id: None,
         patterns: &[MagicPattern::new(0, b"`\xea")],
-        min_header_len: 2,
+        min_header_len: 4,
         priority: 50,
         evidence_code: "rule.arj.magic",
         verification: Verification::Signature,
-        validator: Some(validate_min_4),
+        validator: None,
     },
     SignatureRule {
         format_id: "zoo",

@@ -12,12 +12,11 @@ fn test_detect_telemetry_and_pcb() {
     assert_eq!(rep_blf.format_id.as_deref(), Some("blf"));
     assert_eq!(rep_blf.category, "system");
 
-    // 2. RS-274X Extended Gerber PCB (GBR)
-    let mut gbr = vec![0u8; 32];
-    gbr[0..3].copy_from_slice(b"%FS");
-    let rep_gbr = detect_bytes(&gbr, &opts).expect("detect gbr");
-    assert_eq!(rep_gbr.format_id.as_deref(), Some("gbr"));
-    assert_eq!(rep_gbr.category, "model");
+    // 2. RS-274X Extended Gerber PCB (GBR) -> pure text merges into text
+    let gbr = b"%FSLAX24Y24*%\nM02*\n";
+    let rep_gbr = detect_bytes(gbr, &opts).expect("detect gbr");
+    assert_eq!(rep_gbr.format_id.as_deref(), Some("text"));
+    assert_eq!(rep_gbr.category, "text");
 
     // 3. Self-Describing CBOR (RFC 8949)
     let mut cbor = vec![0u8; 32];

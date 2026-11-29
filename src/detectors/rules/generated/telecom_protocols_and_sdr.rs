@@ -3,17 +3,6 @@ use crate::model::Verification;
 
 pub static TELECOM_PROTOCOLS_AND_SDR_RULES: &[SignatureRule] = &[
     SignatureRule {
-        format_id: "sigmf_meta",
-        category: "telecom",
-        container_id: None,
-        patterns: &[MagicPattern::new(0, b"\"global\": {")],
-        min_header_len: 11,
-        priority: 50,
-        evidence_code: "rule.sigmf_meta.magic",
-        verification: Verification::Signature,
-        validator: None,
-    },
-    SignatureRule {
         format_id: "hdlc_stream",
         category: "telecom",
         container_id: None,
@@ -87,17 +76,6 @@ pub static TELECOM_PROTOCOLS_AND_SDR_RULES: &[SignatureRule] = &[
         min_header_len: 5,
         priority: 50,
         evidence_code: "rule.aprs_packet.magic",
-        verification: Verification::Signature,
-        validator: None,
-    },
-    SignatureRule {
-        format_id: "pcapng",
-        category: "telecom",
-        container_id: None,
-        patterns: &[MagicPattern::new(0, b"\x0a\x0d\x0d\x0a")],
-        min_header_len: 4,
-        priority: 50,
-        evidence_code: "rule.pcapng.magic",
         verification: Verification::Signature,
         validator: None,
     },

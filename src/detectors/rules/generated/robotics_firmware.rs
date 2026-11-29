@@ -1,4 +1,3 @@
-use crate::detectors::rules::engine::validate_gerber;
 use crate::detectors::rules::types::{MagicPattern, SignatureRule};
 use crate::model::Verification;
 
@@ -92,17 +91,6 @@ pub static ROBOTICS_FIRMWARE_RULES: &[SignatureRule] = &[
         validator: None,
     },
     SignatureRule {
-        format_id: "gbr",
-        category: "model",
-        container_id: None,
-        patterns: &[MagicPattern::new(0, b"%FS")],
-        min_header_len: 3,
-        priority: 50,
-        evidence_code: "rule.gbr.magic",
-        verification: Verification::Signature,
-        validator: Some(validate_gerber),
-    },
-    SignatureRule {
         format_id: "dfu",
         category: "system",
         container_id: None,
@@ -110,17 +98,6 @@ pub static ROBOTICS_FIRMWARE_RULES: &[SignatureRule] = &[
         min_header_len: 6,
         priority: 50,
         evidence_code: "rule.dfu.magic",
-        verification: Verification::Signature,
-        validator: None,
-    },
-    SignatureRule {
-        format_id: "proto",
-        category: "schema",
-        container_id: None,
-        patterns: &[MagicPattern::new(0, b"syntax = \"proto")],
-        min_header_len: 15,
-        priority: 50,
-        evidence_code: "rule.proto.magic",
         verification: Verification::Signature,
         validator: None,
     },

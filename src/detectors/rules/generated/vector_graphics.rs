@@ -1,4 +1,3 @@
-use crate::detectors::rules::engine::validate_min_6;
 use crate::detectors::rules::types::{MagicPattern, SignatureRule};
 use crate::model::Verification;
 
@@ -33,11 +32,11 @@ pub static VECTOR_GRAPHICS_RULES: &[SignatureRule] = &[
         category: "image",
         container_id: None,
         patterns: &[MagicPattern::new(0, b"\xff\x0a")],
-        min_header_len: 2,
+        min_header_len: 6,
         priority: 50,
         evidence_code: "rule.jxl.magic",
         verification: Verification::Signature,
-        validator: Some(validate_min_6),
+        validator: None,
     },
     SignatureRule {
         format_id: "jxl",
@@ -81,7 +80,7 @@ pub static VECTOR_GRAPHICS_RULES: &[SignatureRule] = &[
         priority: 50,
         evidence_code: "rule.flc.magic",
         verification: Verification::Signature,
-        validator: Some(validate_min_6),
+        validator: None,
     },
     SignatureRule {
         format_id: "fli",
@@ -92,7 +91,7 @@ pub static VECTOR_GRAPHICS_RULES: &[SignatureRule] = &[
         priority: 50,
         evidence_code: "rule.fli.magic",
         verification: Verification::Signature,
-        validator: Some(validate_min_6),
+        validator: None,
     },
     SignatureRule {
         format_id: "eps_bin",

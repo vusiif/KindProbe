@@ -1,16 +1,5 @@
-use crate::detectors::rules::types::{MagicPattern, SignatureRule, ValidationStatus};
+use crate::detectors::rules::types::{MagicPattern, SignatureRule};
 use crate::model::Verification;
-
-fn validate_pyc(header: &[u8]) -> ValidationStatus {
-    if header.len() < 16 {
-        return ValidationStatus::Truncated;
-    }
-    if header[2] == 0x0d && header[3] == 0x0a && (header[1] == 0x0d || header[1] == 0xf3) {
-        ValidationStatus::Valid
-    } else {
-        ValidationStatus::Invalid
-    }
-}
 
 pub static BYTECODE_RULES: &[SignatureRule] = &[
     SignatureRule {
@@ -94,12 +83,23 @@ pub static BYTECODE_RULES: &[SignatureRule] = &[
         format_id: "pyc",
         category: "executable",
         container_id: None,
-        patterns: &[MagicPattern::new(2, b"\x0d\x0a")],
+        patterns: &[MagicPattern::new(1, b"\x0d\x0d\x0a")],
         min_header_len: 16,
         priority: 45,
         evidence_code: "rule.pyc.magic",
         verification: Verification::Structure,
-        validator: Some(validate_pyc),
+        validator: None,
+    },
+    SignatureRule {
+        format_id: "pyc",
+        category: "executable",
+        container_id: None,
+        patterns: &[MagicPattern::new(1, b"\xf3\x0d\x0a")],
+        min_header_len: 16,
+        priority: 45,
+        evidence_code: "rule.pyc.magic",
+        verification: Verification::Structure,
+        validator: None,
     },
     SignatureRule {
         format_id: "mo",

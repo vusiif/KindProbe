@@ -1,4 +1,4 @@
-use crate::detectors::rules::engine::{validate_binary_not_ascii, validate_smk};
+use crate::detectors::rules::engine::validate_binary_not_ascii;
 use crate::detectors::rules::types::{MagicPattern, SignatureRule, ValidationStatus};
 use crate::model::Verification;
 
@@ -122,12 +122,23 @@ pub static TEXTURES_RULES: &[SignatureRule] = &[
         format_id: "smk",
         category: "video",
         container_id: None,
-        patterns: &[MagicPattern::new(0, b"SMK")],
-        min_header_len: 3,
+        patterns: &[MagicPattern::new(0, b"SMK2")],
+        min_header_len: 4,
         priority: 50,
         evidence_code: "rule.smk.magic",
         verification: Verification::Signature,
-        validator: Some(validate_smk),
+        validator: None,
+    },
+    SignatureRule {
+        format_id: "smk",
+        category: "video",
+        container_id: None,
+        patterns: &[MagicPattern::new(0, b"SMK4")],
+        min_header_len: 4,
+        priority: 50,
+        evidence_code: "rule.smk.magic",
+        verification: Verification::Signature,
+        validator: None,
     },
     SignatureRule {
         format_id: "basis",

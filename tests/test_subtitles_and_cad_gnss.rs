@@ -78,16 +78,16 @@ fn test_detect_cad_models_and_navigation() {
     let rep_wat = detect_bytes(wat_data, &opts).expect("detect wat");
     assert_eq!(rep_wat.format_id.as_deref(), Some("wat"));
 
-    // 4. NMEA 0183 GPS Sentence
+    // 4. NMEA 0183 GPS Sentence -> merges into text
     let nmea_data = b"$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47\r\n";
     let rep_nmea = detect_bytes(nmea_data, &opts).expect("detect nmea");
-    assert_eq!(rep_nmea.format_id.as_deref(), Some("nmea"));
+    assert_eq!(rep_nmea.format_id.as_deref(), Some("text"));
 
-    // 5. BibTeX Reference
+    // 5. BibTeX Reference -> merges into text
     let bib_data =
         b"@article{kindprobe2026,\n  author = {Deepmind},\n  title = {KindProbe Architecture}\n}\n";
     let rep_bib = detect_bytes(bib_data, &opts).expect("detect bib");
-    assert_eq!(rep_bib.format_id.as_deref(), Some("bib"));
+    assert_eq!(rep_bib.format_id.as_deref(), Some("text"));
 
     // 6. OpenStreetMap XML Geodata (osm)
     let osm_data = b"<osm version=\"0.6\" generator=\"KindProbe\"><node id=\"1\" lat=\"51.5\" lon=\"-0.1\"/></osm>";

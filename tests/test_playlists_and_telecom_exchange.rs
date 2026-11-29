@@ -68,19 +68,19 @@ fn test_detect_telecom_and_firmware_exchange() {
     let rep_bp = detect_bytes(bplist_data, &opts).expect("detect bplist");
     assert_eq!(rep_bp.format_id.as_deref(), Some("bplist"));
 
-    // 2. Motorola S-Record Header (srec S0)
+    // 2. Motorola S-Record Header (srec S0) -> merges into text
     let srec_s0 = b"S00F000068656C6C6F202020202000004C\n";
     let rep_s0 = detect_bytes(srec_s0, &opts).expect("detect srec S0");
-    assert_eq!(rep_s0.format_id.as_deref(), Some("srec"));
+    assert_eq!(rep_s0.format_id.as_deref(), Some("text"));
 
-    // 3. Motorola S-Record Data (srec S1 & S3)
+    // 3. Motorola S-Record Data (srec S1 & S3) -> merges into text
     let srec_s1 = b"S1130000285C000000000000000000000000000066\n";
     let rep_s1 = detect_bytes(srec_s1, &opts).expect("detect srec S1");
-    assert_eq!(rep_s1.format_id.as_deref(), Some("srec"));
+    assert_eq!(rep_s1.format_id.as_deref(), Some("text"));
 
     let srec_s3 = b"S31500000000285C000000000000000000000000000062\n";
     let rep_s3 = detect_bytes(srec_s3, &opts).expect("detect srec S3");
-    assert_eq!(rep_s3.format_id.as_deref(), Some("srec"));
+    assert_eq!(rep_s3.format_id.as_deref(), Some("text"));
 
     // 4. HDF4 Scientific Dataset
     let hdf4_data = b"\x0e\x03\x13\x01\x00\x00\x00\x00\x00\x00\x00\x00";
@@ -103,10 +103,10 @@ fn test_detect_telecom_and_firmware_exchange() {
     let rep_ldif = detect_bytes(ldif_data, &opts).expect("detect ldif");
     assert_eq!(rep_ldif.format_id.as_deref(), Some("ldif"));
 
-    // 8. Intel HEX (ihex)
+    // 8. Intel HEX (ihex) -> merges into text
     let ihex_data = b":10010000214601360121470136007EFE09D2190140\n:00000001FF\n";
     let rep_ihex = detect_bytes(ihex_data, &opts).expect("detect ihex");
-    assert_eq!(rep_ihex.format_id.as_deref(), Some("ihex"));
+    assert_eq!(rep_ihex.format_id.as_deref(), Some("text"));
 
     // 9. Quicken Interchange Format (qif)
     let qif_data = b"!Type:Bank\nD03/03/2026\nT-100.00\nPKindProbe Store\n^\n";

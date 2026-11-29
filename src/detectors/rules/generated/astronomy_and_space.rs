@@ -1,4 +1,3 @@
-use crate::detectors::rules::engine::validate_sp3;
 use crate::detectors::rules::types::{MagicPattern, SignatureRule};
 use crate::model::Verification;
 
@@ -101,17 +100,6 @@ pub static ASTRONOMY_AND_SPACE_RULES: &[SignatureRule] = &[
         evidence_code: "rule.rinex_nav.magic",
         verification: Verification::Signature,
         validator: None,
-    },
-    SignatureRule {
-        format_id: "sp3",
-        category: "scientific",
-        container_id: None,
-        patterns: &[MagicPattern::new(0, b"#cP")],
-        min_header_len: 3,
-        priority: 50,
-        evidence_code: "rule.sp3.magic",
-        verification: Verification::Signature,
-        validator: Some(validate_sp3),
     },
     SignatureRule {
         format_id: "sinex",

@@ -173,23 +173,6 @@ pub fn evaluate_rules(header: &[u8], rules: &[SignatureRule]) -> RuleMatch {
         .unwrap_or(RuleMatch::None)
 }
 
-#[inline]
-pub(crate) fn validate_min_bytes(header: &[u8], min_len: usize) -> ValidationStatus {
-    if header.len() < min_len {
-        ValidationStatus::Truncated
-    } else {
-        ValidationStatus::Valid
-    }
-}
-
-pub(crate) fn validate_min_4(header: &[u8]) -> ValidationStatus {
-    validate_min_bytes(header, 4)
-}
-
-pub(crate) fn validate_min_6(header: &[u8]) -> ValidationStatus {
-    validate_min_bytes(header, 6)
-}
-
 pub(crate) fn validate_binary_not_ascii(
     header: &[u8],
     min_len: usize,
@@ -221,89 +204,6 @@ pub(crate) fn validate_binary_6_from_4(header: &[u8]) -> ValidationStatus {
     validate_binary_not_ascii(header, 6, 4)
 }
 
-pub(crate) fn validate_nmea(header: &[u8]) -> ValidationStatus {
-    if header.len() < 7 {
-        return ValidationStatus::Truncated;
-    }
-    if header[3..6].iter().all(|b| b.is_ascii_uppercase()) && header[6] == b',' {
-        ValidationStatus::Valid
-    } else {
-        ValidationStatus::Invalid
-    }
-}
-
-pub(crate) fn validate_kml_open(header: &[u8]) -> ValidationStatus {
-    if header.len() < 5 {
-        return ValidationStatus::Truncated;
-    }
-    if matches!(header[4], b' ' | b'>' | b'\t' | b'\r' | b'\n') {
-        ValidationStatus::Valid
-    } else {
-        ValidationStatus::Invalid
-    }
-}
-
-pub(crate) fn validate_gerber(header: &[u8]) -> ValidationStatus {
-    if header.len() < 6 {
-        return ValidationStatus::Truncated;
-    }
-    let slice = &header[3..header.len().min(32)];
-    let is_gerber_fs = (header[3] == b'L' || header[3] == b'T') && slice.contains(&b'*');
-    if is_gerber_fs || validate_binary_not_ascii(header, 6, 3) == ValidationStatus::Valid {
-        ValidationStatus::Valid
-    } else {
-        ValidationStatus::Invalid
-    }
-}
-
-pub(crate) fn validate_xbm(header: &[u8]) -> ValidationStatus {
-    if header.len() < 16 && !header.contains(&b'\n') {
-        return ValidationStatus::Truncated;
-    }
-    if header
-        .windows(6)
-        .any(|w| w == b"_width" || w == b"_bits[" || w == b"_bits ")
-        || header.windows(7).any(|w| w == b"_height")
-    {
-        ValidationStatus::Valid
-    } else {
-        ValidationStatus::Invalid
-    }
-}
-
-pub(crate) fn validate_ihex(header: &[u8]) -> ValidationStatus {
-    if header.len() < 11 {
-        return ValidationStatus::Truncated;
-    }
-    if header[1..11].iter().all(|b| b.is_ascii_hexdigit()) {
-        ValidationStatus::Valid
-    } else {
-        ValidationStatus::Invalid
-    }
-}
-
-pub(crate) fn validate_smk(header: &[u8]) -> ValidationStatus {
-    if header.len() < 4 {
-        return ValidationStatus::Truncated;
-    }
-    if header[3] == b'2' || header[3] == b'4' {
-        ValidationStatus::Valid
-    } else {
-        ValidationStatus::Invalid
-    }
-}
-
-pub(crate) fn validate_sp3(header: &[u8]) -> ValidationStatus {
-    if header.len() < 7 {
-        return ValidationStatus::Truncated;
-    }
-    if header[3..7].iter().all(|b| b.is_ascii_digit()) {
-        ValidationStatus::Valid
-    } else {
-        ValidationStatus::Invalid
-    }
-}
-
 pub(crate) fn validate_eot(header: &[u8]) -> ValidationStatus {
     validate_binary_not_ascii(header, 16, 0)
 }
@@ -314,52 +214,6 @@ pub(crate) fn validate_der(header: &[u8]) -> ValidationStatus {
     }
     let len = u16::from_be_bytes([header[2], header[3]]);
     if len > 0 {
-        ValidationStatus::Valid
-    } else {
-        ValidationStatus::Invalid
-    }
-}
-
-pub(crate) fn validate_z_compress(header: &[u8]) -> ValidationStatus {
-    if header.len() < 4 {
-        return ValidationStatus::Truncated;
-    }
-    let flags = header[2];
-    if (flags & 0x60) == 0 && (9..=16).contains(&(flags & 0x1F)) {
-        ValidationStatus::Valid
-    } else {
-        ValidationStatus::Invalid
-    }
-}
-
-pub(crate) fn validate_sgi(header: &[u8]) -> ValidationStatus {
-    if header.len() < 6 {
-        return ValidationStatus::Truncated;
-    }
-    if (header[2] == 0 || header[2] == 1) && (header[3] == 1 || header[3] == 2) {
-        ValidationStatus::Valid
-    } else {
-        ValidationStatus::Invalid
-    }
-}
-
-pub(crate) fn validate_ac3(header: &[u8]) -> ValidationStatus {
-    if header.len() < 4 {
-        return ValidationStatus::Truncated;
-    }
-    // E-AC-3 uses bitstream id (bsid = header[5] >> 3) in 11..=16; yield to the eac3 rule.
-    if header.len() >= 6 && (11..=16).contains(&(header[5] >> 3)) {
-        ValidationStatus::Invalid
-    } else {
-        ValidationStatus::Valid
-    }
-}
-
-pub(crate) fn validate_eac3(header: &[u8]) -> ValidationStatus {
-    if header.len() < 6 {
-        return ValidationStatus::Invalid;
-    }
-    if (11..=16).contains(&(header[5] >> 3)) {
         ValidationStatus::Valid
     } else {
         ValidationStatus::Invalid
