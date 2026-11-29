@@ -2,6 +2,7 @@
 
 pub mod input;
 pub mod model;
+pub mod zip_facts;
 
 pub use input::{
     ExtraReadError, ExtraSource, InputError, InputWindow, SeedArcBudget, SeekableSource,
