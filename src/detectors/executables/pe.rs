@@ -1,7 +1,6 @@
 use super::pe_meta::extract_pe_metadata;
 use crate::model::{
-    DetectionCore, DetectionReport, EvidenceItem, ExtensionStatus, Identification, Inspection,
-    Verification,
+    DetectionCore, DetectionReport, EvidenceItem, Identification, Inspection, Verification,
 };
 
 pub enum PeMatch {
@@ -10,7 +9,7 @@ pub enum PeMatch {
     None,
 }
 
-pub fn make_pe_core(verification: Verification, is_dll: bool) -> DetectionCore {
+pub fn make_pe_core(verification: Verification, _is_dll: bool) -> DetectionCore {
     DetectionCore {
         format_id: Some("pe"),
         category: "executable",
@@ -18,8 +17,6 @@ pub fn make_pe_core(verification: Verification, is_dll: bool) -> DetectionCore {
         identification: Identification::Format,
         verification,
         inspection: Inspection::Complete,
-        recommended_extension: Some(if is_dll { "dll" } else { "exe" }),
-        accepted_extensions: &["exe", "dll", "sys", "efi"],
         primary_evidence: Some("sig.pe.mz_header"),
         secondary_evidence: if verification == Verification::Structure {
             Some("sig.pe.signature")
@@ -88,7 +85,7 @@ pub fn probe_pe(header: &[u8]) -> PeMatch {
         None => (Verification::Signature, false),
     };
 
-    let rec_ext = if is_dll { "dll" } else { "exe" };
+    let _ = is_dll;
 
     PeMatch::Confirmed(Box::new(DetectionReport {
         schema_version: 1,
@@ -98,14 +95,6 @@ pub fn probe_pe(header: &[u8]) -> PeMatch {
         identification: Identification::Format,
         verification,
         inspection: Inspection::Complete,
-        recommended_extension: Some(rec_ext.to_string()),
-        accepted_extensions: vec![
-            "exe".to_string(),
-            "dll".to_string(),
-            "sys".to_string(),
-            "efi".to_string(),
-        ],
-        extension_status: ExtensionStatus::Undetermined,
         evidence,
         warnings: Vec::new(),
         stats: Default::default(),

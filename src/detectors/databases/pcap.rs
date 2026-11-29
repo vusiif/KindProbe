@@ -1,6 +1,4 @@
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, DetectionReport, Identification, Inspection, Verification};
 
 pub enum PcapMatch {
     Confirmed(Box<DetectionReport>),
@@ -16,8 +14,6 @@ pub fn make_pcapng_core(verification: Verification) -> DetectionCore {
         identification: Identification::Format,
         verification,
         inspection: Inspection::Complete,
-        recommended_extension: Some("pcapng"),
-        accepted_extensions: &["pcapng", "ntar"],
         primary_evidence: Some("sig.pcapng.shb"),
         secondary_evidence: if verification == Verification::Structure {
             Some("sig.pcapng.bom")
@@ -37,8 +33,6 @@ pub fn make_pcap_core(verification: Verification) -> DetectionCore {
         identification: Identification::Format,
         verification,
         inspection: Inspection::Complete,
-        recommended_extension: Some("pcap"),
-        accepted_extensions: &["pcap", "cap", "dmp"],
         primary_evidence: Some("sig.pcap.magic"),
         secondary_evidence: if verification == Verification::Structure {
             Some("sig.pcap.version")
@@ -123,9 +117,7 @@ pub fn probe_pcap(header: &[u8]) -> PcapMatch {
     }
 
     match probe_pcap_core(header) {
-        Some(core) => PcapMatch::Confirmed(Box::new(
-            core.to_report(Default::default(), ExtensionStatus::Undetermined),
-        )),
+        Some(core) => PcapMatch::Confirmed(Box::new(core.to_report(Default::default()))),
         None => PcapMatch::None,
     }
 }

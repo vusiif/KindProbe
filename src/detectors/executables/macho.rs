@@ -1,6 +1,5 @@
 use crate::model::{
-    DetectionCore, DetectionReport, EvidenceItem, ExtensionStatus, Identification, Inspection,
-    Verification,
+    DetectionCore, DetectionReport, EvidenceItem, Identification, Inspection, Verification,
 };
 
 pub enum MachoMatch {
@@ -17,8 +16,6 @@ pub fn make_macho_core(verification: Verification) -> DetectionCore {
         identification: Identification::Format,
         verification,
         inspection: Inspection::Complete,
-        recommended_extension: Some("dylib"),
-        accepted_extensions: &["dylib", "bundle", "so", "bin"],
         primary_evidence: Some("sig.macho.magic"),
         secondary_evidence: None,
         warning: None,
@@ -34,8 +31,6 @@ pub fn make_macho_fat_core(verification: Verification) -> DetectionCore {
         identification: Identification::Format,
         verification,
         inspection: Inspection::Complete,
-        recommended_extension: Some("dylib"),
-        accepted_extensions: &["dylib", "bundle", "so", "bin"],
         primary_evidence: Some("sig.macho.fat_magic"),
         secondary_evidence: None,
         warning: None,
@@ -51,8 +46,6 @@ pub fn make_java_class_core() -> DetectionCore {
         identification: Identification::Format,
         verification: Verification::Structure,
         inspection: Inspection::Complete,
-        recommended_extension: Some("class"),
-        accepted_extensions: &["class"],
         primary_evidence: Some("sig.java.class"),
         secondary_evidence: None,
         warning: None,
@@ -208,7 +201,7 @@ fn match_macho_cputype(cputype: u32) -> Option<EvidenceItem> {
 
 fn build_macho_report(
     fmt: &str,
-    ext: &str,
+    _ext: &str,
     verification: Verification,
     evidence: Vec<EvidenceItem>,
 ) -> MachoMatch {
@@ -220,18 +213,6 @@ fn build_macho_report(
         identification: Identification::Format,
         verification,
         inspection: Inspection::Complete,
-        recommended_extension: Some(ext.to_string()),
-        accepted_extensions: if fmt == "class" {
-            vec!["class".to_string()]
-        } else {
-            vec![
-                "dylib".to_string(),
-                "bundle".to_string(),
-                "so".to_string(),
-                "bin".to_string(),
-            ]
-        },
-        extension_status: ExtensionStatus::Undetermined,
         evidence,
         warnings: Vec::new(),
         stats: Default::default(),

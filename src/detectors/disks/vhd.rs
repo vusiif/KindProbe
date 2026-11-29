@@ -1,6 +1,4 @@
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, DetectionReport, Identification, Inspection, Verification};
 
 pub const VHDX_MAGIC: &[u8] = b"vhdxfile";
 pub const VHD_MAGIC: &[u8] = b"conectix";
@@ -19,8 +17,6 @@ pub fn make_vhdx_core() -> DetectionCore {
         identification: Identification::Format,
         verification: Verification::Structure,
         inspection: Inspection::Complete,
-        recommended_extension: Some("vhdx"),
-        accepted_extensions: &["vhdx"],
         primary_evidence: Some("sig.vhdx.magic"),
         secondary_evidence: None,
         warning: None,
@@ -36,8 +32,6 @@ pub fn make_vhd_core() -> DetectionCore {
         identification: Identification::Format,
         verification: Verification::Structure,
         inspection: Inspection::Complete,
-        recommended_extension: Some("vhd"),
-        accepted_extensions: &["vhd"],
         primary_evidence: Some("sig.vhd.magic"),
         secondary_evidence: None,
         warning: None,
@@ -69,9 +63,7 @@ pub fn probe_vhd(header: &[u8]) -> VhdMatch {
     }
 
     match probe_vhd_core(header) {
-        Some(core) => VhdMatch::Confirmed(Box::new(
-            core.to_report(Default::default(), ExtensionStatus::Undetermined),
-        )),
+        Some(core) => VhdMatch::Confirmed(Box::new(core.to_report(Default::default()))),
         None => VhdMatch::None,
     }
 }

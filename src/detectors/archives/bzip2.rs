@@ -1,6 +1,4 @@
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, DetectionReport, Identification, Inspection, Verification};
 
 pub const BZIP2_MAGIC: &[u8] = b"BZh";
 
@@ -18,8 +16,6 @@ pub fn make_bzip2_core(verification: Verification) -> DetectionCore {
         identification: Identification::Format,
         verification,
         inspection: Inspection::Complete,
-        recommended_extension: Some("bz2"),
-        accepted_extensions: &["bz2", "bzip2", "tbz2", "tbz"],
         primary_evidence: Some("sig.bzip2.magic"),
         secondary_evidence: if verification == Verification::Structure {
             Some("sig.bzip2.header")
@@ -64,9 +60,7 @@ pub fn probe_bzip2(header: &[u8]) -> Bzip2Match {
     }
 
     match probe_bzip2_core(header) {
-        Some(core) => Bzip2Match::Confirmed(Box::new(
-            core.to_report(Default::default(), ExtensionStatus::Undetermined),
-        )),
+        Some(core) => Bzip2Match::Confirmed(Box::new(core.to_report(Default::default()))),
         None => Bzip2Match::None,
     }
 }

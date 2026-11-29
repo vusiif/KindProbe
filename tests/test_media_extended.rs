@@ -1,7 +1,5 @@
 use kindprobe::budget::DetectOptions;
-use kindprobe::extension::compare_extension;
-use kindprobe::{detect_bytes, ExtensionStatus, Identification, Inspection, Verification};
-use std::ffi::OsStr;
+use kindprobe::{detect_bytes, Identification, Inspection, Verification};
 
 #[test]
 fn test_detect_mp4_ftyp_success() {
@@ -20,24 +18,10 @@ fn test_detect_mp4_ftyp_success() {
     assert_eq!(rep.container_id.as_deref(), Some("isobmff"));
     assert_eq!(rep.verification, Verification::Structure);
     assert_eq!(rep.inspection, Inspection::Complete);
-    assert_eq!(rep.recommended_extension.as_deref(), Some("mp4"));
-    assert_eq!(rep.accepted_extensions, vec!["mp4", "m4v", "m4a"]);
     assert!(rep.evidence.iter().any(|e| e.code == "sig.mp4.ftyp"));
     assert!(rep.evidence.iter().any(|e| e.code == "sig.mp4.brand"));
 
     // Extension comparison
-    assert_eq!(
-        compare_extension(&rep, Some(OsStr::new("mp4"))),
-        ExtensionStatus::Match
-    );
-    assert_eq!(
-        compare_extension(&rep, Some(OsStr::new("m4v"))),
-        ExtensionStatus::Match
-    );
-    assert_eq!(
-        compare_extension(&rep, Some(OsStr::new("pdf"))),
-        ExtensionStatus::Mismatch
-    );
 }
 
 #[test]
@@ -55,22 +39,7 @@ fn test_detect_mov_quicktime_brand() {
     assert_eq!(rep.format_id.as_deref(), Some("mov"));
     assert_eq!(rep.category, "video");
     assert_eq!(rep.container_id.as_deref(), Some("isobmff"));
-    assert_eq!(rep.recommended_extension.as_deref(), Some("mov"));
-    assert_eq!(rep.accepted_extensions, vec!["mov", "qt"]);
     assert!(rep.evidence.iter().any(|e| e.code == "sig.mov.brand"));
-
-    assert_eq!(
-        compare_extension(&rep, Some(OsStr::new("mov"))),
-        ExtensionStatus::Match
-    );
-    assert_eq!(
-        compare_extension(&rep, Some(OsStr::new("qt"))),
-        ExtensionStatus::Match
-    );
-    assert_eq!(
-        compare_extension(&rep, Some(OsStr::new("mp4"))),
-        ExtensionStatus::Mismatch
-    );
 }
 
 #[test]
@@ -89,7 +58,6 @@ fn test_detect_webm_and_mkv() {
     assert_eq!(rep_webm.category, "video");
     assert_eq!(rep_webm.container_id.as_deref(), Some("matroska"));
     assert_eq!(rep_webm.verification, Verification::Structure);
-    assert_eq!(rep_webm.recommended_extension.as_deref(), Some("webm"));
     assert!(rep_webm
         .evidence
         .iter()
@@ -109,7 +77,6 @@ fn test_detect_webm_and_mkv() {
     assert_eq!(rep_mkv.category, "video");
     assert_eq!(rep_mkv.container_id.as_deref(), Some("matroska"));
     assert_eq!(rep_mkv.verification, Verification::Structure);
-    assert_eq!(rep_mkv.recommended_extension.as_deref(), Some("mkv"));
     assert!(rep_mkv
         .evidence
         .iter()
@@ -138,23 +105,8 @@ fn test_detect_wav_riff_success() {
     assert_eq!(rep.category, "audio");
     assert_eq!(rep.container_id.as_deref(), Some("riff"));
     assert_eq!(rep.verification, Verification::Structure);
-    assert_eq!(rep.recommended_extension.as_deref(), Some("wav"));
-    assert_eq!(rep.accepted_extensions, vec!["wav", "wave"]);
     assert!(rep.evidence.iter().any(|e| e.code == "sig.riff.header"));
     assert!(rep.evidence.iter().any(|e| e.code == "sig.wav.fmt_chunk"));
-
-    assert_eq!(
-        compare_extension(&rep, Some(OsStr::new("wav"))),
-        ExtensionStatus::Match
-    );
-    assert_eq!(
-        compare_extension(&rep, Some(OsStr::new("wave"))),
-        ExtensionStatus::Match
-    );
-    assert_eq!(
-        compare_extension(&rep, Some(OsStr::new("mp3"))),
-        ExtensionStatus::Mismatch
-    );
 }
 
 #[test]
@@ -173,7 +125,6 @@ fn test_detect_webp_riff_success() {
     assert_eq!(rep.category, "image");
     assert_eq!(rep.container_id.as_deref(), Some("riff"));
     assert_eq!(rep.verification, Verification::Structure);
-    assert_eq!(rep.recommended_extension.as_deref(), Some("webp"));
     assert!(rep.evidence.iter().any(|e| e.code == "sig.webp.vp8"));
 }
 
@@ -195,7 +146,6 @@ fn test_detect_mp3_id3v2_and_raw_sync() {
     assert_eq!(rep.format_id.as_deref(), Some("mp3"));
     assert_eq!(rep.category, "audio");
     assert_eq!(rep.verification, Verification::Structure);
-    assert_eq!(rep.recommended_extension.as_deref(), Some("mp3"));
     assert!(rep.evidence.iter().any(|e| e.code == "sig.id3.tag"));
     assert!(rep.evidence.iter().any(|e| e.code == "sig.mp3.frame_sync"));
 

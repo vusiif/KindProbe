@@ -1,6 +1,4 @@
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, DetectionReport, Identification, Inspection, Verification};
 
 pub const QCOW_MAGIC: &[u8] = &[0x51, 0x46, 0x49, 0xFB]; // "QFI\xFB"
 
@@ -18,8 +16,6 @@ pub fn make_qcow2_core(verification: Verification) -> DetectionCore {
         identification: Identification::Format,
         verification,
         inspection: Inspection::Complete,
-        recommended_extension: Some("qcow2"),
-        accepted_extensions: &["qcow2", "qcow", "img"],
         primary_evidence: Some("sig.qcow.magic"),
         secondary_evidence: if verification == Verification::Structure {
             Some("sig.qcow.header")
@@ -62,9 +58,7 @@ pub fn probe_qcow(header: &[u8]) -> QcowMatch {
     }
 
     match probe_qcow_core(header) {
-        Some(core) => QcowMatch::Confirmed(Box::new(
-            core.to_report(Default::default(), ExtensionStatus::Undetermined),
-        )),
+        Some(core) => QcowMatch::Confirmed(Box::new(core.to_report(Default::default()))),
         None => QcowMatch::None,
     }
 }

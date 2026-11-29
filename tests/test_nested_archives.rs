@@ -5,7 +5,7 @@ use std::process::Command;
 
 use kindprobe::budget::DetectOptions;
 use kindprobe::detect_bytes;
-use kindprobe::model::{DetectionReport, ExtensionStatus, Identification, Verification};
+use kindprobe::model::{DetectionReport, Identification, Verification};
 
 const BIN_PATH: &str = env!("CARGO_BIN_EXE_kindprobe");
 
@@ -59,7 +59,6 @@ fn test_plain_gzip_vs_nested_tar_gz() {
     let rep_plain = detect_bytes(&plain_gz, &opts).expect("detect plain gz");
     assert_eq!(rep_plain.identification, Identification::Format);
     assert_eq!(rep_plain.format_id.as_deref(), Some("gzip"));
-    assert_eq!(rep_plain.recommended_extension.as_deref(), Some("gz"));
     assert!(!rep_plain
         .evidence
         .iter()
@@ -73,12 +72,6 @@ fn test_plain_gzip_vs_nested_tar_gz() {
     assert_eq!(rep_tar_gz.container_id.as_deref(), Some("gzip"));
     assert_eq!(rep_tar_gz.category, "archive");
     assert_eq!(rep_tar_gz.verification, Verification::Structure);
-    assert_eq!(rep_tar_gz.recommended_extension.as_deref(), Some("tar.gz"));
-    assert!(rep_tar_gz
-        .accepted_extensions
-        .contains(&"tar.gz".to_string()));
-    assert!(rep_tar_gz.accepted_extensions.contains(&"tgz".to_string()));
-    assert!(rep_tar_gz.accepted_extensions.contains(&"gz".to_string()));
     assert!(rep_tar_gz
         .evidence
         .iter()
@@ -91,45 +84,6 @@ fn test_plain_gzip_vs_nested_tar_gz() {
         .evidence
         .iter()
         .any(|e| e.code == "sig.tar.checksum"));
-}
-
-#[test]
-fn test_tar_gz_extension_diagnosis_matrix() {
-    let opts = DetectOptions::default();
-    let tar_gz_bytes = create_tar_gz_bytes();
-    let nonce = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    let tmp_dir = std::env::temp_dir();
-
-    // 1. File with .tar.gz -> ExtensionStatus::Match
-    let path_targz = tmp_dir.join(format!("pkg_{}.tar.gz", nonce));
-    std::fs::write(&path_targz, &tar_gz_bytes).unwrap();
-    let rep = kindprobe::detect_path(&path_targz, &opts).unwrap();
-    assert_eq!(rep.extension_status, ExtensionStatus::Match);
-    let _ = std::fs::remove_file(&path_targz);
-
-    // 2. File with .tgz -> ExtensionStatus::Match
-    let path_tgz = tmp_dir.join(format!("pkg_{}.tgz", nonce));
-    std::fs::write(&path_tgz, &tar_gz_bytes).unwrap();
-    let rep = kindprobe::detect_path(&path_tgz, &opts).unwrap();
-    assert_eq!(rep.extension_status, ExtensionStatus::Match);
-    let _ = std::fs::remove_file(&path_tgz);
-
-    // 3. File with .gz -> ExtensionStatus::Match
-    let path_gz = tmp_dir.join(format!("pkg_{}.gz", nonce));
-    std::fs::write(&path_gz, &tar_gz_bytes).unwrap();
-    let rep = kindprobe::detect_path(&path_gz, &opts).unwrap();
-    assert_eq!(rep.extension_status, ExtensionStatus::Match);
-    let _ = std::fs::remove_file(&path_gz);
-
-    // 4. File with .zip -> ExtensionStatus::Mismatch
-    let path_zip = tmp_dir.join(format!("pkg_{}.zip", nonce));
-    std::fs::write(&path_zip, &tar_gz_bytes).unwrap();
-    let rep = kindprobe::detect_path(&path_zip, &opts).unwrap();
-    assert_eq!(rep.extension_status, ExtensionStatus::Mismatch);
-    let _ = std::fs::remove_file(&path_zip);
 }
 
 #[test]
@@ -154,8 +108,6 @@ fn test_tar_gz_cli_e2e_display() {
     assert!(stdout_zh.contains("识别结果: 格式已确认 (tar.gz)"));
     assert!(stdout_zh.contains("容器: gzip"));
     assert!(stdout_zh.contains("类别: 归档压缩"));
-    assert!(stdout_zh.contains("推荐扩展名: .tar.gz"));
-    assert!(stdout_zh.contains("扩展名状态: 匹配"));
     assert!(stdout_zh.contains("sig.tar.embedded"));
     assert!(stdout_zh.contains("在压缩数据流中检测到内嵌 POSIX ustar 归档"));
 
@@ -171,8 +123,6 @@ fn test_tar_gz_cli_e2e_display() {
     assert!(stdout_en.contains("Identification: Format (tar.gz)"));
     assert!(stdout_en.contains("Container: gzip"));
     assert!(stdout_en.contains("Category: archive"));
-    assert!(stdout_en.contains("Recommended Extension: .tar.gz"));
-    assert!(stdout_en.contains("Extension Status: Match"));
     assert!(stdout_en.contains("sig.tar.embedded"));
 
     // JSON mode
@@ -187,7 +137,6 @@ fn test_tar_gz_cli_e2e_display() {
         serde_json::from_str(stdout_json.trim()).expect("deserialize json");
     assert_eq!(report.format_id.as_deref(), Some("tar.gz"));
     assert_eq!(report.container_id.as_deref(), Some("gzip"));
-    assert_eq!(report.recommended_extension.as_deref(), Some("tar.gz"));
     assert!(report.evidence.iter().any(|e| e.code == "sig.tar.embedded"));
 
     let _ = std::fs::remove_file(&path);

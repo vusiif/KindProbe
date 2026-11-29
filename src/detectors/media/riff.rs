@@ -1,6 +1,5 @@
 use crate::model::{
-    DetectionCore, DetectionReport, EvidenceItem, ExtensionStatus, Identification, Inspection,
-    Verification,
+    DetectionCore, DetectionReport, EvidenceItem, Identification, Inspection, Verification,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,8 +27,6 @@ pub fn make_wav_core(has_fmt: bool) -> DetectionCore {
             Verification::Signature
         },
         inspection: Inspection::Complete,
-        recommended_extension: Some("wav"),
-        accepted_extensions: &["wav", "wave"],
         primary_evidence: Some("sig.riff.header"),
         secondary_evidence: if has_fmt {
             Some("sig.wav.fmt_chunk")
@@ -53,8 +50,6 @@ pub fn make_webp_core(has_vp8: bool) -> DetectionCore {
             Verification::Signature
         },
         inspection: Inspection::Complete,
-        recommended_extension: Some("webp"),
-        accepted_extensions: &["webp"],
         primary_evidence: Some("sig.riff.header"),
         secondary_evidence: if has_vp8 {
             Some("sig.webp.vp8")
@@ -74,8 +69,6 @@ pub fn make_avi_core() -> DetectionCore {
         identification: Identification::Format,
         verification: Verification::Signature,
         inspection: Inspection::Complete,
-        recommended_extension: Some("avi"),
-        accepted_extensions: &["avi"],
         primary_evidence: Some("sig.riff.header"),
         secondary_evidence: Some("sig.avi.header"),
         warning: None,
@@ -206,9 +199,6 @@ pub fn probe_riff(header: &[u8]) -> RiffMatch {
                 identification: Identification::Format,
                 verification,
                 inspection: Inspection::Complete,
-                recommended_extension: Some("wav".to_string()),
-                accepted_extensions: vec!["wav".to_string(), "wave".to_string()],
-                extension_status: ExtensionStatus::Undetermined,
                 evidence,
                 warnings: Vec::new(),
                 stats: Default::default(),
@@ -232,9 +222,6 @@ pub fn probe_riff(header: &[u8]) -> RiffMatch {
                 identification: Identification::Format,
                 verification,
                 inspection: Inspection::Complete,
-                recommended_extension: Some("webp".to_string()),
-                accepted_extensions: vec!["webp".to_string()],
-                extension_status: ExtensionStatus::Undetermined,
                 evidence,
                 warnings: Vec::new(),
                 stats: Default::default(),
@@ -251,9 +238,6 @@ pub fn probe_riff(header: &[u8]) -> RiffMatch {
                 identification: Identification::Format,
                 verification: Verification::Signature,
                 inspection: Inspection::Complete,
-                recommended_extension: Some("avi".to_string()),
-                accepted_extensions: vec!["avi".to_string()],
-                extension_status: ExtensionStatus::Undetermined,
                 evidence,
                 warnings: Vec::new(),
                 stats: Default::default(),

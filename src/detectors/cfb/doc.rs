@@ -206,8 +206,6 @@ pub fn verify_cfb_doc<R: Read + std::io::Seek>(
     report.container_id = Some("cfb".to_string());
     report.verification = Verification::Structure;
     report.inspection = Inspection::Complete;
-    report.recommended_extension = Some("doc".to_string());
-    report.accepted_extensions = vec!["doc".to_string(), "dot".to_string()];
     report.evidence.push(EvidenceItem::new("cfb.fib_word97"));
 
     Ok(true)

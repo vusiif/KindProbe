@@ -1,7 +1,5 @@
 use kindprobe::budget::DetectOptions;
-use kindprobe::extension::compare_extension;
-use kindprobe::{detect_bytes, detect_reader, ExtensionStatus, Identification, Verification};
-use std::ffi::OsStr;
+use kindprobe::{detect_bytes, detect_reader, Identification, Verification};
 use std::io::{Cursor, Write};
 use zip::write::SimpleFileOptions;
 use zip::ZipWriter;
@@ -118,18 +116,6 @@ fn test_detect_apk_and_jar_in_zip() {
         .iter()
         .any(|e| e.code == "zip.apk.manifest"));
     assert!(rep_apk.evidence.iter().any(|e| e.code == "zip.apk.dex"));
-    assert_eq!(
-        compare_extension(&rep_apk, Some(OsStr::new("apk"))),
-        ExtensionStatus::Match
-    );
-    assert_eq!(
-        compare_extension(&rep_apk, Some(OsStr::new("xapk"))),
-        ExtensionStatus::Match
-    );
-    assert_eq!(
-        compare_extension(&rep_apk, Some(OsStr::new("jar"))),
-        ExtensionStatus::Mismatch
-    );
 
     // 1b. DEX-less APK with a deflated binary manifest exercises the direct decoder.
     let mut split_apk = Cursor::new(Vec::new());
@@ -233,9 +219,6 @@ fn test_detect_apk_and_jar_in_zip() {
         identification: Identification::ContainerOnly,
         verification: Verification::Structure,
         inspection: kindprobe::Inspection::Complete,
-        recommended_extension: None,
-        accepted_extensions: Vec::new(),
-        extension_status: ExtensionStatus::Undetermined,
         evidence: Vec::new(),
         warnings: Vec::new(),
         stats: Default::default(),
@@ -301,14 +284,6 @@ fn test_detect_apk_and_jar_in_zip() {
     assert_eq!(rep_jar.format_id.as_deref(), Some("jar"));
     assert_eq!(rep_jar.category, "package");
     assert_eq!(rep_jar.container_id.as_deref(), Some("zip"));
-    assert_eq!(
-        compare_extension(&rep_jar, Some(OsStr::new("jar"))),
-        ExtensionStatus::Match
-    );
-    assert_eq!(
-        compare_extension(&rep_jar, Some(OsStr::new("war"))),
-        ExtensionStatus::Match
-    );
 }
 
 #[test]
@@ -332,14 +307,6 @@ fn test_detect_ipa_in_zip() {
     assert_eq!(rep_ipa.category, "package");
     assert_eq!(rep_ipa.container_id.as_deref(), Some("zip"));
     assert!(rep_ipa.evidence.iter().any(|e| e.code == "zip.ipa.payload"));
-    assert_eq!(
-        compare_extension(&rep_ipa, Some(OsStr::new("ipa"))),
-        ExtensionStatus::Match
-    );
-    assert_eq!(
-        compare_extension(&rep_ipa, Some(OsStr::new("apk"))),
-        ExtensionStatus::Mismatch
-    );
 }
 
 #[test]
@@ -353,14 +320,6 @@ fn test_detect_aac_audio() {
     assert_eq!(rep.category, "audio");
     assert_eq!(rep.verification, Verification::Structure);
     assert!(rep.evidence.iter().any(|e| e.code == "sig.aac.magic"));
-    assert_eq!(
-        compare_extension(&rep, Some(OsStr::new("aac"))),
-        ExtensionStatus::Match
-    );
-    assert_eq!(
-        compare_extension(&rep, Some(OsStr::new("mp3"))),
-        ExtensionStatus::Mismatch
-    );
 }
 
 #[test]
@@ -377,18 +336,6 @@ fn test_detect_aiff_and_midi() {
     assert_eq!(rep_aiff.identification, Identification::Format);
     assert_eq!(rep_aiff.format_id.as_deref(), Some("aiff"));
     assert_eq!(rep_aiff.category, "audio");
-    assert_eq!(
-        compare_extension(&rep_aiff, Some(OsStr::new("aif"))),
-        ExtensionStatus::Match
-    );
-    assert_eq!(
-        compare_extension(&rep_aiff, Some(OsStr::new("aiff"))),
-        ExtensionStatus::Match
-    );
-    assert_eq!(
-        compare_extension(&rep_aiff, Some(OsStr::new("wav"))),
-        ExtensionStatus::Mismatch
-    );
 
     // 2. MIDI Audio ("MThd" + length 6)
     let mut midi = vec![0u8; 16];
@@ -399,14 +346,6 @@ fn test_detect_aiff_and_midi() {
     assert_eq!(rep_mid.identification, Identification::Format);
     assert_eq!(rep_mid.format_id.as_deref(), Some("mid"));
     assert_eq!(rep_mid.category, "audio");
-    assert_eq!(
-        compare_extension(&rep_mid, Some(OsStr::new("mid"))),
-        ExtensionStatus::Match
-    );
-    assert_eq!(
-        compare_extension(&rep_mid, Some(OsStr::new("midi"))),
-        ExtensionStatus::Match
-    );
 }
 
 #[test]
@@ -424,8 +363,4 @@ fn test_detect_chm_document() {
     assert_eq!(rep_chm.category, "document");
     assert_eq!(rep_chm.verification, Verification::Structure);
     assert!(rep_chm.evidence.iter().any(|e| e.code == "sig.chm.magic"));
-    assert_eq!(
-        compare_extension(&rep_chm, Some(OsStr::new("chm"))),
-        ExtensionStatus::Match
-    );
 }

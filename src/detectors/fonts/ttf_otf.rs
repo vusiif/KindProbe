@@ -1,6 +1,4 @@
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, DetectionReport, Identification, Inspection, Verification};
 
 pub enum TtfOtfMatch {
     Confirmed(Box<DetectionReport>),
@@ -21,8 +19,6 @@ pub fn make_ttf_otf_core(is_otf: bool, verification: Verification) -> DetectionC
         identification: Identification::Format,
         verification,
         inspection: Inspection::Complete,
-        recommended_extension: Some(fmt_id),
-        accepted_extensions: if is_otf { &["otf"] } else { &["ttf"] },
         primary_evidence: Some(ev),
         secondary_evidence: if verification == Verification::Structure {
             Some("sig.font.num_tables")
@@ -79,9 +75,7 @@ pub fn probe_ttf_otf(header: &[u8]) -> TtfOtfMatch {
     }
 
     match probe_ttf_otf_core(header) {
-        Some(core) => TtfOtfMatch::Confirmed(Box::new(
-            core.to_report(Default::default(), ExtensionStatus::Undetermined),
-        )),
+        Some(core) => TtfOtfMatch::Confirmed(Box::new(core.to_report(Default::default()))),
         None => TtfOtfMatch::None,
     }
 }

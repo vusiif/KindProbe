@@ -67,7 +67,6 @@ fn test_detect_xlsx_success() {
 
     assert_eq!(report.identification, Identification::Format);
     assert_eq!(report.format_id.as_deref(), Some("xlsx"));
-    assert_eq!(report.recommended_extension.as_deref(), Some("xlsx"));
     assert_eq!(report.category, "document");
     assert_eq!(report.container_id.as_deref(), Some("zip"));
     assert_eq!(report.verification, Verification::Structure);
@@ -92,7 +91,6 @@ fn test_detect_pptx_success() {
 
     assert_eq!(report.identification, Identification::Format);
     assert_eq!(report.format_id.as_deref(), Some("pptx"));
-    assert_eq!(report.recommended_extension.as_deref(), Some("pptx"));
     assert_eq!(report.category, "document");
     assert_eq!(report.container_id.as_deref(), Some("zip"));
     assert_eq!(report.verification, Verification::Structure);
@@ -118,7 +116,6 @@ fn test_detect_macro_variants() {
     let rep_docm = detect_bytes(&docm_bytes, &options).expect("detect docm");
     assert_eq!(rep_docm.identification, Identification::Format);
     assert_eq!(rep_docm.format_id.as_deref(), Some("docm"));
-    assert_eq!(rep_docm.recommended_extension.as_deref(), Some("docm"));
 
     // XLSM
     let xlsm_bytes = create_ooxml_package(
@@ -131,7 +128,6 @@ fn test_detect_macro_variants() {
     let rep_xlsm = detect_bytes(&xlsm_bytes, &options).expect("detect xlsm");
     assert_eq!(rep_xlsm.identification, Identification::Format);
     assert_eq!(rep_xlsm.format_id.as_deref(), Some("xlsm"));
-    assert_eq!(rep_xlsm.recommended_extension.as_deref(), Some("xlsm"));
 
     // PPTM
     let pptm_bytes = create_ooxml_package(
@@ -144,7 +140,6 @@ fn test_detect_macro_variants() {
     let rep_pptm = detect_bytes(&pptm_bytes, &options).expect("detect pptm");
     assert_eq!(rep_pptm.identification, Identification::Format);
     assert_eq!(rep_pptm.format_id.as_deref(), Some("pptm"));
-    assert_eq!(rep_pptm.recommended_extension.as_deref(), Some("pptm"));
 }
 
 #[test]

@@ -31,16 +31,6 @@ pub enum Inspection {
     Ambiguous,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ExtensionStatus {
-    Match,
-    Mismatch,
-    Missing,
-    Unrecognized,
-    Undetermined,
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct EvidenceItem {
     pub code: String,
@@ -97,9 +87,6 @@ pub struct DetectionReport {
     pub identification: Identification,
     pub verification: Verification,
     pub inspection: Inspection,
-    pub recommended_extension: Option<String>,
-    pub accepted_extensions: Vec<String>,
-    pub extension_status: ExtensionStatus,
     pub evidence: Vec<EvidenceItem>,
     pub warnings: Vec<WarningItem>,
     pub stats: DetectionStats,
@@ -113,7 +100,6 @@ pub(crate) fn validate_state_invariants(
     inspection: Inspection,
     has_format_id: bool,
     has_container_id: bool,
-    has_recommended_extension: bool,
 ) -> Result<(), &'static str> {
     if identification == Identification::Format {
         if !has_format_id {
@@ -121,10 +107,6 @@ pub(crate) fn validate_state_invariants(
         }
     } else if has_format_id {
         return Err("identification != format requires format_id to be null");
-    }
-
-    if identification != Identification::Format && has_recommended_extension {
-        return Err("identification != format requires recommended_extension to be null");
     }
 
     if identification == Identification::Format && inspection == Inspection::Ambiguous {
@@ -152,7 +134,6 @@ impl DetectionReport {
             self.inspection,
             self.format_id.is_some(),
             self.container_id.is_some(),
-            self.recommended_extension.is_some(),
         )
     }
 

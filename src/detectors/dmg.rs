@@ -11,8 +11,6 @@ pub(super) fn make_dmg_core() -> DetectionCore {
         identification: Identification::Format,
         verification: Verification::Structure,
         inspection: Inspection::Complete,
-        recommended_extension: Some("dmg"),
-        accepted_extensions: &["dmg"],
         primary_evidence: Some("sig.dmg.koly"),
         secondary_evidence: None,
         warning: None,

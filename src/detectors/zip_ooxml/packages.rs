@@ -207,13 +207,11 @@ pub fn check_zip_packages_with_options<R: Read + Seek>(
     false
 }
 
-fn apply_pkg(rep: &mut DetectionReport, fid: &str, cat: &str, rec: &str, exts: &[&str]) {
+fn apply_pkg(rep: &mut DetectionReport, fid: &str, cat: &str, _rec: &str, _exts: &[&str]) {
     rep.identification = Identification::Format;
     rep.format_id = Some(fid.to_string());
     rep.category = cat.to_string();
     rep.container_id = Some("zip".to_string());
     rep.verification = Verification::Structure;
     rep.inspection = Inspection::Complete;
-    rep.recommended_extension = Some(rec.to_string());
-    rep.accepted_extensions = exts.iter().map(|s| s.to_string()).collect();
 }

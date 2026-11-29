@@ -150,11 +150,6 @@ fn test_core_vs_report_api_parity_across_domains() {
         assert_eq!(core.identification, rep.identification, "{label}");
         assert_eq!(core.verification, rep.verification, "{label}");
         assert_eq!(core.inspection, rep.inspection, "{label}");
-        assert_eq!(
-            core.recommended_extension,
-            rep.recommended_extension.as_deref(),
-            "{label}"
-        );
         assert_eq!(reader_rep.format_id, rep.format_id, "{label}");
         assert_eq!(reader_core.format_id, core.format_id, "{label}");
     }

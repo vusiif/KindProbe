@@ -5,7 +5,6 @@ pub mod disks;
 mod dmg;
 pub mod ebooks;
 pub mod executables;
-pub mod fast_path;
 pub mod fonts;
 pub mod images;
 pub mod media;
@@ -18,8 +17,8 @@ pub mod text;
 pub mod zip_ooxml;
 
 use crate::model::{
-    DetectionCore, DetectionReport, DetectionStats, ExtensionStatus, Identification, Inspection,
-    Verification, WarningItem,
+    DetectionCore, DetectionReport, DetectionStats, Identification, Inspection, Verification,
+    WarningItem,
 };
 
 pub use slice::{
@@ -31,45 +30,9 @@ pub use stream::{detect_stream, detect_stream_core};
 pub(super) fn truncated_candidate_str(fmt: std::borrow::Cow<'static, str>) -> &'static str {
     match fmt {
         std::borrow::Cow::Borrowed(s) => s,
-        std::borrow::Cow::Owned(ref s) => match s.as_str() {
-            "pe" => "pe",
-            "elf" => "elf",
-            "wasm" => "wasm",
-            "macho" => "macho",
-            "7z" => "7z",
-            "rar" => "rar",
-            "zip" => "zip",
-            "cfb" => "cfb",
-            "tar" => "tar",
-            "gzip" => "gzip",
-            "bzip2" => "bzip2",
-            "xz" => "xz",
-            "zstd" => "zstd",
-            "sqlite" | "sqlite3" => "sqlite3",
-            "pcap" => "pcap",
-            "pcapng" => "pcapng",
-            "parquet" => "parquet",
-            "avro" => "avro",
-            "mp3" => "mp3",
-            "mp4" => "mp4",
-            "webm" => "webm",
-            "mkv" => "mkv",
-            "wav" => "wav",
-            "webp" => "webp",
-            "avi" => "avi",
-            "iso" => "iso",
-            "qcow2" => "qcow2",
-            "vmdk" => "vmdk",
-            "vhd" => "vhd",
-            "vhdx" => "vhdx",
-            "mobi" => "mobi",
-            "palmdoc" => "palmdoc",
-            "ttf" => "ttf",
-            "otf" => "otf",
-            "woff" => "woff",
-            "woff2" => "woff2",
-            _ => crate::extension::find_registered_format(s).unwrap_or("unknown"),
-        },
+        std::borrow::Cow::Owned(ref s) => {
+            crate::model::tables::static_format_id(s).unwrap_or("unknown")
+        }
     }
 }
 
@@ -90,9 +53,6 @@ pub(super) fn truncated_report(fmt: String, source_bytes_read: usize) -> Detecti
         identification: Identification::Unknown,
         verification: Verification::None,
         inspection: Inspection::Complete,
-        recommended_extension: None,
-        accepted_extensions: Vec::new(),
-        extension_status: ExtensionStatus::Undetermined,
         evidence: Vec::new(),
         warnings: vec![WarningItem::new(
             "input.truncated",
@@ -110,11 +70,8 @@ pub(super) fn truncated_slice_report(
     candidate: &'static str,
     source_bytes_read: usize,
 ) -> DetectionReport {
-    DetectionCore::truncated(candidate).to_report(
-        DetectionStats {
-            source_bytes_read,
-            ..Default::default()
-        },
-        ExtensionStatus::Undetermined,
-    )
+    DetectionCore::truncated(candidate).to_report(DetectionStats {
+        source_bytes_read,
+        ..Default::default()
+    })
 }

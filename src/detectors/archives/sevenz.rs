@@ -1,7 +1,6 @@
 use crate::detectors::archives::crc32::crc32_ieee;
 use crate::model::{
-    DetectionCore, DetectionReport, EvidenceItem, ExtensionStatus, Identification, Inspection,
-    Verification,
+    DetectionCore, DetectionReport, EvidenceItem, Identification, Inspection, Verification,
 };
 
 pub const SEVENZ_SIGNATURE: &[u8] = &[0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C];
@@ -48,8 +47,6 @@ pub fn make_sevenz_core(has_start_header: bool) -> DetectionCore {
             Verification::Signature
         },
         inspection: Inspection::Complete,
-        recommended_extension: Some("7z"),
-        accepted_extensions: &["7z"],
         primary_evidence: Some("sig.7z.header"),
         secondary_evidence: if has_start_header {
             Some("sig.7z.start_header")
@@ -74,9 +71,6 @@ pub fn make_sevenz_report(has_start_header: bool) -> DetectionReport {
             Verification::Signature
         },
         inspection: Inspection::Complete,
-        recommended_extension: Some("7z".to_string()),
-        accepted_extensions: vec!["7z".to_string()],
-        extension_status: ExtensionStatus::Undetermined,
         evidence: if has_start_header {
             vec![
                 EvidenceItem::new("sig.7z.header"),

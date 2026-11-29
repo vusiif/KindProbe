@@ -16,8 +16,8 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 use cli::batch::run_batch;
 use cli::i18n::{
     detect_app_language, extract_arch_display_cn, extract_arch_display_en, format_category_cn,
-    format_evidence_explanation_cn, format_extension_status_cn, format_identification_cn,
-    format_inspection_cn, format_verification_cn, format_warning_explanation_cn, AppLanguage,
+    format_evidence_explanation_cn, format_identification_cn, format_inspection_cn,
+    format_verification_cn, format_warning_explanation_cn, AppLanguage,
 };
 
 #[cfg(windows)]
@@ -413,13 +413,6 @@ fn run(args: &[OsString], json_mode: bool, is_dedicated: bool, lang: AppLanguage
                         }
                         println!("验证方式: {}", format_verification_cn(report.verification));
                         println!("检测程度: {}", format_inspection_cn(report.inspection));
-                        if let Some(rec) = &report.recommended_extension {
-                            println!("推荐扩展名: .{}", rec);
-                        }
-                        println!(
-                            "扩展名状态: {}",
-                            format_extension_status_cn(report.extension_status)
-                        );
                         if !report.evidence.is_empty() {
                             println!("证据:");
                             for ev in &report.evidence {
@@ -466,10 +459,6 @@ fn run(args: &[OsString], json_mode: bool, is_dedicated: bool, lang: AppLanguage
                         }
                         println!("Verification: {:?}", report.verification);
                         println!("Inspection: {:?}", report.inspection);
-                        if let Some(rec) = &report.recommended_extension {
-                            println!("Recommended Extension: .{}", rec);
-                        }
-                        println!("Extension Status: {:?}", report.extension_status);
                         if !report.evidence.is_empty() {
                             println!("Evidence:");
                             for ev in &report.evidence {

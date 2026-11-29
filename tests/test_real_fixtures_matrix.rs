@@ -1,7 +1,5 @@
 use kindprobe::budget::DetectOptions;
-use kindprobe::extension::compare_extension;
-use kindprobe::{detect_path, ExtensionStatus, Identification, Verification};
-use std::ffi::OsStr;
+use kindprobe::{detect_path, Identification, Verification};
 use std::path::PathBuf;
 
 #[test]
@@ -100,24 +98,5 @@ fn test_real_fixtures_file_handle_matrix() {
             "Verification level mismatch for {}",
             file_name
         );
-
-        // 2. Extension diagnosis with real file extension
-        let ext = file_path.extension().unwrap_or_default();
-        let match_status = compare_extension(&rep, Some(ext));
-        assert_eq!(
-            match_status,
-            ExtensionStatus::Match,
-            "Expected extension match for {}",
-            file_name
-        );
-
-        // 3. Extension diagnosis with intentionally mismatched extension
-        let mismatch_status = compare_extension(&rep, Some(OsStr::new("mismatched_xyz_ext_test")));
-        assert_eq!(mismatch_status, ExtensionStatus::Unrecognized);
-
-        let conflict_status = compare_extension(&rep, Some(OsStr::new("png")));
-        if expected_fid != "png" {
-            assert_eq!(conflict_status, ExtensionStatus::Mismatch);
-        }
     }
 }

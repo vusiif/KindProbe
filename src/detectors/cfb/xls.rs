@@ -99,8 +99,6 @@ pub fn verify_cfb_xls<R: Read + std::io::Seek>(
     report.container_id = Some("cfb".to_string());
     report.verification = Verification::Structure;
     report.inspection = Inspection::Complete;
-    report.recommended_extension = Some("xls".to_string());
-    report.accepted_extensions = vec!["xls".to_string(), "xlt".to_string()];
     report
         .evidence
         .push(EvidenceItem::new("cfb.workbook_stream"));

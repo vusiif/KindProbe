@@ -1,7 +1,5 @@
 use kindprobe::budget::DetectOptions;
-use kindprobe::extension::compare_extension;
-use kindprobe::{detect_bytes, ExtensionStatus, Identification, Inspection, Verification};
-use std::ffi::OsStr;
+use kindprobe::{detect_bytes, Identification, Inspection, Verification};
 use std::io::{Cursor, Write};
 use zip::write::SimpleFileOptions;
 use zip::ZipWriter;
@@ -21,8 +19,6 @@ fn test_detect_ttf_and_otf() {
     assert_eq!(rep_ttf.category, "font");
     assert_eq!(rep_ttf.verification, Verification::Structure);
     assert_eq!(rep_ttf.inspection, Inspection::Complete);
-    assert_eq!(rep_ttf.recommended_extension.as_deref(), Some("ttf"));
-    assert_eq!(rep_ttf.accepted_extensions, vec!["ttf"]);
     assert!(rep_ttf
         .evidence
         .iter()
@@ -31,15 +27,6 @@ fn test_detect_ttf_and_otf() {
         .evidence
         .iter()
         .any(|e| e.code == "sig.font.num_tables"));
-
-    assert_eq!(
-        compare_extension(&rep_ttf, Some(OsStr::new("ttf"))),
-        ExtensionStatus::Match
-    );
-    assert_eq!(
-        compare_extension(&rep_ttf, Some(OsStr::new("otf"))),
-        ExtensionStatus::Mismatch
-    );
 
     // 2. OpenType font (OTF)
     let mut otf = vec![0u8; 32];
@@ -51,7 +38,6 @@ fn test_detect_ttf_and_otf() {
     assert_eq!(rep_otf.format_id.as_deref(), Some("otf"));
     assert_eq!(rep_otf.category, "font");
     assert_eq!(rep_otf.verification, Verification::Structure);
-    assert_eq!(rep_otf.recommended_extension.as_deref(), Some("otf"));
     assert!(rep_otf
         .evidence
         .iter()
@@ -60,15 +46,6 @@ fn test_detect_ttf_and_otf() {
         .evidence
         .iter()
         .any(|e| e.code == "sig.font.num_tables"));
-
-    assert_eq!(
-        compare_extension(&rep_otf, Some(OsStr::new("otf"))),
-        ExtensionStatus::Match
-    );
-    assert_eq!(
-        compare_extension(&rep_otf, Some(OsStr::new("ttf"))),
-        ExtensionStatus::Mismatch
-    );
 }
 
 #[test]
@@ -87,7 +64,6 @@ fn test_detect_woff_and_woff2() {
     assert_eq!(rep_woff.format_id.as_deref(), Some("woff"));
     assert_eq!(rep_woff.category, "font");
     assert_eq!(rep_woff.verification, Verification::Structure);
-    assert_eq!(rep_woff.recommended_extension.as_deref(), Some("woff"));
     assert!(rep_woff
         .evidence
         .iter()
@@ -96,15 +72,6 @@ fn test_detect_woff_and_woff2() {
         .evidence
         .iter()
         .any(|e| e.code == "sig.font.woff_header"));
-
-    assert_eq!(
-        compare_extension(&rep_woff, Some(OsStr::new("woff"))),
-        ExtensionStatus::Match
-    );
-    assert_eq!(
-        compare_extension(&rep_woff, Some(OsStr::new("woff2"))),
-        ExtensionStatus::Mismatch
-    );
 
     // 2. WOFF 2.0
     let mut woff2 = vec![0u8; 48];
@@ -118,7 +85,6 @@ fn test_detect_woff_and_woff2() {
     assert_eq!(rep_woff2.format_id.as_deref(), Some("woff2"));
     assert_eq!(rep_woff2.category, "font");
     assert_eq!(rep_woff2.verification, Verification::Structure);
-    assert_eq!(rep_woff2.recommended_extension.as_deref(), Some("woff2"));
     assert!(rep_woff2
         .evidence
         .iter()
@@ -156,23 +122,8 @@ fn test_detect_epub_in_zip() {
     assert_eq!(rep.container_id.as_deref(), Some("zip"));
     assert_eq!(rep.verification, Verification::Structure);
     assert_eq!(rep.inspection, Inspection::Complete);
-    assert_eq!(rep.recommended_extension.as_deref(), Some("epub"));
-    assert_eq!(rep.accepted_extensions, vec!["epub"]);
     assert!(rep.evidence.iter().any(|e| e.code == "epub.mimetype"));
     assert!(rep.evidence.iter().any(|e| e.code == "epub.container"));
-
-    assert_eq!(
-        compare_extension(&rep, Some(OsStr::new("epub"))),
-        ExtensionStatus::Match
-    );
-    assert_eq!(
-        compare_extension(&rep, Some(OsStr::new("zip"))),
-        ExtensionStatus::Mismatch
-    );
-    assert_eq!(
-        compare_extension(&rep, Some(OsStr::new("pdf"))),
-        ExtensionStatus::Mismatch
-    );
 }
 
 #[test]
@@ -197,18 +148,7 @@ fn test_detect_odt_in_zip() {
     assert_eq!(rep.category, "document");
     assert_eq!(rep.container_id.as_deref(), Some("zip"));
     assert_eq!(rep.verification, Verification::Structure);
-    assert_eq!(rep.recommended_extension.as_deref(), Some("odt"));
-    assert_eq!(rep.accepted_extensions, vec!["odt", "ott"]);
     assert!(rep.evidence.iter().any(|e| e.code == "odf.mimetype"));
-
-    assert_eq!(
-        compare_extension(&rep, Some(OsStr::new("odt"))),
-        ExtensionStatus::Match
-    );
-    assert_eq!(
-        compare_extension(&rep, Some(OsStr::new("docx"))),
-        ExtensionStatus::Mismatch
-    );
 }
 
 #[test]
@@ -228,22 +168,7 @@ fn test_detect_mobi_ebook() {
     assert_eq!(rep.container_id.as_deref(), Some("palmdoc"));
     assert_eq!(rep.verification, Verification::Structure);
     assert_eq!(rep.inspection, Inspection::Complete);
-    assert_eq!(rep.recommended_extension.as_deref(), Some("mobi"));
-    assert_eq!(rep.accepted_extensions, vec!["mobi", "azw", "prc"]);
     assert!(rep.evidence.iter().any(|e| e.code == "sig.mobi.header"));
-
-    assert_eq!(
-        compare_extension(&rep, Some(OsStr::new("mobi"))),
-        ExtensionStatus::Match
-    );
-    assert_eq!(
-        compare_extension(&rep, Some(OsStr::new("azw"))),
-        ExtensionStatus::Match
-    );
-    assert_eq!(
-        compare_extension(&rep, Some(OsStr::new("epub"))),
-        ExtensionStatus::Mismatch
-    );
 }
 
 #[test]

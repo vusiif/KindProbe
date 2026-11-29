@@ -36,7 +36,6 @@ fn test_detect_7z_with_start_header() {
 
     assert_eq!(report.identification, Identification::Format);
     assert_eq!(report.format_id.as_deref(), Some("7z"));
-    assert_eq!(report.recommended_extension.as_deref(), Some("7z"));
     assert_eq!(report.category, "archive");
     assert_eq!(report.container_id.as_deref(), Some("7z"));
     assert_eq!(report.verification, Verification::Structure);
@@ -91,7 +90,6 @@ fn test_detect_rar4_with_main_header() {
 
     assert_eq!(report.identification, Identification::Format);
     assert_eq!(report.format_id.as_deref(), Some("rar"));
-    assert_eq!(report.recommended_extension.as_deref(), Some("rar"));
     assert_eq!(report.category, "archive");
     assert_eq!(report.container_id.as_deref(), Some("rar"));
     assert_eq!(report.verification, Verification::Structure);

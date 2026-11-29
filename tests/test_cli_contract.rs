@@ -185,7 +185,6 @@ fn test_cli_exit_codes_and_envelopes_full_coverage() {
     assert_eq!(report.identification, Identification::ContainerOnly);
     assert_eq!(report.container_id.as_deref(), Some("zip"));
     assert_eq!(report.format_id, None);
-    assert_eq!(report.recommended_extension, None);
 
     // budget_xml_deep.docx: limited inspection -> exit code 3
     let output = Command::new(BIN_PATH)
@@ -508,8 +507,6 @@ fn test_cli_bilingual_success_and_container_reports() {
     assert!(stdout.contains("Category: image"));
     assert!(stdout.contains("Verification: Structure"));
     assert!(stdout.contains("Inspection: Complete"));
-    assert!(stdout.contains("Recommended Extension: .png"));
-    assert!(stdout.contains("Extension Status: Match"));
     assert!(stdout.contains("Stats:"));
     assert!(stdout.contains("Source Read:"));
 
@@ -526,8 +523,6 @@ fn test_cli_bilingual_success_and_container_reports() {
     assert!(stdout.contains("类别: 图像"));
     assert!(stdout.contains("验证方式: 内部结构"));
     assert!(stdout.contains("检测程度: 完整"));
-    assert!(stdout.contains("推荐扩展名: .png"));
-    assert!(stdout.contains("扩展名状态: 匹配"));
     assert!(stdout.contains("统计信息:"));
     assert!(stdout.contains("读取源数据:"));
 
@@ -787,10 +782,6 @@ fn test_cli_json_contract_identical_across_locales() {
         assert_eq!(
             report.verification,
             kindprobe::model::Verification::Structure
-        );
-        assert_eq!(
-            report.extension_status,
-            kindprobe::model::ExtensionStatus::Match
         );
 
         // Normalize non-deterministic runtime duration for exact schema/content comparison

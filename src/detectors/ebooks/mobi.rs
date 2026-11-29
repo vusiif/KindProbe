@@ -1,6 +1,4 @@
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, DetectionReport, Identification, Inspection, Verification};
 
 pub enum MobiMatch {
     Confirmed(Box<DetectionReport>),
@@ -16,8 +14,6 @@ pub fn make_mobi_core() -> DetectionCore {
         identification: Identification::Format,
         verification: Verification::Structure,
         inspection: Inspection::Complete,
-        recommended_extension: Some("mobi"),
-        accepted_extensions: &["mobi", "azw", "prc"],
         primary_evidence: Some("sig.mobi.header"),
         secondary_evidence: None,
         warning: None,
@@ -33,8 +29,6 @@ pub fn make_palmdoc_core() -> DetectionCore {
         identification: Identification::Format,
         verification: Verification::Structure,
         inspection: Inspection::Complete,
-        recommended_extension: Some("prc"),
-        accepted_extensions: &["mobi", "prc", "pdb"],
         primary_evidence: Some("sig.palmdoc.header"),
         secondary_evidence: None,
         warning: None,
@@ -69,9 +63,7 @@ pub fn probe_mobi(header: &[u8]) -> MobiMatch {
     }
 
     match probe_mobi_core(header) {
-        Some(core) => MobiMatch::Confirmed(Box::new(
-            core.to_report(Default::default(), ExtensionStatus::Undetermined),
-        )),
+        Some(core) => MobiMatch::Confirmed(Box::new(core.to_report(Default::default()))),
         None => MobiMatch::None,
     }
 }

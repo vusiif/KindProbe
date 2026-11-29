@@ -1,7 +1,5 @@
 use kindprobe::budget::DetectOptions;
-use kindprobe::extension::compare_extension;
-use kindprobe::{detect_bytes, detect_reader, ExtensionStatus, Identification};
-use std::ffi::OsStr;
+use kindprobe::{detect_bytes, detect_reader, Identification};
 use std::io::Cursor;
 
 struct FastRng(u64);
@@ -56,20 +54,7 @@ fn test_chaos_fuzzing_no_panic_and_invariants() {
             assert_eq!(rep1.identification, rep2.identification);
             assert_eq!(rep1.category, rep2.category);
 
-            // Invariant 3: Extension diagnosis is purely orthogonal to content identification
-            let ext_none = compare_extension(&rep1, None);
-            assert_eq!(ext_none, ExtensionStatus::Missing);
-
-            let ext_unrec =
-                compare_extension(&rep1, Some(OsStr::new("nonexistent_unknown_ext_12345")));
-            let expected_unrec = if rep1.identification == Identification::Format {
-                ExtensionStatus::Unrecognized
-            } else {
-                ExtensionStatus::Undetermined
-            };
-            assert_eq!(ext_unrec, expected_unrec);
-
-            // Invariant 4: Source read budget is strictly respected
+            // Invariant 3: Source read budget is strictly respected
             assert!(rep1.stats.source_bytes_read <= opts.max_source_bytes_read);
         }
     }

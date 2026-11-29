@@ -32,8 +32,6 @@ pub fn check_epub_or_odf<R: Read + std::io::Seek>(
         report.container_id = Some("zip".to_string());
         report.verification = Verification::Structure;
         report.inspection = Inspection::Complete;
-        report.recommended_extension = Some("epub".to_string());
-        report.accepted_extensions = vec!["epub".to_string()];
         report.evidence.push(EvidenceItem::new("epub.mimetype"));
         if has_container {
             report.evidence.push(EvidenceItem::new("epub.container"));
@@ -64,7 +62,7 @@ pub fn check_epub_or_odf<R: Read + std::io::Seek>(
         ),
     ];
 
-    for &(m, fid, exts) in ODF_TYPES {
+    for &(m, fid, _exts) in ODF_TYPES {
         if mime == m {
             report.identification = Identification::Format;
             report.format_id = Some(fid.to_string());
@@ -72,8 +70,6 @@ pub fn check_epub_or_odf<R: Read + std::io::Seek>(
             report.container_id = Some("zip".to_string());
             report.verification = Verification::Structure;
             report.inspection = Inspection::Complete;
-            report.recommended_extension = Some(fid.to_string());
-            report.accepted_extensions = exts.iter().map(|s| s.to_string()).collect();
             report.evidence.push(EvidenceItem::new("odf.mimetype"));
             return true;
         }

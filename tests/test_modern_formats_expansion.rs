@@ -1,5 +1,4 @@
 use kindprobe::budget::DetectOptions;
-use kindprobe::extension::find_registered_format;
 use kindprobe::{detect_bytes, detect_bytes_core, Identification};
 use std::io::{Cursor, Write};
 use zip::write::SimpleFileOptions;
@@ -1303,25 +1302,4 @@ fn test_modern_text_eml_ini_dockerfile_css() {
 
     let css = b"body {\n  margin: 0;\n  padding: 16px;\n  color: #222;\n  display: flex;\n}\n";
     assert_both_paths(css, "css");
-}
-
-#[test]
-fn test_new_extensions_registered() {
-    for (ext, fid) in [
-        ("aab", "aab"),
-        ("avif", "avif"),
-        ("css", "css"),
-        ("dockerfile", "dockerfile"),
-        ("eml", "eml"),
-        ("gguf", "gguf"),
-        ("heic", "heic"),
-        ("heif", "heif"),
-        ("ini", "ini"),
-        ("ost", "pst"),
-        ("pst", "pst"),
-        ("safetensors", "safetensors"),
-        ("tflite", "tflite"),
-    ] {
-        assert_eq!(find_registered_format(ext), Some(fid));
-    }
 }

@@ -1,6 +1,4 @@
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, DetectionReport, Identification, Inspection, Verification};
 
 /// Probes whether the text represents a JSON document, returning zero-allocation DetectionCore.
 pub fn probe_json_core(text: &str) -> Option<DetectionCore> {
@@ -57,7 +55,7 @@ pub fn probe_json_core(text: &str) -> Option<DetectionCore> {
         _ => false,
     };
 
-    let (fmt, cat, cont, rec, exts, ev): (
+    let (fmt, cat, cont, _rec, _exts, ev): (
         &'static str,
         &'static str,
         Option<&'static str>,
@@ -422,8 +420,6 @@ pub fn probe_json_core(text: &str) -> Option<DetectionCore> {
         identification: Identification::Format,
         verification: Verification::Structure,
         inspection: Inspection::Complete,
-        recommended_extension: Some(rec),
-        accepted_extensions: exts,
         primary_evidence: Some(ev),
         secondary_evidence: None,
         warning: None,
@@ -433,6 +429,5 @@ pub fn probe_json_core(text: &str) -> Option<DetectionCore> {
 
 /// Probes whether the text represents a JSON document.
 pub fn probe_json(text: &str) -> Option<DetectionReport> {
-    probe_json_core(text)
-        .map(|core| core.to_report(Default::default(), ExtensionStatus::Undetermined))
+    probe_json_core(text).map(|core| core.to_report(Default::default()))
 }

@@ -1,6 +1,4 @@
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, DetectionReport, Identification, Inspection, Verification};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mp3MatchCore {
@@ -27,8 +25,6 @@ pub fn make_mp3_id3_core(has_frame_sync: bool) -> DetectionCore {
             Verification::Signature
         },
         inspection: Inspection::Complete,
-        recommended_extension: Some("mp3"),
-        accepted_extensions: &["mp3"],
         primary_evidence: Some("sig.id3.tag"),
         secondary_evidence: if has_frame_sync {
             Some("sig.mp3.frame_sync")
@@ -48,8 +44,6 @@ pub fn make_mp3_raw_core() -> DetectionCore {
         identification: Identification::Format,
         verification: Verification::Signature,
         inspection: Inspection::Complete,
-        recommended_extension: Some("mp3"),
-        accepted_extensions: &["mp3"],
         primary_evidence: Some("sig.mp3.frame_sync"),
         secondary_evidence: None,
         warning: None,
@@ -129,9 +123,9 @@ fn is_mp3_frame_sync(b0: u8, b1: u8) -> bool {
 /// Probes ID3v2 tag and MPEG-1/2 Audio Layer III frame sync.
 pub fn probe_mp3(header: &[u8]) -> Mp3Match {
     match probe_mp3_core(header) {
-        Mp3MatchCore::Confirmed(core) => Mp3Match::Confirmed(Box::new(
-            core.to_report(Default::default(), ExtensionStatus::Undetermined),
-        )),
+        Mp3MatchCore::Confirmed(core) => {
+            Mp3Match::Confirmed(Box::new(core.to_report(Default::default())))
+        }
         Mp3MatchCore::Truncated(cand) => Mp3Match::Truncated(cand.to_string()),
         Mp3MatchCore::None => Mp3Match::None,
     }

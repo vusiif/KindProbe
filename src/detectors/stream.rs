@@ -2,7 +2,6 @@ use std::io::{Read, Seek, SeekFrom};
 
 use super::cfb::{detect_cfb, CFB_MAGIC};
 use super::dmg::{probe_dmg_header_at_exact_eof, probe_dmg_stream_core};
-use super::fast_path::{probe_fast_path, probe_fast_path_core, FastPathCoreOutcome};
 use super::signatures::{
     probe_signatures, probe_signatures_core, SignatureMatch, SignatureMatchCore,
 };
@@ -13,8 +12,8 @@ use super::{
 };
 use crate::budget::{BudgetReader, DetectOptions};
 use crate::model::{
-    DetectError, DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection,
-    Verification, WarningItem,
+    DetectError, DetectionCore, DetectionReport, Identification, Inspection, Verification,
+    WarningItem,
 };
 
 enum HeaderReadOutcome {
@@ -109,12 +108,6 @@ pub fn detect_stream_core<R: Read + Seek>(
         return Ok(DetectionCore::empty());
     }
 
-    match probe_fast_path_core(reader, header, options)? {
-        FastPathCoreOutcome::Core(core) => return Ok(core),
-        FastPathCoreOutcome::Report(rep) => return Ok(DetectionCore::from_report(&rep)),
-        FastPathCoreOutcome::None => (),
-    }
-
     match probe_signatures_core(header) {
         SignatureMatchCore::Confirmed(core) => return Ok(core),
         SignatureMatchCore::Truncated(fmt) => {
@@ -192,20 +185,13 @@ pub fn detect_stream<R: Read + Seek>(
                 reached_eof,
             } => (total_read, reached_eof),
             HeaderReadOutcome::BudgetExceeded => {
-                return Ok(DetectionCore::budget_exceeded()
-                    .to_report(Default::default(), ExtensionStatus::Undetermined));
+                return Ok(DetectionCore::budget_exceeded().to_report(Default::default()));
             }
         };
     let header = &header_buf[..total_read];
 
     if header.is_empty() {
-        return Ok(
-            DetectionCore::empty().to_report(Default::default(), ExtensionStatus::Undetermined)
-        );
-    }
-
-    if let Some(rep) = probe_fast_path(reader, header, options)? {
-        return Ok(rep);
+        return Ok(DetectionCore::empty().to_report(Default::default()));
     }
 
     match probe_signatures(header) {
@@ -236,7 +222,7 @@ pub fn detect_stream<R: Read + Seek>(
     }
 
     if let Some(dmg_core) = probe_dmg_header_at_exact_eof(reader, header, reached_eof)? {
-        return Ok(dmg_core.to_report(Default::default(), ExtensionStatus::Undetermined));
+        return Ok(dmg_core.to_report(Default::default()));
     }
 
     if !reached_eof {
@@ -250,7 +236,7 @@ pub fn detect_stream<R: Read + Seek>(
 
         if can_probe_beyond_header(reader.total_read_bytes(), options.max_source_bytes_read, 8) {
             if let Some(dmg_core) = probe_dmg_stream_core(reader) {
-                return Ok(dmg_core.to_report(Default::default(), ExtensionStatus::Undetermined));
+                return Ok(dmg_core.to_report(Default::default()));
             }
         }
     }
@@ -263,9 +249,6 @@ pub fn detect_stream<R: Read + Seek>(
         identification: Identification::Unknown,
         verification: Verification::None,
         inspection: Inspection::Complete,
-        recommended_extension: None,
-        accepted_extensions: Vec::new(),
-        extension_status: ExtensionStatus::Undetermined,
         evidence: Vec::new(),
         warnings: vec![WarningItem::new(
             "format.unknown",

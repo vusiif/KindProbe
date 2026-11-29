@@ -1,6 +1,5 @@
 use crate::model::{
-    DetectionCore, DetectionReport, EvidenceItem, ExtensionStatus, Identification, Inspection,
-    Verification,
+    DetectionCore, DetectionReport, EvidenceItem, Identification, Inspection, Verification,
 };
 
 pub const RAR4_SIGNATURE: &[u8] = &[0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00];
@@ -54,8 +53,6 @@ pub fn make_rar4_core(has_main_header: bool) -> DetectionCore {
             Verification::Signature
         },
         inspection: Inspection::Complete,
-        recommended_extension: Some("rar"),
-        accepted_extensions: &["rar"],
         primary_evidence: Some("sig.rar.header"),
         secondary_evidence: if has_main_header {
             Some("sig.rar.main_header")
@@ -75,8 +72,6 @@ pub fn make_rar5_core() -> DetectionCore {
         identification: Identification::Format,
         verification: Verification::Structure,
         inspection: Inspection::Complete,
-        recommended_extension: Some("rar"),
-        accepted_extensions: &["rar"],
         primary_evidence: Some("sig.rar.header"),
         secondary_evidence: Some("sig.rar5.signature"),
         warning: None,
@@ -97,9 +92,6 @@ pub fn make_rar4_report(has_main_header: bool) -> DetectionReport {
             Verification::Signature
         },
         inspection: Inspection::Complete,
-        recommended_extension: Some("rar".to_string()),
-        accepted_extensions: vec!["rar".to_string()],
-        extension_status: ExtensionStatus::Undetermined,
         evidence: if has_main_header {
             vec![
                 EvidenceItem::new("sig.rar.header"),
@@ -123,9 +115,6 @@ pub fn make_rar5_report() -> DetectionReport {
         identification: Identification::Format,
         verification: Verification::Structure,
         inspection: Inspection::Complete,
-        recommended_extension: Some("rar".to_string()),
-        accepted_extensions: vec!["rar".to_string()],
-        extension_status: ExtensionStatus::Undetermined,
         evidence: vec![
             EvidenceItem::new("sig.rar.header"),
             EvidenceItem::new("sig.rar5.signature"),

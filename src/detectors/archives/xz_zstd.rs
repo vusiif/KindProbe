@@ -1,7 +1,5 @@
 use crate::detectors::archives::crc32::crc32_ieee;
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, DetectionReport, Identification, Inspection, Verification};
 
 pub const XZ_MAGIC: &[u8] = &[0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00];
 pub const ZSTD_MAGIC: &[u8] = &[0x28, 0xB5, 0x2F, 0xFD];
@@ -20,8 +18,6 @@ pub fn make_xz_core(verification: Verification) -> DetectionCore {
         identification: Identification::Format,
         verification,
         inspection: Inspection::Complete,
-        recommended_extension: Some("xz"),
-        accepted_extensions: &["xz", "txz"],
         primary_evidence: Some("sig.xz.magic"),
         secondary_evidence: if verification == Verification::Structure {
             Some("sig.xz.crc")
@@ -41,8 +37,6 @@ pub fn make_zstd_core() -> DetectionCore {
         identification: Identification::Format,
         verification: Verification::Structure,
         inspection: Inspection::Complete,
-        recommended_extension: Some("zst"),
-        accepted_extensions: &["zst", "zstd", "tzst"],
         primary_evidence: Some("sig.zstd.magic"),
         secondary_evidence: None,
         warning: None,
@@ -76,9 +70,7 @@ pub fn probe_xz_zstd_core(header: &[u8]) -> Option<DetectionCore> {
 /// Probes XZ and Zstandard compressed archive formats.
 pub fn probe_xz_zstd(header: &[u8]) -> XzZstdMatch {
     if let Some(core) = probe_xz_zstd_core(header) {
-        return XzZstdMatch::Confirmed(Box::new(
-            core.to_report(Default::default(), ExtensionStatus::Undetermined),
-        ));
+        return XzZstdMatch::Confirmed(Box::new(core.to_report(Default::default())));
     }
 
     // Truncated XZ / Zstd prefixes

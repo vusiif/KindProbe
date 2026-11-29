@@ -1,6 +1,4 @@
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, DetectionReport, Identification, Inspection, Verification};
 
 pub const GZIP_MAGIC: &[u8] = &[0x1F, 0x8B];
 
@@ -18,8 +16,6 @@ pub fn make_gzip_core(verification: Verification) -> DetectionCore {
         identification: Identification::Format,
         verification,
         inspection: Inspection::Complete,
-        recommended_extension: Some("gz"),
-        accepted_extensions: &["gz", "gzip", "tgz"],
         primary_evidence: Some("sig.gzip.magic"),
         secondary_evidence: if verification == Verification::Structure {
             Some("sig.gzip.header")
@@ -61,9 +57,7 @@ pub fn probe_gzip(header: &[u8]) -> GzipMatch {
     }
 
     match probe_gzip_core(header) {
-        Some(core) => GzipMatch::Confirmed(Box::new(
-            core.to_report(Default::default(), ExtensionStatus::Undetermined),
-        )),
+        Some(core) => GzipMatch::Confirmed(Box::new(core.to_report(Default::default()))),
         None => GzipMatch::None,
     }
 }

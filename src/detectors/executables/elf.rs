@@ -1,6 +1,5 @@
 use crate::model::{
-    DetectionCore, DetectionReport, EvidenceItem, ExtensionStatus, Identification, Inspection,
-    Verification,
+    DetectionCore, DetectionReport, EvidenceItem, Identification, Inspection, Verification,
 };
 
 pub const ELF_MAGIC: &[u8] = &[0x7F, 0x45, 0x4C, 0x46];
@@ -11,7 +10,7 @@ pub enum ElfMatch {
     None,
 }
 
-pub fn make_elf_core(verification: Verification, rec_ext: &'static str) -> DetectionCore {
+pub fn make_elf_core(verification: Verification, _rec_ext: &'static str) -> DetectionCore {
     DetectionCore {
         format_id: Some("elf"),
         category: "executable",
@@ -19,8 +18,6 @@ pub fn make_elf_core(verification: Verification, rec_ext: &'static str) -> Detec
         identification: Identification::Format,
         verification,
         inspection: Inspection::Complete,
-        recommended_extension: Some(rec_ext),
-        accepted_extensions: &["elf", "so", "o", "bin"],
         primary_evidence: Some("sig.elf.magic"),
         secondary_evidence: if verification == Verification::Structure {
             Some("sig.elf.header")
@@ -140,14 +137,6 @@ pub fn probe_elf(header: &[u8]) -> ElfMatch {
         identification: Identification::Format,
         verification: meta.verification,
         inspection: Inspection::Complete,
-        recommended_extension: Some(meta.rec_ext.to_string()),
-        accepted_extensions: vec![
-            "elf".to_string(),
-            "so".to_string(),
-            "o".to_string(),
-            "bin".to_string(),
-        ],
-        extension_status: ExtensionStatus::Undetermined,
         evidence,
         warnings: Vec::new(),
         stats: Default::default(),

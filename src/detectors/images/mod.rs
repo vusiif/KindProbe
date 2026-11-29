@@ -2,7 +2,7 @@ pub mod gif;
 pub mod jpeg;
 pub mod png;
 
-use crate::model::{DetectionCore, DetectionReport, ExtensionStatus};
+use crate::model::{DetectionCore, DetectionReport};
 pub use gif::{make_gif_core, make_gif_report, probe_gif, GifProbeResult};
 pub use jpeg::{make_jpeg_core, make_jpeg_report, probe_jpeg, JpegProbeResult};
 pub use png::{make_png_core, make_png_report, probe_png, PngProbeResult};
@@ -53,9 +53,9 @@ pub fn probe_image_signatures_core(header: &[u8]) -> ImageMatchCore {
 
 pub fn probe_image_signatures(header: &[u8]) -> ImageMatch {
     match probe_image_signatures_core(header) {
-        ImageMatchCore::Confirmed(core) => ImageMatch::Confirmed(Box::new(
-            core.to_report(Default::default(), ExtensionStatus::Undetermined),
-        )),
+        ImageMatchCore::Confirmed(core) => {
+            ImageMatch::Confirmed(Box::new(core.to_report(Default::default())))
+        }
         ImageMatchCore::Truncated(fmt) => ImageMatch::Truncated(fmt.to_string()),
         ImageMatchCore::None => ImageMatch::None,
     }

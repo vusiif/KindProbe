@@ -5,7 +5,6 @@ const fn make_modern_core(
     category: &'static str,
     container_id: Option<&'static str>,
     verification: Verification,
-    accepted_extensions: &'static [&'static str],
     primary_evidence: &'static str,
 ) -> DetectionCore {
     DetectionCore {
@@ -15,8 +14,6 @@ const fn make_modern_core(
         identification: Identification::Format,
         verification,
         inspection: Inspection::Complete,
-        recommended_extension: Some(accepted_extensions[0]),
-        accepted_extensions,
         primary_evidence: Some(primary_evidence),
         secondary_evidence: None,
         warning: None,
@@ -33,7 +30,6 @@ pub(super) fn probe_modern_binary_core(header: &[u8]) -> Option<DetectionCore> {
                 "model",
                 None,
                 Verification::Structure,
-                &["gguf"],
                 "sig.gguf.header",
             ));
         }
@@ -45,7 +41,6 @@ pub(super) fn probe_modern_binary_core(header: &[u8]) -> Option<DetectionCore> {
             "email",
             None,
             Verification::Signature,
-            &["pst", "ost"],
             "sig.pst.header",
         ));
     }
@@ -56,7 +51,6 @@ pub(super) fn probe_modern_binary_core(header: &[u8]) -> Option<DetectionCore> {
             "package",
             None,
             Verification::Signature,
-            &["crx"],
             "sig.crx.header",
         ));
     }
@@ -67,7 +61,6 @@ pub(super) fn probe_modern_binary_core(header: &[u8]) -> Option<DetectionCore> {
             "design",
             None,
             Verification::Signature,
-            &["fig"],
             "sig.figma.header",
         ));
     }
@@ -86,7 +79,6 @@ pub(super) fn probe_modern_binary_core(header: &[u8]) -> Option<DetectionCore> {
             "crypto",
             None,
             Verification::Structure,
-            &["pfx", "p12"],
             "sig.pfx.asn1",
         ));
     }
@@ -97,7 +89,6 @@ pub(super) fn probe_modern_binary_core(header: &[u8]) -> Option<DetectionCore> {
             "system",
             None,
             Verification::Signature,
-            &["pf"],
             "sig.pf.header",
         ));
     }
@@ -108,7 +99,6 @@ pub(super) fn probe_modern_binary_core(header: &[u8]) -> Option<DetectionCore> {
             "model",
             None,
             Verification::Signature,
-            &["tflite"],
             "sig.tflite.header",
         ));
     }
@@ -129,7 +119,6 @@ pub(super) fn probe_modern_binary_core(header: &[u8]) -> Option<DetectionCore> {
                     "model",
                     None,
                     Verification::Structure,
-                    &["safetensors"],
                     "sig.safetensors.header",
                 ));
             }
@@ -146,7 +135,6 @@ pub(super) fn probe_modern_binary_core(header: &[u8]) -> Option<DetectionCore> {
             "system",
             None,
             Verification::Structure,
-            &["lnk"],
             "sig.lnk.clsid",
         ));
     }
@@ -159,7 +147,6 @@ pub(super) fn probe_modern_binary_core(header: &[u8]) -> Option<DetectionCore> {
             "video",
             None,
             Verification::Structure,
-            &["mxf"],
             "sig.mxf.partition",
         ));
     }
@@ -170,7 +157,6 @@ pub(super) fn probe_modern_binary_core(header: &[u8]) -> Option<DetectionCore> {
             "package",
             Some("elf"),
             Verification::Structure,
-            &["appimage"],
             "sig.appimage.elf",
         ));
     }
@@ -181,7 +167,6 @@ pub(super) fn probe_modern_binary_core(header: &[u8]) -> Option<DetectionCore> {
             "image",
             None,
             Verification::Signature,
-            &["raf"],
             "sig.raf.header",
         ));
     }
@@ -193,7 +178,6 @@ pub(super) fn probe_modern_binary_core(header: &[u8]) -> Option<DetectionCore> {
                 "image",
                 None,
                 Verification::Structure,
-                &["cr2"],
                 "sig.cr2.header",
             ));
         }
@@ -204,7 +188,6 @@ pub(super) fn probe_modern_binary_core(header: &[u8]) -> Option<DetectionCore> {
                 "image",
                 None,
                 Verification::Structure,
-                &["nef"],
                 "sig.nef.tiff",
             ));
         }
@@ -218,7 +201,6 @@ pub(super) fn probe_modern_binary_core(header: &[u8]) -> Option<DetectionCore> {
                 "image",
                 None,
                 Verification::Structure,
-                &["arw"],
                 "sig.arw.tiff",
             ));
         }
@@ -228,7 +210,6 @@ pub(super) fn probe_modern_binary_core(header: &[u8]) -> Option<DetectionCore> {
                 "image",
                 None,
                 Verification::Structure,
-                &["dng"],
                 "sig.dng.tiff",
             ));
         }
@@ -247,7 +228,6 @@ pub(super) fn probe_modern_binary_core(header: &[u8]) -> Option<DetectionCore> {
             "model",
             None,
             Verification::Structure,
-            &["onnx"],
             "sig.onnx.protobuf",
         ));
     }
@@ -258,7 +238,6 @@ pub(super) fn probe_modern_binary_core(header: &[u8]) -> Option<DetectionCore> {
             "scientific",
             None,
             Verification::Structure,
-            &["npy"],
             "sig.npy.header",
         ));
     }
@@ -272,7 +251,6 @@ pub(super) fn probe_modern_binary_core(header: &[u8]) -> Option<DetectionCore> {
             "archive",
             None,
             Verification::Structure,
-            &["asar"],
             "sig.asar.header",
         ));
     }
@@ -285,7 +263,6 @@ pub(super) fn probe_modern_binary_core(header: &[u8]) -> Option<DetectionCore> {
                 "virtualization",
                 Some("tar"),
                 Verification::Structure,
-                &["ova"],
                 "sig.ova.ovf",
             ));
         }

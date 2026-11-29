@@ -14,7 +14,6 @@ struct BatchResultJson<'a> {
     category: &'static str,
     container_id: Option<&'static str>,
     identification: Identification,
-    recommended_extension: Option<&'static str>,
 }
 
 #[derive(serde::Serialize)]
@@ -62,7 +61,6 @@ pub(super) fn format_detect_result(
                         category: core.category,
                         container_id: core.container_id,
                         identification: core.identification,
-                        recommended_extension: core.recommended_extension,
                     },
                 )
                 .map_err(io::Error::other)?;

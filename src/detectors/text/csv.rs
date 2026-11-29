@@ -1,6 +1,4 @@
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, DetectionReport, Identification, Inspection, Verification};
 
 /// Probes whether the text represents a structured CSV or TSV tabular document, returning zero-allocation DetectionCore.
 pub fn probe_csv_or_tsv_core(text: &str) -> Option<DetectionCore> {
@@ -38,8 +36,7 @@ pub fn probe_csv_or_tsv_core(text: &str) -> Option<DetectionCore> {
 
 /// Probes whether the text represents a structured CSV or TSV tabular document.
 pub fn probe_csv_or_tsv(text: &str) -> Option<DetectionReport> {
-    probe_csv_or_tsv_core(text)
-        .map(|core| core.to_report(Default::default(), ExtensionStatus::Undetermined))
+    probe_csv_or_tsv_core(text).map(|core| core.to_report(Default::default()))
 }
 
 fn count_consistent_fields(lines: &[&str], delimiter: char) -> Option<usize> {
@@ -59,7 +56,7 @@ fn count_consistent_fields(lines: &[&str], delimiter: char) -> Option<usize> {
 
 fn make_tabular_core(
     fid: &'static str,
-    exts: &'static [&'static str],
+    _exts: &'static [&'static str],
     ev: &'static str,
 ) -> DetectionCore {
     DetectionCore {
@@ -69,8 +66,6 @@ fn make_tabular_core(
         identification: Identification::Format,
         verification: Verification::Structure,
         inspection: Inspection::Complete,
-        recommended_extension: Some(fid),
-        accepted_extensions: exts,
         primary_evidence: Some(ev),
         secondary_evidence: None,
         warning: None,

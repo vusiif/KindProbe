@@ -1,6 +1,4 @@
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, DetectionReport, Identification, Inspection, Verification};
 
 pub const WASM_MAGIC: &[u8] = &[0x00, 0x61, 0x73, 0x6D]; // \0asm
 
@@ -18,8 +16,6 @@ pub fn make_wasm_core(verification: Verification) -> DetectionCore {
         identification: Identification::Format,
         verification,
         inspection: Inspection::Complete,
-        recommended_extension: Some("wasm"),
-        accepted_extensions: &["wasm"],
         primary_evidence: Some("sig.wasm.magic"),
         secondary_evidence: if verification == Verification::Structure {
             Some("sig.wasm.version")
@@ -60,9 +56,7 @@ pub fn probe_wasm(header: &[u8]) -> WasmMatch {
     }
 
     match probe_wasm_core(header) {
-        Some(core) => WasmMatch::Confirmed(Box::new(
-            core.to_report(Default::default(), ExtensionStatus::Undetermined),
-        )),
+        Some(core) => WasmMatch::Confirmed(Box::new(core.to_report(Default::default()))),
         None => WasmMatch::None,
     }
 }

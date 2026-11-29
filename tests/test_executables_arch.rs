@@ -34,7 +34,6 @@ fn test_detect_pe_cpu_architectures() {
     let rep = detect_bytes(&pe_arm64, &opts).expect("detect pe arm64");
     assert_eq!(rep.identification, Identification::Format);
     assert_eq!(rep.format_id.as_deref(), Some("pe"));
-    assert_eq!(rep.recommended_extension.as_deref(), Some("exe"));
     assert!(rep.evidence.iter().any(|e| e.code == "sig.pe.arch.arm64"));
     assert!(rep.evidence.iter().any(|e| e.code == "sig.pe.opt.pe32plus"));
     assert!(rep
@@ -54,7 +53,6 @@ fn test_detect_pe_cpu_architectures() {
     // 3. x86 PE DLL (32-bit)
     let pe_x86 = make_dummy_pe(0x014C, 0x010B, 2, true);
     let rep = detect_bytes(&pe_x86, &opts).expect("detect pe x86 dll");
-    assert_eq!(rep.recommended_extension.as_deref(), Some("dll"));
     assert!(rep.evidence.iter().any(|e| e.code == "sig.pe.arch.x86"));
     assert!(rep.evidence.iter().any(|e| e.code == "sig.pe.opt.pe32"));
 
@@ -103,7 +101,6 @@ fn test_detect_elf_cpu_architectures() {
     elf_riscv[18..20].copy_from_slice(&0xF3u16.to_le_bytes()); // EM_RISCV
 
     let rep = detect_bytes(&elf_riscv, &opts).expect("detect elf riscv");
-    assert_eq!(rep.recommended_extension.as_deref(), Some("so"));
     assert!(rep.evidence.iter().any(|e| e.code == "sig.elf.arch.riscv"));
 }
 

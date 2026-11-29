@@ -4,8 +4,7 @@ use std::io::{self, Read};
 use super::gzip::GZIP_MAGIC;
 use super::tar::check_tar_header;
 use crate::model::{
-    DetectionCore, DetectionReport, EvidenceItem, ExtensionStatus, Identification, Inspection,
-    Verification,
+    DetectionCore, DetectionReport, EvidenceItem, Identification, Inspection, Verification,
 };
 
 enum NestedGzipKind {
@@ -75,8 +74,6 @@ pub fn probe_nested_gzip_core(header: &[u8]) -> Option<DetectionCore> {
             identification: Identification::Format,
             verification: ver,
             inspection: Inspection::Complete,
-            recommended_extension: Some("tar.gz"),
-            accepted_extensions: &["tar.gz", "tgz", "gz"],
             primary_evidence: Some("sig.gzip.magic"),
             secondary_evidence: Some("sig.tar.ustar"),
             warning: None,
@@ -89,8 +86,6 @@ pub fn probe_nested_gzip_core(header: &[u8]) -> Option<DetectionCore> {
             identification: Identification::Format,
             verification: Verification::Structure,
             inspection: Inspection::Complete,
-            recommended_extension: Some("svgz"),
-            accepted_extensions: &["svgz", "svg", "gz"],
             primary_evidence: Some("sig.gzip.magic"),
             secondary_evidence: Some("sig.gzip.header"),
             warning: None,
@@ -146,8 +141,8 @@ pub fn probe_nested_gzip(header: &[u8]) -> Option<DetectionReport> {
 fn make_nested_rep(
     fmt: &str,
     cat: &str,
-    rec: &str,
-    exts: &[&str],
+    _rec: &str,
+    _exts: &[&str],
     verification: Verification,
     ev: Vec<EvidenceItem>,
 ) -> DetectionReport {
@@ -159,9 +154,6 @@ fn make_nested_rep(
         identification: Identification::Format,
         verification,
         inspection: Inspection::Complete,
-        recommended_extension: Some(rec.to_string()),
-        accepted_extensions: exts.iter().map(|s| s.to_string()).collect(),
-        extension_status: ExtensionStatus::Undetermined,
         evidence: ev,
         warnings: Vec::new(),
         stats: Default::default(),

@@ -1,6 +1,4 @@
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, DetectionReport, Identification, Inspection, Verification};
 
 pub const EBML_MAGIC: &[u8] = &[0x1A, 0x45, 0xDF, 0xA3];
 
@@ -25,8 +23,6 @@ pub fn make_webm_core() -> DetectionCore {
         identification: Identification::Format,
         verification: Verification::Structure,
         inspection: Inspection::Complete,
-        recommended_extension: Some("webm"),
-        accepted_extensions: &["webm"],
         primary_evidence: Some("sig.ebml.header"),
         secondary_evidence: Some("sig.ebml.doctype_webm"),
         warning: None,
@@ -42,8 +38,6 @@ pub fn make_mkv_core(verification: Verification) -> DetectionCore {
         identification: Identification::Format,
         verification,
         inspection: Inspection::Complete,
-        recommended_extension: Some("mkv"),
-        accepted_extensions: &["mkv", "mka"],
         primary_evidence: Some("sig.ebml.header"),
         secondary_evidence: if verification == Verification::Structure {
             Some("sig.ebml.doctype_mkv")
@@ -103,9 +97,9 @@ pub fn probe_matroska_core(header: &[u8]) -> MatroskaMatchCore {
 /// Probes EBML / Matroska header to detect WebM and MKV formats.
 pub fn probe_matroska(header: &[u8]) -> MatroskaMatch {
     match probe_matroska_core(header) {
-        MatroskaMatchCore::Confirmed(core) => MatroskaMatch::Confirmed(Box::new(
-            core.to_report(Default::default(), ExtensionStatus::Undetermined),
-        )),
+        MatroskaMatchCore::Confirmed(core) => {
+            MatroskaMatch::Confirmed(Box::new(core.to_report(Default::default())))
+        }
         MatroskaMatchCore::Truncated(cand) => MatroskaMatch::Truncated(cand.to_string()),
         MatroskaMatchCore::None => MatroskaMatch::None,
     }

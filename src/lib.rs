@@ -2,42 +2,23 @@
 
 pub mod budget;
 pub mod detectors;
-pub mod extension;
 pub mod model;
 
-use std::ffi::OsStr;
 use std::fs::File;
 use std::io::{Cursor, Read, Seek};
 use std::path::Path;
 use std::time::Instant;
 
 pub use budget::{BudgetReader, DetectOptions};
-pub use extension::{compare_extension, compare_extension_core};
 pub use model::{
     DetectError, DetectionCore, DetectionReport, DetectionStats, ErrorDetails, ErrorEnvelope,
-    EvidenceItem, ExtensionStatus, Identification, Inspection, Verification, WarningItem,
+    EvidenceItem, Identification, Inspection, Verification, WarningItem,
 };
-
-fn resolve_path_extension(path: &Path) -> Option<&OsStr> {
-    if let Some(file_name) = path.file_name().and_then(|s| s.to_str()) {
-        let b = file_name.as_bytes();
-        if b.len() >= 7 && b[b.len() - 7..].eq_ignore_ascii_case(b".tar.gz") {
-            return Some(OsStr::new("tar.gz"));
-        } else if b.len() >= 8 && b[b.len() - 8..].eq_ignore_ascii_case(b".tar.bz2") {
-            return Some(OsStr::new("tar.bz2"));
-        } else if b.len() >= 7 && b[b.len() - 7..].eq_ignore_ascii_case(b".tar.xz") {
-            return Some(OsStr::new("tar.xz"));
-        } else if b.len() >= 8 && b[b.len() - 8..].eq_ignore_ascii_case(b".tar.zst") {
-            return Some(OsStr::new("tar.zst"));
-        }
-    }
-    path.extension()
-}
 
 /// Detects the format of a file at the given path.
 ///
 /// Follows symlinks safely, verifies that the target is a regular file,
-/// identifies the format via content evidence, and performs independent extension diagnosis.
+/// and identifies the format via content evidence.
 ///
 /// # Examples
 ///
@@ -79,16 +60,7 @@ pub fn detect_path(path: &Path, options: &DetectOptions) -> Result<DetectionRepo
         ));
     }
 
-    let path_ext = resolve_path_extension(path);
-    let mut local_opts = options.clone();
-    if local_opts.extension_hint.is_none() {
-        local_opts.extension_hint = path_ext.and_then(|s| s.to_str()).map(|s| s.to_string());
-    }
-
-    let mut report = detect_reader(&mut file, &local_opts)?;
-
-    // Perform independent extension diagnosis
-    report.extension_status = compare_extension(&report, path_ext);
+    let mut report = detect_reader(&mut file, options)?;
     report.stats.duration_micros = start.elapsed().as_micros() as u64;
 
     Ok(report)
@@ -151,7 +123,6 @@ pub fn detect_bytes_core(
 /// let pdf = b"%PDF-1.7\n";
 /// let report = detect_bytes(pdf, &DetectOptions::default())?;
 /// assert_eq!(report.format_id.as_deref(), Some("pdf"));
-/// assert_eq!(report.recommended_extension.as_deref(), Some("pdf"));
 /// # Ok::<(), kindprobe::DetectError>(())
 /// ```
 pub fn detect_bytes(bytes: &[u8], options: &DetectOptions) -> Result<DetectionReport, DetectError> {
@@ -163,17 +134,13 @@ pub fn detect_bytes(bytes: &[u8], options: &DetectOptions) -> Result<DetectionRe
         && options.max_source_bytes_read < bytes.len()
     {
         let core = DetectionCore::budget_exceeded();
-        let mut report = core.to_report(
-            DetectionStats {
-                source_bytes_read: options.max_source_bytes_read,
-                seek_count: 0,
-                entries_inspected: 0,
-                decompressed_bytes: 0,
-                duration_micros: start.elapsed().as_micros() as u64,
-            },
-            ExtensionStatus::Undetermined,
-        );
-        report.extension_status = compare_extension(&report, None);
+        let report = core.to_report(DetectionStats {
+            source_bytes_read: options.max_source_bytes_read,
+            seek_count: 0,
+            entries_inspected: 0,
+            decompressed_bytes: 0,
+            duration_micros: start.elapsed().as_micros() as u64,
+        });
         if let Err(inv) = report.validate_invariants() {
             return Err(DetectError::InvalidParameter(format!(
                 "Invariant violation: {}",
@@ -209,9 +176,6 @@ pub fn detect_bytes(bytes: &[u8], options: &DetectOptions) -> Result<DetectionRe
     };
 
     report.stats.duration_micros = start.elapsed().as_micros() as u64;
-
-    // Independent extension diagnosis: readers and byte slices have no extension (None)
-    report.extension_status = compare_extension(&report, None);
 
     // Verify invariants
     if let Err(inv) = report.validate_invariants() {
@@ -290,14 +254,6 @@ pub fn detect_path_core(
         ));
     }
 
-    if options.extension_hint.is_none() {
-        if let Some(ext) = resolve_path_extension(path).and_then(|s| s.to_str()) {
-            let mut local_opts = options.clone();
-            local_opts.extension_hint = Some(ext.to_string());
-            return detect_reader_core(&mut file, &local_opts);
-        }
-    }
-
     detect_reader_core(&mut file, options)
 }
 
@@ -343,9 +299,6 @@ pub fn detect_reader<R: Read + Seek>(
     }
 
     report.stats.duration_micros = start.elapsed().as_micros() as u64;
-
-    // Independent extension diagnosis: readers and byte slices have no extension (None)
-    report.extension_status = compare_extension(&report, None);
 
     // Verify invariants
     if let Err(inv) = report.validate_invariants() {

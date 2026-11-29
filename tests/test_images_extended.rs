@@ -12,7 +12,6 @@ fn test_detect_jpeg_with_segment() {
 
     assert_eq!(report.identification, Identification::Format);
     assert_eq!(report.format_id.as_deref(), Some("jpeg"));
-    assert_eq!(report.recommended_extension.as_deref(), Some("jpg"));
     assert_eq!(report.category, "image");
     assert_eq!(report.container_id, None);
     assert_eq!(report.verification, Verification::Structure);
@@ -66,7 +65,6 @@ fn test_detect_gif_with_screen_descriptor() {
 
     assert_eq!(report.identification, Identification::Format);
     assert_eq!(report.format_id.as_deref(), Some("gif"));
-    assert_eq!(report.recommended_extension.as_deref(), Some("gif"));
     assert_eq!(report.category, "image");
     assert_eq!(report.container_id, None);
     assert_eq!(report.verification, Verification::Structure);

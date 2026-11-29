@@ -43,8 +43,6 @@ pub struct SignatureRule {
     pub format_id: &'static str,
     pub category: &'static str,
     pub container_id: Option<&'static str>,
-    pub recommended_ext: &'static str,
-    pub accepted_exts: &'static [&'static str],
     pub patterns: &'static [MagicPattern],
     pub min_header_len: usize,
     pub priority: u8,

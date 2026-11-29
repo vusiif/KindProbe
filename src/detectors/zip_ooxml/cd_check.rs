@@ -481,7 +481,6 @@ pub fn precheck_zip_central_directory<R: Read + Seek>(
     if let Some(dup) = duplicate_entry {
         report.identification = Identification::ContainerOnly;
         report.format_id = None;
-        report.recommended_extension = None;
         report.inspection = Inspection::Ambiguous;
         report.warnings.push(WarningItem::new(
             "zip.conflicting_entries",
@@ -493,7 +492,6 @@ pub fn precheck_zip_central_directory<R: Read + Seek>(
     if let Some(conf) = conflicting_norm {
         report.identification = Identification::ContainerOnly;
         report.format_id = None;
-        report.recommended_extension = None;
         report.inspection = Inspection::Ambiguous;
         report.warnings.push(WarningItem::new(
             "zip.conflicting_entries",

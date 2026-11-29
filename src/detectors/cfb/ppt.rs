@@ -104,8 +104,6 @@ pub fn verify_cfb_ppt<R: Read + std::io::Seek>(
     report.container_id = Some("cfb".to_string());
     report.verification = Verification::Structure;
     report.inspection = Inspection::Complete;
-    report.recommended_extension = Some("ppt".to_string());
-    report.accepted_extensions = vec!["ppt".to_string(), "pot".to_string(), "pps".to_string()];
     report
         .evidence
         .push(EvidenceItem::new("cfb.powerpoint_stream"));

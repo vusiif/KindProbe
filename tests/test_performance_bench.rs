@@ -1,5 +1,4 @@
 use kindprobe::budget::DetectOptions;
-use kindprobe::extension::find_registered_format;
 use kindprobe::{detect_bytes, detect_bytes_core, detect_path, detect_reader};
 use std::fs::File;
 use std::path::PathBuf;
@@ -16,30 +15,7 @@ fn test_micro_benchmark_performance() {
     println!("==================================================================");
 
     // -------------------------------------------------------------------------
-    // 1. Extension Registry Binary Search (1006 entries)
-    // -------------------------------------------------------------------------
-    let ext_test_cases = [
-        "png", "jpg", "docx", "blend", "h5", "pdf", "flv", "zip", "exe", "xyz123",
-    ];
-    let ext_iterations = 500_000;
-    let start_ext = Instant::now();
-    for i in 0..ext_iterations {
-        let ext = ext_test_cases[i % ext_test_cases.len()];
-        let _ = find_registered_format(ext);
-    }
-    let dur_ext = start_ext.elapsed();
-    let ns_per_lookup = dur_ext.as_nanos() as f64 / ext_iterations as f64;
-    let qps_ext = ext_iterations as f64 / dur_ext.as_secs_f64();
-    println!("[1] Extension Binary Search (1006 entries):");
-    println!("    Total Lookups: {}", ext_iterations);
-    println!("    Latency:       {:.2} ns / op", ns_per_lookup);
-    println!(
-        "    Throughput:    {:.2} million ops / sec",
-        qps_ext / 1_000_000.0
-    );
-
-    // -------------------------------------------------------------------------
-    // 2. Memory Slice Content Detection (detect_bytes - Full Scan without Hint)
+    // 1. Memory Slice Content Detection (detect_bytes & detect_bytes_core)
     // -------------------------------------------------------------------------
     let samples: &[(&str, &[u8])] = &[
         ("PNG Image (Hardcoded Early)", b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89"),
@@ -91,35 +67,8 @@ fn test_micro_benchmark_performance() {
     }
 
     // -------------------------------------------------------------------------
-    // 3. Fast Path Detection (detect_bytes with extension_hint)
+    // 3. Direct Path & Real Fixtures
     // -------------------------------------------------------------------------
-    let fast_path_samples: &[(&str, &str, &[u8])] = &[
-        ("Fast Path Hit - PNG Image", "png", b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89"),
-        ("Fast Path Hit - Blender 3D (P1)", "blend", b"BLENDER_v293\x00\x00\x00\x00"),
-        ("Fast Path Hit - Sharp XDF (P59)", "xdf", b"XDF\x00\x00\x00\x01\x00\x00\x00"),
-        ("Fast Path Mismatch - Hint .blend for PNG", "blend", b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89"),
-    ];
-
-    for &(name, hint, data) in fast_path_samples {
-        let hint_opts = DetectOptions {
-            extension_hint: Some(hint.to_string()),
-            ..Default::default()
-        };
-        let start = Instant::now();
-        for _ in 0..bytes_iterations {
-            let _ = detect_bytes(data, &hint_opts);
-        }
-        let dur = start.elapsed();
-        let ns_per_op = dur.as_nanos() as f64 / bytes_iterations as f64;
-        let qps = bytes_iterations as f64 / dur.as_secs_f64();
-        println!("[3] Fast Path - {}:", name);
-        println!(
-            "    Latency:    {:.2} ns ({:.3} μs) / detection",
-            ns_per_op,
-            ns_per_op / 1000.0
-        );
-        println!("    Throughput: {:.2} thousand files / sec", qps / 1000.0);
-    }
 
     // -------------------------------------------------------------------------
     // 4. Real Disk File Detection (detect_path - includes OS open + fstat)

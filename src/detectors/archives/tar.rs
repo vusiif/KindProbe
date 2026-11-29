@@ -1,6 +1,4 @@
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, DetectionReport, Identification, Inspection, Verification};
 
 pub enum TarMatch {
     Confirmed(Box<DetectionReport>),
@@ -16,8 +14,6 @@ pub fn make_tar_core(verification: Verification) -> DetectionCore {
         identification: Identification::Format,
         verification,
         inspection: Inspection::Complete,
-        recommended_extension: Some("tar"),
-        accepted_extensions: &["tar"],
         primary_evidence: Some("sig.tar.ustar"),
         secondary_evidence: if verification == Verification::Structure {
             Some("sig.tar.checksum")
@@ -82,9 +78,7 @@ pub fn probe_tar(header: &[u8]) -> TarMatch {
     }
 
     match probe_tar_core(header) {
-        Some(core) => TarMatch::Confirmed(Box::new(
-            core.to_report(Default::default(), ExtensionStatus::Undetermined),
-        )),
+        Some(core) => TarMatch::Confirmed(Box::new(core.to_report(Default::default()))),
         None => TarMatch::None,
     }
 }

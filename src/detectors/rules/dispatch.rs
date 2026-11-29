@@ -1,7 +1,7 @@
 use super::engine::{evaluate_single_rule_core, RuleMatch, RuleMatchCore};
 use super::static_index::{BUCKETS, BY_FORMAT, OFFSET_GROUPS};
 use super::types::SignatureRule;
-use crate::model::{DetectionCore, DetectionReport, ExtensionStatus};
+use crate::model::{DetectionCore, DetectionReport};
 
 const DENSE_BUCKET_MIN: usize = 8;
 const MASK_BITS: usize = u64::BITS as usize;
@@ -267,9 +267,9 @@ fn evaluate_bucket(
 /// Evaluates signature rules using a compile-time static 256-bucket index.
 pub fn evaluate_indexed_rules(header: &[u8]) -> RuleMatch {
     match evaluate_indexed_rules_core(header) {
-        RuleMatchCore::Confirmed(core) => RuleMatch::Confirmed(Box::new(
-            core.to_report(Default::default(), ExtensionStatus::Undetermined),
-        )),
+        RuleMatchCore::Confirmed(core) => {
+            RuleMatch::Confirmed(Box::new(core.to_report(Default::default())))
+        }
         RuleMatchCore::Truncated(cand) => RuleMatch::Truncated(cand.to_string()),
         RuleMatchCore::None => RuleMatch::None,
     }
@@ -297,5 +297,5 @@ pub fn probe_indexed_rule_by_format_core(header: &[u8], target_fid: &str) -> Opt
 /// Fast path lookup and evaluation for a specific format_id against the static sorted format table.
 pub fn probe_indexed_rule_by_format(header: &[u8], target_fid: &str) -> Option<DetectionReport> {
     probe_indexed_rule_by_format_core(header, target_fid)
-        .map(|core| core.to_report(Default::default(), ExtensionStatus::Undetermined))
+        .map(|core| core.to_report(Default::default()))
 }

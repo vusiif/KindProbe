@@ -1,6 +1,4 @@
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, DetectionReport, Identification, Inspection, Verification};
 
 pub enum GifProbeResult {
     Confirmed { has_screen_desc: bool },
@@ -41,8 +39,6 @@ pub fn make_gif_core(has_screen_desc: bool) -> DetectionCore {
             Verification::Signature
         },
         inspection: Inspection::Complete,
-        recommended_extension: Some("gif"),
-        accepted_extensions: &["gif"],
         primary_evidence: Some("sig.gif.header"),
         secondary_evidence: if has_screen_desc {
             Some("sig.gif.logical_screen")
@@ -55,5 +51,5 @@ pub fn make_gif_core(has_screen_desc: bool) -> DetectionCore {
 }
 
 pub fn make_gif_report(has_screen_desc: bool) -> DetectionReport {
-    make_gif_core(has_screen_desc).to_report(Default::default(), ExtensionStatus::Undetermined)
+    make_gif_core(has_screen_desc).to_report(Default::default())
 }

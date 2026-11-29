@@ -13,9 +13,7 @@ use super::images::{probe_image_signatures_core, ImageMatchCore};
 use super::media::{probe_media_signatures_core, MediaMatchCore};
 use super::modern_binary::probe_modern_binary_core;
 use super::rules::{evaluate_indexed_rules_core, RuleMatchCore};
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, DetectionReport, Identification, Inspection, Verification};
 use std::borrow::Cow;
 
 pub const PDF_SIGNATURE: &[u8] = b"%PDF-";
@@ -344,7 +342,7 @@ pub fn probe_signatures(header: &[u8]) -> SignatureMatch {
                 if header[0] == 0x7F {
                     if let Some(c) = probe_modern_binary_core(header) {
                         return SignatureMatch::Confirmed(Box::new(
-                            c.to_report(Default::default(), ExtensionStatus::Undetermined),
+                            c.to_report(Default::default()),
                         ));
                     }
                 }
@@ -361,9 +359,9 @@ pub fn probe_signatures(header: &[u8]) -> SignatureMatch {
     }
 
     match probe_signatures_core(header) {
-        SignatureMatchCore::Confirmed(core) => SignatureMatch::Confirmed(Box::new(
-            core.to_report(Default::default(), ExtensionStatus::Undetermined),
-        )),
+        SignatureMatchCore::Confirmed(core) => {
+            SignatureMatch::Confirmed(Box::new(core.to_report(Default::default())))
+        }
         SignatureMatchCore::Truncated(fmt) => SignatureMatch::Truncated(fmt.into_owned()),
         SignatureMatchCore::None => SignatureMatch::None,
     }
@@ -377,8 +375,6 @@ pub const fn make_riff_container_core() -> DetectionCore {
         identification: Identification::ContainerOnly,
         verification: Verification::Structure,
         inspection: Inspection::Complete,
-        recommended_extension: None,
-        accepted_extensions: &[],
         primary_evidence: Some("sig.riff.header"),
         secondary_evidence: None,
         warning: None,
@@ -387,7 +383,7 @@ pub const fn make_riff_container_core() -> DetectionCore {
 }
 
 pub fn make_riff_container_report() -> DetectionReport {
-    make_riff_container_core().to_report(Default::default(), ExtensionStatus::Undetermined)
+    make_riff_container_core().to_report(Default::default())
 }
 
 pub const fn make_pdf_core() -> DetectionCore {
@@ -398,8 +394,6 @@ pub const fn make_pdf_core() -> DetectionCore {
         identification: Identification::Format,
         verification: Verification::Signature,
         inspection: Inspection::Complete,
-        recommended_extension: Some("pdf"),
-        accepted_extensions: &["pdf"],
         primary_evidence: Some("sig.pdf.header"),
         secondary_evidence: None,
         warning: None,
@@ -408,5 +402,5 @@ pub const fn make_pdf_core() -> DetectionCore {
 }
 
 pub fn make_pdf_report() -> DetectionReport {
-    make_pdf_core().to_report(Default::default(), ExtensionStatus::Undetermined)
+    make_pdf_core().to_report(Default::default())
 }

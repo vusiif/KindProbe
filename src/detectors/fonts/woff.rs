@@ -1,6 +1,5 @@
 use crate::model::{
-    DetectionCore, DetectionReport, EvidenceItem, ExtensionStatus, Identification, Inspection,
-    Verification,
+    DetectionCore, DetectionReport, EvidenceItem, Identification, Inspection, Verification,
 };
 
 pub enum WoffMatch {
@@ -22,8 +21,6 @@ pub fn make_woff_core(is_woff2: bool, verification: Verification) -> DetectionCo
         identification: Identification::Format,
         verification,
         inspection: Inspection::Complete,
-        recommended_extension: Some(fmt_id),
-        accepted_extensions: if is_woff2 { &["woff2"] } else { &["woff"] },
         primary_evidence: Some(magic_code),
         secondary_evidence: if verification == Verification::Structure {
             Some(header_code)
@@ -107,9 +104,6 @@ pub fn probe_woff(header: &[u8]) -> WoffMatch {
         identification: Identification::Format,
         verification,
         inspection: Inspection::Complete,
-        recommended_extension: Some(fmt_id.to_string()),
-        accepted_extensions: vec![fmt_id.to_string()],
-        extension_status: ExtensionStatus::Undetermined,
         evidence,
         warnings: Vec::new(),
         stats: Default::default(),

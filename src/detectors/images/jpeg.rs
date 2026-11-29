@@ -1,6 +1,4 @@
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, DetectionReport, Identification, Inspection, Verification};
 
 pub enum JpegProbeResult {
     Confirmed { has_segment: bool },
@@ -54,8 +52,6 @@ pub fn make_jpeg_core(has_segment: bool) -> DetectionCore {
             Verification::Signature
         },
         inspection: Inspection::Complete,
-        recommended_extension: Some("jpg"),
-        accepted_extensions: &["jpg", "jpeg", "jfif", "jpe"],
         primary_evidence: Some("sig.jpeg.soi"),
         secondary_evidence: if has_segment {
             Some("sig.jpeg.segment")
@@ -68,5 +64,5 @@ pub fn make_jpeg_core(has_segment: bool) -> DetectionCore {
 }
 
 pub fn make_jpeg_report(has_segment: bool) -> DetectionReport {
-    make_jpeg_core(has_segment).to_report(Default::default(), ExtensionStatus::Undetermined)
+    make_jpeg_core(has_segment).to_report(Default::default())
 }

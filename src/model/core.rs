@@ -1,10 +1,7 @@
-use super::tables::{
-    find_static_evidence, find_static_warning, static_accepted_extensions, static_format_id,
-    static_recommended_extension,
-};
+use super::tables::{find_static_evidence, find_static_warning, static_format_id};
 use super::{
-    validate_state_invariants, DetectionReport, DetectionStats, EvidenceItem, ExtensionStatus,
-    Identification, Inspection, Verification, WarningItem,
+    validate_state_invariants, DetectionReport, DetectionStats, EvidenceItem, Identification,
+    Inspection, Verification, WarningItem,
 };
 
 /// Lightweight, zero-allocation detection result representation.
@@ -17,8 +14,6 @@ pub struct DetectionCore {
     pub identification: Identification,
     pub verification: Verification,
     pub inspection: Inspection,
-    pub recommended_extension: Option<&'static str>,
-    pub accepted_extensions: &'static [&'static str],
     pub primary_evidence: Option<&'static str>,
     pub secondary_evidence: Option<&'static str>,
     pub warning: Option<(&'static str, &'static str)>,
@@ -34,8 +29,6 @@ impl DetectionCore {
             identification: Identification::Unknown,
             verification: Verification::None,
             inspection: Inspection::Complete,
-            recommended_extension: None,
-            accepted_extensions: &[],
             primary_evidence: None,
             secondary_evidence: None,
             warning: Some(("input.empty", "Input file has 0 bytes")),
@@ -51,8 +44,6 @@ impl DetectionCore {
             identification: Identification::Unknown,
             verification: Verification::None,
             inspection: Inspection::Complete,
-            recommended_extension: None,
-            accepted_extensions: &[],
             primary_evidence: None,
             secondary_evidence: None,
             warning: Some((
@@ -71,8 +62,6 @@ impl DetectionCore {
             identification: Identification::Unknown,
             verification: Verification::None,
             inspection: Inspection::Limited,
-            recommended_extension: None,
-            accepted_extensions: &[],
             primary_evidence: None,
             secondary_evidence: None,
             warning: Some((
@@ -91,8 +80,6 @@ impl DetectionCore {
             identification: Identification::Unknown,
             verification: Verification::None,
             inspection: Inspection::Complete,
-            recommended_extension: None,
-            accepted_extensions: &[],
             primary_evidence: None,
             secondary_evidence: None,
             warning: Some((
@@ -104,22 +91,13 @@ impl DetectionCore {
     }
 
     /// Converts the zero-allocation DetectionCore into an owned DetectionReport.
-    pub fn to_report(
-        &self,
-        stats: DetectionStats,
-        extension_status: ExtensionStatus,
-    ) -> DetectionReport {
+    pub fn to_report(&self, stats: DetectionStats) -> DetectionReport {
         let mut evidence = Vec::new();
         if let Some(code) = self.primary_evidence {
             evidence.push(EvidenceItem::new(code));
         }
         if let Some(code) = self.secondary_evidence {
             evidence.push(EvidenceItem::new(code));
-        }
-
-        let mut accepted_extensions = Vec::with_capacity(self.accepted_extensions.len());
-        for &ext in self.accepted_extensions {
-            accepted_extensions.push(ext.to_string());
         }
 
         let warnings = match self.warning {
@@ -137,9 +115,6 @@ impl DetectionCore {
             identification: self.identification,
             verification: self.verification,
             inspection: self.inspection,
-            recommended_extension: self.recommended_extension.map(|s| s.to_string()),
-            accepted_extensions,
-            extension_status,
             evidence,
             warnings,
             stats,
@@ -155,15 +130,12 @@ impl DetectionCore {
             self.inspection,
             self.format_id.is_some(),
             self.container_id.is_some(),
-            self.recommended_extension.is_some(),
         )
     }
 
     /// Constructs a DetectionCore from an existing DetectionReport.
     pub fn from_report(rep: &DetectionReport) -> Self {
-        let format_id: Option<&'static str> = rep.format_id.as_deref().and_then(|fid| {
-            static_format_id(fid).or_else(|| crate::extension::find_registered_format(fid))
-        });
+        let format_id: Option<&'static str> = rep.format_id.as_deref().and_then(static_format_id);
         let category: &'static str = match rep.category.as_str() {
             "archive" => "archive",
             "audio" => "audio",
@@ -223,8 +195,8 @@ impl DetectionCore {
             "web" => "web",
             _ => "unknown",
         };
-        let container_id: Option<&'static str> = rep.container_id.as_deref().and_then(|cid| {
-            crate::extension::find_registered_format(cid).or(match cid {
+        let container_id: Option<&'static str> =
+            rep.container_id.as_deref().and_then(|cid| match cid {
                 "riff" => Some("riff"),
                 "cfb" => Some("cfb"),
                 "xml" => Some("xml"),
@@ -243,9 +215,8 @@ impl DetectionCore {
                 "sqlite3" => Some("sqlite3"),
                 "ar" => Some("ar"),
                 "ogg" => Some("ogg"),
-                _ => None,
-            })
-        });
+                _ => static_format_id(cid),
+            });
 
         let primary_evidence = rep
             .evidence
@@ -255,19 +226,6 @@ impl DetectionCore {
             .evidence
             .get(1)
             .and_then(|e| find_static_evidence(&e.code));
-        let accepted_extensions = format_id.map(static_accepted_extensions).unwrap_or(&[]);
-        let recommended_extension = format_id.and_then(|fid| {
-            rep.recommended_extension
-                .as_deref()
-                .and_then(|rec| {
-                    if rec == fid {
-                        Some(fid)
-                    } else {
-                        static_recommended_extension(fid)
-                    }
-                })
-                .or(Some(fid))
-        });
         let warning = rep
             .warnings
             .first()
@@ -276,9 +234,7 @@ impl DetectionCore {
             .candidates
             .as_ref()
             .and_then(|c| c.first())
-            .and_then(|s| {
-                static_format_id(s).or_else(|| crate::extension::find_registered_format(s))
-            });
+            .and_then(|s| static_format_id(s));
 
         Self {
             format_id,
@@ -287,8 +243,6 @@ impl DetectionCore {
             identification: rep.identification,
             verification: rep.verification,
             inspection: rep.inspection,
-            recommended_extension,
-            accepted_extensions,
             primary_evidence,
             secondary_evidence,
             warning,

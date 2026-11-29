@@ -1,6 +1,4 @@
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, DetectionReport, Identification, Inspection, Verification};
 
 /// Probes whether the text represents a YAML or TOML configuration document, returning zero-allocation DetectionCore.
 pub fn probe_config_core(text: &str) -> Option<DetectionCore> {
@@ -86,8 +84,6 @@ pub fn probe_config_core(text: &str) -> Option<DetectionCore> {
                     identification: Identification::Format,
                     verification: Verification::Structure,
                     inspection: Inspection::Complete,
-                    recommended_extension: Some("eml"),
-                    accepted_extensions: &["eml", "mht"],
                     primary_evidence: Some("sig.text.eml"),
                     secondary_evidence: None,
                     warning: None,
@@ -148,13 +144,12 @@ pub fn probe_config_core(text: &str) -> Option<DetectionCore> {
 
 /// Probes whether the text represents a YAML or TOML configuration document.
 pub fn probe_config(text: &str) -> Option<DetectionReport> {
-    probe_config_core(text)
-        .map(|core| core.to_report(Default::default(), ExtensionStatus::Undetermined))
+    probe_config_core(text).map(|core| core.to_report(Default::default()))
 }
 
 fn make_config_core(
     fid: &'static str,
-    exts: &'static [&'static str],
+    _exts: &'static [&'static str],
     ev: &'static str,
 ) -> DetectionCore {
     DetectionCore {
@@ -164,8 +159,6 @@ fn make_config_core(
         identification: Identification::Format,
         verification: Verification::Structure,
         inspection: Inspection::Complete,
-        recommended_extension: Some(fid),
-        accepted_extensions: exts,
         primary_evidence: Some(ev),
         secondary_evidence: None,
         warning: None,

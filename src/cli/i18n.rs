@@ -256,16 +256,6 @@ pub(crate) fn format_inspection_cn(i: kindprobe::model::Inspection) -> &'static 
     }
 }
 
-pub(crate) fn format_extension_status_cn(es: kindprobe::model::ExtensionStatus) -> &'static str {
-    match es {
-        kindprobe::model::ExtensionStatus::Match => "匹配",
-        kindprobe::model::ExtensionStatus::Mismatch => "不匹配",
-        kindprobe::model::ExtensionStatus::Missing => "缺失",
-        kindprobe::model::ExtensionStatus::Unrecognized => "未识别",
-        kindprobe::model::ExtensionStatus::Undetermined => "待定",
-    }
-}
-
 pub(crate) fn format_warning_explanation_cn<'a>(code: &str, default_msg: &'a str) -> &'a str {
     match code {
         "budget.source_read_exceeded" => "文件大小超过源读取预算限制",

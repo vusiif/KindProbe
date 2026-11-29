@@ -1,9 +1,6 @@
 use kindprobe::budget::DetectOptions;
-use kindprobe::{
-    detect_bytes, detect_path, detect_reader, ExtensionStatus, Identification, Inspection,
-    Verification,
-};
-use std::io::{Cursor, Write};
+use kindprobe::{detect_bytes, detect_path, Identification, Inspection, Verification};
+use std::io::Write;
 use std::path::PathBuf;
 
 fn create_docx_package(path: &PathBuf, document_xml: &str) {
@@ -174,25 +171,7 @@ fn test_regression_cfb_unsupported_fib_version() {
         .any(|w| w.code == "cfb.unsupported_word_version"));
 }
 
-// 8. api_missing_extension
-#[test]
-fn test_regression_api_missing_extension() {
-    let o = DetectOptions::default();
-    let png = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR\0\0\0\x01\0\0\0\x01\x08\x02\0\0\0";
-    let tmp = std::env::temp_dir().join("png_without_suffix");
-    std::fs::write(&tmp, png).unwrap();
-
-    let a = detect_path(&tmp, &o).unwrap();
-    let b = detect_bytes(png, &o).unwrap();
-    let c = detect_reader(&mut Cursor::new(png), &o).unwrap();
-    let _ = std::fs::remove_file(&tmp);
-
-    assert_eq!(a.extension_status, ExtensionStatus::Missing);
-    assert_eq!(b.extension_status, ExtensionStatus::Missing);
-    assert_eq!(c.extension_status, ExtensionStatus::Missing);
-}
-
-// 9. png_signature_only_evidence
+// 8. png_signature_only_evidence
 #[test]
 fn test_regression_png_signature_only_evidence() {
     let o = DetectOptions::default();

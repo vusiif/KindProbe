@@ -12,7 +12,6 @@ fn test_plain_zip_vs_docx() {
     assert_eq!(rep.format_id.as_deref(), Some("zip"));
     assert_eq!(rep.container_id.as_deref(), Some("zip"));
     assert_eq!(rep.inspection, Inspection::Complete);
-    assert_eq!(rep.recommended_extension.as_deref(), Some("zip"));
 
     // True DOCX
     let rep = detect_path(Path::new("fixtures/true_docx.docx"), &options).unwrap();
@@ -20,7 +19,6 @@ fn test_plain_zip_vs_docx() {
     assert_eq!(rep.format_id.as_deref(), Some("docx"));
     assert_eq!(rep.container_id.as_deref(), Some("zip"));
     assert_eq!(rep.inspection, Inspection::Complete);
-    assert_eq!(rep.recommended_extension.as_deref(), Some("docx"));
 
     // True DOCX Strict
     let rep = detect_path(Path::new("fixtures/true_docx_strict.docx"), &options).unwrap();
@@ -44,7 +42,6 @@ fn test_fake_docx_and_partial_ooxml() {
     assert_eq!(rep.identification, Identification::ContainerOnly);
     assert_eq!(rep.format_id, None);
     assert_eq!(rep.container_id.as_deref(), Some("zip"));
-    assert_eq!(rep.recommended_extension, None);
     assert!(rep
         .warnings
         .iter()

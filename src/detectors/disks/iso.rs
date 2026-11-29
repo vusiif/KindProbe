@@ -1,6 +1,4 @@
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, DetectionReport, Identification, Inspection, Verification};
 use std::io::{Read, Seek, SeekFrom};
 
 pub const ISO_OFFSET: u64 = 0x8000; // 32768 bytes (16 sectors of 2048 bytes)
@@ -27,8 +25,6 @@ pub fn make_iso_core() -> DetectionCore {
         identification: Identification::Format,
         verification: Verification::Structure,
         inspection: Inspection::Complete,
-        recommended_extension: Some("iso"),
-        accepted_extensions: &["iso", "img"],
         primary_evidence: Some("sig.iso.volume_descriptor"),
         secondary_evidence: None,
         warning: None,
@@ -49,9 +45,7 @@ pub fn probe_iso_buffer_core(header: &[u8]) -> Option<DetectionCore> {
 /// Probes ISO 9660 volume descriptor from memory buffer if sufficiently large.
 pub fn probe_iso_buffer(header: &[u8]) -> IsoMatch {
     match probe_iso_buffer_core(header) {
-        Some(core) => IsoMatch::Confirmed(Box::new(
-            core.to_report(Default::default(), ExtensionStatus::Undetermined),
-        )),
+        Some(core) => IsoMatch::Confirmed(Box::new(core.to_report(Default::default()))),
         None => IsoMatch::None,
     }
 }
@@ -69,6 +63,5 @@ pub fn probe_iso_stream_core<R: Read + Seek>(reader: &mut R) -> Option<Detection
 
 /// Probes ISO 9660 volume descriptor from seekable stream.
 pub fn probe_iso_stream<R: Read + Seek>(reader: &mut R) -> Option<DetectionReport> {
-    probe_iso_stream_core(reader)
-        .map(|core| core.to_report(Default::default(), ExtensionStatus::Undetermined))
+    probe_iso_stream_core(reader).map(|core| core.to_report(Default::default()))
 }

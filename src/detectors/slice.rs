@@ -4,22 +4,15 @@ use super::signatures::{
     probe_signatures, probe_signatures_core, SignatureMatch, SignatureMatchCore,
 };
 use super::{
-    can_probe_beyond_header, disks, fast_path, text, truncated_candidate_str, truncated_report,
+    can_probe_beyond_header, disks, text, truncated_candidate_str, truncated_report,
     truncated_slice_report,
 };
 use crate::budget::DetectOptions;
-use crate::model::{DetectError, DetectionCore, DetectionReport, DetectionStats, ExtensionStatus};
+use crate::model::{DetectError, DetectionCore, DetectionReport, DetectionStats};
 
-fn probe_non_container_header_core(
-    header: &[u8],
-    options: &DetectOptions,
-) -> Result<Option<DetectionCore>, DetectError> {
+fn probe_non_container_header_core(header: &[u8]) -> Result<Option<DetectionCore>, DetectError> {
     if header.is_empty() {
         return Ok(Some(DetectionCore::empty()));
-    }
-
-    if let Some(core) = fast_path::probe_fast_path_slice_core(header, options)? {
-        return Ok(Some(core));
     }
 
     match probe_signatures_core(header) {
@@ -65,17 +58,9 @@ fn is_full_container_prefix(header: &[u8]) -> bool {
 
 fn probe_non_container_header_report(
     header: &[u8],
-    options: &DetectOptions,
 ) -> Result<Option<DetectionReport>, DetectError> {
     if header.is_empty() {
-        return Ok(Some(
-            DetectionCore::empty().to_report(Default::default(), ExtensionStatus::Undetermined),
-        ));
-    }
-
-    if let Some(mut rep) = fast_path::probe_fast_path_slice(header, options)? {
-        rep.stats.source_bytes_read = header.len();
-        return Ok(Some(rep));
+        return Ok(Some(DetectionCore::empty().to_report(Default::default())));
     }
 
     match probe_signatures(header) {
@@ -111,7 +96,7 @@ pub fn detect_bytes_non_container_core(
     let header = &bytes[..header_len];
     let header_is_eof = header_len == bytes.len();
 
-    if let Some(core) = probe_non_container_header_core(header, options)? {
+    if let Some(core) = probe_non_container_header_core(header)? {
         return Ok(Some(core));
     }
 
@@ -160,7 +145,7 @@ pub fn detect_bytes_non_container(
     let header = &bytes[..header_len];
     let header_is_eof = header_len == bytes.len();
 
-    if let Some(rep) = probe_non_container_header_report(header, options)? {
+    if let Some(rep) = probe_non_container_header_report(header)? {
         return Ok(Some(rep));
     }
 
@@ -180,21 +165,15 @@ pub fn detect_bytes_non_container(
 
     if header_is_eof {
         if let Some(dmg_core) = probe_dmg_slice_core(header) {
-            return Ok(Some(dmg_core.to_report(
-                DetectionStats {
-                    source_bytes_read: header.len(),
-                    ..Default::default()
-                },
-                ExtensionStatus::Undetermined,
-            )));
-        }
-        return Ok(Some(DetectionCore::unknown().to_report(
-            DetectionStats {
+            return Ok(Some(dmg_core.to_report(DetectionStats {
                 source_bytes_read: header.len(),
                 ..Default::default()
-            },
-            ExtensionStatus::Undetermined,
-        )));
+            })));
+        }
+        return Ok(Some(DetectionCore::unknown().to_report(DetectionStats {
+            source_bytes_read: header.len(),
+            ..Default::default()
+        })));
     }
 
     let mut bytes_read = header.len();
@@ -219,25 +198,19 @@ pub fn detect_bytes_non_container(
         }
         seek_count = seek_count.saturating_add(1);
         if let Some(dmg_core) = probe_dmg_slice_core(bytes) {
-            return Ok(Some(dmg_core.to_report(
-                DetectionStats {
-                    source_bytes_read: bytes_read,
-                    seek_count,
-                    ..Default::default()
-                },
-                ExtensionStatus::Undetermined,
-            )));
+            return Ok(Some(dmg_core.to_report(DetectionStats {
+                source_bytes_read: bytes_read,
+                seek_count,
+                ..Default::default()
+            })));
         }
     }
 
-    Ok(Some(DetectionCore::unknown().to_report(
-        DetectionStats {
-            source_bytes_read: bytes_read,
-            seek_count,
-            ..Default::default()
-        },
-        ExtensionStatus::Undetermined,
-    )))
+    Ok(Some(DetectionCore::unknown().to_report(DetectionStats {
+        source_bytes_read: bytes_read,
+        seek_count,
+        ..Default::default()
+    })))
 }
 
 /// Direct in-memory slice detection returning zero-allocation DetectionCore.
@@ -249,9 +222,6 @@ pub fn detect_slice_non_container_core(
     if header.len() >= options.initial_window_size {
         if header.is_empty() {
             return Ok(Some(DetectionCore::empty()));
-        }
-        if let Some(core) = fast_path::probe_fast_path_slice_core(header, options)? {
-            return Ok(Some(core));
         }
         match probe_signatures_core(header) {
             SignatureMatchCore::Confirmed(core) => return Ok(Some(core)),
@@ -271,7 +241,7 @@ pub fn detect_slice_non_container(
     header: &[u8],
     options: &DetectOptions,
 ) -> Result<Option<DetectionReport>, DetectError> {
-    if let Some(rep) = probe_non_container_header_report(header, options)? {
+    if let Some(rep) = probe_non_container_header_report(header)? {
         return Ok(Some(rep));
     }
 
@@ -284,11 +254,8 @@ pub fn detect_slice_non_container(
         return Ok(Some(rep));
     }
 
-    Ok(Some(DetectionCore::unknown().to_report(
-        DetectionStats {
-            source_bytes_read: header.len(),
-            ..Default::default()
-        },
-        ExtensionStatus::Undetermined,
-    )))
+    Ok(Some(DetectionCore::unknown().to_report(DetectionStats {
+        source_bytes_read: header.len(),
+        ..Default::default()
+    })))
 }

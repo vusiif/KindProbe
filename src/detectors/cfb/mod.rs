@@ -8,8 +8,8 @@ use std::io::{self, Read, Seek, SeekFrom};
 
 use crate::budget::{BudgetReader, DetectOptions};
 use crate::model::{
-    DetectError, DetectionReport, EvidenceItem, ExtensionStatus, Identification, Inspection,
-    Verification, WarningItem,
+    DetectError, DetectionReport, EvidenceItem, Identification, Inspection, Verification,
+    WarningItem,
 };
 pub use doc::verify_cfb_doc;
 pub use ppt::verify_cfb_ppt;
@@ -246,9 +246,6 @@ pub fn detect_cfb<R: Read + Seek>(
         identification: Identification::ContainerOnly,
         verification: Verification::Structure,
         inspection: Inspection::Complete,
-        recommended_extension: None,
-        accepted_extensions: Vec::new(),
-        extension_status: ExtensionStatus::Undetermined,
         evidence: vec![EvidenceItem::new("cfb.header")],
         warnings: Vec::new(),
         stats: Default::default(),

@@ -1,5 +1,5 @@
 use super::types::{SignatureRule, ValidationStatus};
-use crate::model::{DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection};
+use crate::model::{DetectionCore, DetectionReport, Identification, Inspection};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RuleMatchCore {
@@ -119,8 +119,6 @@ pub fn evaluate_single_rule_core(header: &[u8], rule: &SignatureRule) -> RuleMat
         identification: Identification::Format,
         verification: rule.verification,
         inspection: Inspection::Complete,
-        recommended_extension: Some(rule.recommended_ext),
-        accepted_extensions: rule.accepted_exts,
         primary_evidence: Some(rule.evidence_code),
         secondary_evidence: None,
         warning: None,
@@ -131,9 +129,9 @@ pub fn evaluate_single_rule_core(header: &[u8], rule: &SignatureRule) -> RuleMat
 #[inline]
 pub fn evaluate_single_rule(header: &[u8], rule: &SignatureRule) -> RuleMatch {
     match evaluate_single_rule_core(header, rule) {
-        RuleMatchCore::Confirmed(core) => RuleMatch::Confirmed(Box::new(
-            core.to_report(Default::default(), ExtensionStatus::Undetermined),
-        )),
+        RuleMatchCore::Confirmed(core) => {
+            RuleMatch::Confirmed(Box::new(core.to_report(Default::default())))
+        }
         RuleMatchCore::Truncated(cand) => RuleMatch::Truncated(cand.to_string()),
         RuleMatchCore::None => RuleMatch::None,
     }

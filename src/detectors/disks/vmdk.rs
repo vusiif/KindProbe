@@ -1,6 +1,4 @@
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, DetectionReport, Identification, Inspection, Verification};
 
 pub const VMDK_SPARSE_MAGIC: &[u8] = b"KDMV";
 pub const VMDK_DESC_MAGIC: &[u8] = b"# Disk DescriptorFile";
@@ -19,8 +17,6 @@ pub fn make_vmdk_sparse_core(verification: Verification) -> DetectionCore {
         identification: Identification::Format,
         verification,
         inspection: Inspection::Complete,
-        recommended_extension: Some("vmdk"),
-        accepted_extensions: &["vmdk"],
         primary_evidence: Some("sig.vmdk.sparse_magic"),
         secondary_evidence: if verification == Verification::Structure {
             Some("sig.vmdk.version")
@@ -40,8 +36,6 @@ pub fn make_vmdk_desc_core() -> DetectionCore {
         identification: Identification::Format,
         verification: Verification::Structure,
         inspection: Inspection::Complete,
-        recommended_extension: Some("vmdk"),
-        accepted_extensions: &["vmdk"],
         primary_evidence: Some("sig.vmdk.desc_magic"),
         secondary_evidence: None,
         warning: None,
@@ -82,9 +76,7 @@ pub fn probe_vmdk(header: &[u8]) -> VmdkMatch {
     }
 
     match probe_vmdk_core(header) {
-        Some(core) => VmdkMatch::Confirmed(Box::new(
-            core.to_report(Default::default(), ExtensionStatus::Undetermined),
-        )),
+        Some(core) => VmdkMatch::Confirmed(Box::new(core.to_report(Default::default()))),
         None => VmdkMatch::None,
     }
 }

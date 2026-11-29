@@ -1,7 +1,5 @@
 use kindprobe::budget::DetectOptions;
-use kindprobe::extension::compare_extension;
-use kindprobe::{detect_bytes, ExtensionStatus, Identification, Inspection, Verification};
-use std::ffi::OsStr;
+use kindprobe::{detect_bytes, Identification, Inspection, Verification};
 use std::io::{Cursor, Write};
 
 fn create_cfb_xls(stream_name: &str, biff_version: u16) -> Vec<u8> {
@@ -74,28 +72,10 @@ fn test_detect_xls_biff8_success() {
     assert_eq!(rep.container_id.as_deref(), Some("cfb"));
     assert_eq!(rep.verification, Verification::Structure);
     assert_eq!(rep.inspection, Inspection::Complete);
-    assert_eq!(rep.recommended_extension.as_deref(), Some("xls"));
-    assert_eq!(rep.accepted_extensions, vec!["xls", "xlt"]);
     assert!(rep.evidence.iter().any(|e| e.code == "cfb.workbook_stream"));
     assert!(rep.evidence.iter().any(|e| e.code == "cfb.biff_record"));
 
     // Extension matching
-    assert_eq!(
-        compare_extension(&rep, Some(OsStr::new("xls"))),
-        ExtensionStatus::Match
-    );
-    assert_eq!(
-        compare_extension(&rep, Some(OsStr::new("XLT"))),
-        ExtensionStatus::Match
-    );
-    assert_eq!(
-        compare_extension(&rep, Some(OsStr::new("docx"))),
-        ExtensionStatus::Mismatch
-    );
-    assert_eq!(
-        compare_extension(&rep, Some(OsStr::new("ppt"))),
-        ExtensionStatus::Mismatch
-    );
 }
 
 #[test]
@@ -120,8 +100,6 @@ fn test_detect_ppt_success() {
     assert_eq!(rep.container_id.as_deref(), Some("cfb"));
     assert_eq!(rep.verification, Verification::Structure);
     assert_eq!(rep.inspection, Inspection::Complete);
-    assert_eq!(rep.recommended_extension.as_deref(), Some("ppt"));
-    assert_eq!(rep.accepted_extensions, vec!["ppt", "pot", "pps"]);
     assert!(rep
         .evidence
         .iter()
@@ -132,22 +110,6 @@ fn test_detect_ppt_success() {
         .any(|e| e.code == "cfb.current_user_stream"));
 
     // Extension matching
-    assert_eq!(
-        compare_extension(&rep, Some(OsStr::new("ppt"))),
-        ExtensionStatus::Match
-    );
-    assert_eq!(
-        compare_extension(&rep, Some(OsStr::new("pot"))),
-        ExtensionStatus::Match
-    );
-    assert_eq!(
-        compare_extension(&rep, Some(OsStr::new("pps"))),
-        ExtensionStatus::Match
-    );
-    assert_eq!(
-        compare_extension(&rep, Some(OsStr::new("pdf"))),
-        ExtensionStatus::Mismatch
-    );
 }
 
 #[test]

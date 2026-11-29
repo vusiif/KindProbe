@@ -1,7 +1,5 @@
 use kindprobe::budget::DetectOptions;
-use kindprobe::extension::compare_extension;
-use kindprobe::{detect_bytes, ExtensionStatus, Identification, Inspection, Verification};
-use std::ffi::OsStr;
+use kindprobe::{detect_bytes, Identification, Inspection, Verification};
 
 #[test]
 fn test_detect_elf64_and_elf32() {
@@ -21,27 +19,10 @@ fn test_detect_elf64_and_elf32() {
     assert_eq!(rep64.category, "executable");
     assert_eq!(rep64.verification, Verification::Structure);
     assert_eq!(rep64.inspection, Inspection::Complete);
-    assert_eq!(rep64.recommended_extension.as_deref(), Some("elf"));
     assert!(rep64.evidence.iter().any(|e| e.code == "sig.elf.magic"));
     assert!(rep64.evidence.iter().any(|e| e.code == "sig.elf.header"));
 
     // Extension matching
-    assert_eq!(
-        compare_extension(&rep64, Some(OsStr::new("elf"))),
-        ExtensionStatus::Match
-    );
-    assert_eq!(
-        compare_extension(&rep64, Some(OsStr::new("so"))),
-        ExtensionStatus::Match
-    );
-    assert_eq!(
-        compare_extension(&rep64, Some(OsStr::new("bin"))),
-        ExtensionStatus::Match
-    );
-    assert_eq!(
-        compare_extension(&rep64, Some(OsStr::new("exe"))),
-        ExtensionStatus::Mismatch
-    );
 
     // 2. ELF 32-bit Little-Endian shared library
     let mut elf32 = vec![0u8; 52];
@@ -75,11 +56,6 @@ fn test_detect_pe_exe_and_dll() {
     assert_eq!(rep_exe.format_id.as_deref(), Some("pe"));
     assert_eq!(rep_exe.category, "executable");
     assert_eq!(rep_exe.verification, Verification::Structure);
-    assert_eq!(rep_exe.recommended_extension.as_deref(), Some("exe"));
-    assert_eq!(
-        rep_exe.accepted_extensions,
-        vec!["exe", "dll", "sys", "efi"]
-    );
     assert!(rep_exe
         .evidence
         .iter()
@@ -89,19 +65,6 @@ fn test_detect_pe_exe_and_dll() {
         .iter()
         .any(|e| e.code == "sig.pe.signature"));
 
-    assert_eq!(
-        compare_extension(&rep_exe, Some(OsStr::new("exe"))),
-        ExtensionStatus::Match
-    );
-    assert_eq!(
-        compare_extension(&rep_exe, Some(OsStr::new("dll"))),
-        ExtensionStatus::Match
-    );
-    assert_eq!(
-        compare_extension(&rep_exe, Some(OsStr::new("elf"))),
-        ExtensionStatus::Mismatch
-    );
-
     // 2. Windows PE .dll (Characteristics = 0x2102: IMAGE_FILE_DLL)
     let mut pe_dll = pe_exe.clone();
     pe_dll[pe_offset + 22..pe_offset + 24].copy_from_slice(&0x2102u16.to_le_bytes());
@@ -109,7 +72,6 @@ fn test_detect_pe_exe_and_dll() {
     let rep_dll = detect_bytes(&pe_dll, &opts).expect("detect pe dll");
     assert_eq!(rep_dll.identification, Identification::Format);
     assert_eq!(rep_dll.format_id.as_deref(), Some("pe"));
-    assert_eq!(rep_dll.recommended_extension.as_deref(), Some("dll"));
 
     // 3. DOS MZ executable without PE header
     let dos_mz = b"MZ\x90\x00\x03\x00\x00\x00\x04\x00\x00\x00\xFF\xFF\x00\x00";
@@ -132,19 +94,8 @@ fn test_detect_wasm_binary() {
     assert_eq!(rep.format_id.as_deref(), Some("wasm"));
     assert_eq!(rep.category, "executable");
     assert_eq!(rep.verification, Verification::Structure);
-    assert_eq!(rep.recommended_extension.as_deref(), Some("wasm"));
-    assert_eq!(rep.accepted_extensions, vec!["wasm"]);
     assert!(rep.evidence.iter().any(|e| e.code == "sig.wasm.magic"));
     assert!(rep.evidence.iter().any(|e| e.code == "sig.wasm.version"));
-
-    assert_eq!(
-        compare_extension(&rep, Some(OsStr::new("wasm"))),
-        ExtensionStatus::Match
-    );
-    assert_eq!(
-        compare_extension(&rep, Some(OsStr::new("exe"))),
-        ExtensionStatus::Mismatch
-    );
 }
 
 #[test]
@@ -158,7 +109,6 @@ fn test_detect_macho_and_java_class() {
     assert_eq!(rep_macho.format_id.as_deref(), Some("macho"));
     assert_eq!(rep_macho.category, "executable");
     assert_eq!(rep_macho.verification, Verification::Structure);
-    assert_eq!(rep_macho.recommended_extension.as_deref(), Some("dylib"));
     assert!(rep_macho
         .evidence
         .iter()
@@ -170,7 +120,6 @@ fn test_detect_macho_and_java_class() {
     assert_eq!(rep_class.identification, Identification::Format);
     assert_eq!(rep_class.format_id.as_deref(), Some("class"));
     assert_eq!(rep_class.category, "executable");
-    assert_eq!(rep_class.recommended_extension.as_deref(), Some("class"));
     assert!(rep_class
         .evidence
         .iter()

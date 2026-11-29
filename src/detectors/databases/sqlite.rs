@@ -1,6 +1,5 @@
 use crate::model::{
-    DetectionCore, DetectionReport, EvidenceItem, ExtensionStatus, Identification, Inspection,
-    Verification,
+    DetectionCore, DetectionReport, EvidenceItem, Identification, Inspection, Verification,
 };
 
 pub const SQLITE3_MAGIC: &[u8] = b"SQLite format 3\0";
@@ -20,8 +19,6 @@ pub fn make_sqlite_core(is_gpkg: bool, verification: Verification) -> DetectionC
             identification: Identification::Format,
             verification,
             inspection: Inspection::Complete,
-            recommended_extension: Some("gpkg"),
-            accepted_extensions: &["gpkg", "sqlite3", "db"],
             primary_evidence: Some("sig.sqlite.header"),
             secondary_evidence: if verification == Verification::Structure {
                 Some("sig.sqlite.page_size")
@@ -39,8 +36,6 @@ pub fn make_sqlite_core(is_gpkg: bool, verification: Verification) -> DetectionC
             identification: Identification::Format,
             verification,
             inspection: Inspection::Complete,
-            recommended_extension: Some("sqlite3"),
-            accepted_extensions: &["sqlite3", "sqlite", "db", "db3"],
             primary_evidence: Some("sig.sqlite.header"),
             secondary_evidence: if verification == Verification::Structure {
                 Some("sig.sqlite.page_size")
@@ -115,32 +110,15 @@ pub fn probe_sqlite(header: &[u8]) -> SqliteMatch {
         Verification::Signature
     };
 
-    let (fmt_id, cat, container, rec_ext, accepted) =
+    let (fmt_id, cat, container) =
         if header.len() >= 72 && (&header[68..72] == b"GPKG" || &header[68..72] == b"GP10") {
             evidence.push(EvidenceItem::with_desc(
                 "sig.sqlite.geopackage",
                 "OGC GeoPackage container",
             ));
-            (
-                "gpkg",
-                "database",
-                Some("sqlite3".to_string()),
-                "gpkg",
-                vec!["gpkg".to_string(), "sqlite3".to_string(), "db".to_string()],
-            )
+            ("gpkg", "database", Some("sqlite3".to_string()))
         } else {
-            (
-                "sqlite3",
-                "database",
-                None,
-                "sqlite3",
-                vec![
-                    "sqlite3".to_string(),
-                    "sqlite".to_string(),
-                    "db".to_string(),
-                    "db3".to_string(),
-                ],
-            )
+            ("sqlite3", "database", None)
         };
 
     SqliteMatch::Confirmed(Box::new(DetectionReport {
@@ -151,9 +129,6 @@ pub fn probe_sqlite(header: &[u8]) -> SqliteMatch {
         identification: Identification::Format,
         verification,
         inspection: Inspection::Complete,
-        recommended_extension: Some(rec_ext.to_string()),
-        accepted_extensions: accepted,
-        extension_status: ExtensionStatus::Undetermined,
         evidence,
         warnings: Vec::new(),
         stats: Default::default(),

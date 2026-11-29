@@ -226,16 +226,16 @@ fn test_anti_overfitting_comprehensive_benchmark() {
     ];
 
     let text_iterations = 20_000;
-    for (desc, expected_ext, data) in &complex_text_cases {
+    for (desc, expected_fid, data) in &complex_text_cases {
         let rep = detect_bytes(data, &opts).expect("detect complex text");
-        let detected = rep.recommended_extension.as_deref().unwrap_or("none");
-        let status = if detected == *expected_ext {
+        let detected = rep.format_id.as_deref().unwrap_or("none");
+        let status = if detected == *expected_fid {
             "MATCH"
         } else {
             "MISMATCH"
         };
         assert_eq!(
-            detected, *expected_ext,
+            detected, *expected_fid,
             "Complex code must be correctly identified"
         );
 

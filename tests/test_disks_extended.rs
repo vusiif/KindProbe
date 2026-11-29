@@ -1,9 +1,5 @@
 use kindprobe::budget::DetectOptions;
-use kindprobe::extension::compare_extension;
-use kindprobe::{
-    detect_bytes, detect_reader, ExtensionStatus, Identification, Inspection, Verification,
-};
-use std::ffi::OsStr;
+use kindprobe::{detect_bytes, detect_reader, Identification, Inspection, Verification};
 use std::io::Cursor;
 
 #[test]
@@ -21,27 +17,8 @@ fn test_detect_qcow2() {
     assert_eq!(rep.category, "disk");
     assert_eq!(rep.verification, Verification::Structure);
     assert_eq!(rep.inspection, Inspection::Complete);
-    assert_eq!(rep.recommended_extension.as_deref(), Some("qcow2"));
-    assert_eq!(rep.accepted_extensions, vec!["qcow2", "qcow", "img"]);
     assert!(rep.evidence.iter().any(|e| e.code == "sig.qcow.magic"));
     assert!(rep.evidence.iter().any(|e| e.code == "sig.qcow.header"));
-
-    assert_eq!(
-        compare_extension(&rep, Some(OsStr::new("qcow2"))),
-        ExtensionStatus::Match
-    );
-    assert_eq!(
-        compare_extension(&rep, Some(OsStr::new("qcow"))),
-        ExtensionStatus::Match
-    );
-    assert_eq!(
-        compare_extension(&rep, Some(OsStr::new("img"))),
-        ExtensionStatus::Match
-    );
-    assert_eq!(
-        compare_extension(&rep, Some(OsStr::new("vmdk"))),
-        ExtensionStatus::Mismatch
-    );
 }
 
 #[test]
@@ -66,14 +43,6 @@ fn test_detect_vmdk() {
         .evidence
         .iter()
         .any(|e| e.code == "sig.vmdk.version"));
-    assert_eq!(
-        compare_extension(&rep_sparse, Some(OsStr::new("vmdk"))),
-        ExtensionStatus::Match
-    );
-    assert_eq!(
-        compare_extension(&rep_sparse, Some(OsStr::new("vhdx"))),
-        ExtensionStatus::Mismatch
-    );
 
     // 2. Monolithic Flat descriptor VMDK
     let desc_vmdk = b"# Disk DescriptorFile\nversion=1\nCID=fffffffe\nparentCID=ffffffff\n";
@@ -86,10 +55,6 @@ fn test_detect_vmdk() {
         .evidence
         .iter()
         .any(|e| e.code == "sig.vmdk.desc_magic"));
-    assert_eq!(
-        compare_extension(&rep_desc, Some(OsStr::new("vmdk"))),
-        ExtensionStatus::Match
-    );
 }
 
 #[test]
@@ -104,14 +69,6 @@ fn test_detect_vhdx_and_vhd() {
     assert_eq!(rep_vhdx.category, "disk");
     assert_eq!(rep_vhdx.verification, Verification::Structure);
     assert!(rep_vhdx.evidence.iter().any(|e| e.code == "sig.vhdx.magic"));
-    assert_eq!(
-        compare_extension(&rep_vhdx, Some(OsStr::new("vhdx"))),
-        ExtensionStatus::Match
-    );
-    assert_eq!(
-        compare_extension(&rep_vhdx, Some(OsStr::new("vhd"))),
-        ExtensionStatus::Mismatch
-    );
 
     // 2. VHD format ("conectix")
     let vhd = b"conectix\x00\x00\x00\x02";
@@ -121,14 +78,6 @@ fn test_detect_vhdx_and_vhd() {
     assert_eq!(rep_vhd.category, "disk");
     assert_eq!(rep_vhd.verification, Verification::Structure);
     assert!(rep_vhd.evidence.iter().any(|e| e.code == "sig.vhd.magic"));
-    assert_eq!(
-        compare_extension(&rep_vhd, Some(OsStr::new("vhd"))),
-        ExtensionStatus::Match
-    );
-    assert_eq!(
-        compare_extension(&rep_vhd, Some(OsStr::new("vhdx"))),
-        ExtensionStatus::Mismatch
-    );
 }
 
 #[test]
@@ -145,25 +94,10 @@ fn test_detect_iso_stream() {
     assert_eq!(rep_iso.format_id.as_deref(), Some("iso"));
     assert_eq!(rep_iso.category, "disk");
     assert_eq!(rep_iso.verification, Verification::Structure);
-    assert_eq!(rep_iso.recommended_extension.as_deref(), Some("iso"));
-    assert_eq!(rep_iso.accepted_extensions, vec!["iso", "img"]);
     assert!(rep_iso
         .evidence
         .iter()
         .any(|e| e.code == "sig.iso.volume_descriptor"));
-
-    assert_eq!(
-        compare_extension(&rep_iso, Some(OsStr::new("iso"))),
-        ExtensionStatus::Match
-    );
-    assert_eq!(
-        compare_extension(&rep_iso, Some(OsStr::new("img"))),
-        ExtensionStatus::Match
-    );
-    assert_eq!(
-        compare_extension(&rep_iso, Some(OsStr::new("qcow2"))),
-        ExtensionStatus::Mismatch
-    );
 }
 
 #[test]

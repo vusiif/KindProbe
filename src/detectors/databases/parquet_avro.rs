@@ -1,6 +1,4 @@
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, DetectionReport, Identification, Inspection, Verification};
 
 pub enum ColumnarMatch {
     Confirmed(Box<DetectionReport>),
@@ -16,8 +14,6 @@ pub fn make_parquet_core() -> DetectionCore {
         identification: Identification::Format,
         verification: Verification::Structure,
         inspection: Inspection::Complete,
-        recommended_extension: Some("parquet"),
-        accepted_extensions: &["parquet"],
         primary_evidence: Some("sig.parquet.magic"),
         secondary_evidence: None,
         warning: None,
@@ -33,8 +29,6 @@ pub fn make_avro_core() -> DetectionCore {
         identification: Identification::Format,
         verification: Verification::Structure,
         inspection: Inspection::Complete,
-        recommended_extension: Some("avro"),
-        accepted_extensions: &["avro"],
         primary_evidence: Some("sig.avro.magic"),
         secondary_evidence: None,
         warning: None,
@@ -66,9 +60,7 @@ pub fn probe_parquet_avro(header: &[u8]) -> ColumnarMatch {
     }
 
     match probe_parquet_avro_core(header) {
-        Some(core) => ColumnarMatch::Confirmed(Box::new(
-            core.to_report(Default::default(), ExtensionStatus::Undetermined),
-        )),
+        Some(core) => ColumnarMatch::Confirmed(Box::new(core.to_report(Default::default()))),
         None => ColumnarMatch::None,
     }
 }

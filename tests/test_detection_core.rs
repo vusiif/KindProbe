@@ -2,11 +2,8 @@
 
 #![forbid(unsafe_code)]
 
-use kindprobe::model::{DetectionCore, ExtensionStatus, Identification, Inspection, Verification};
-use kindprobe::{
-    compare_extension, compare_extension_core, detect_bytes, detect_bytes_core, DetectOptions,
-};
-use std::ffi::OsStr;
+use kindprobe::model::{DetectionCore, Identification, Inspection, Verification};
+use kindprobe::{detect_bytes, detect_bytes_core, DetectOptions};
 use std::fs;
 
 #[test]
@@ -43,7 +40,7 @@ fn test_detection_core_differential_equivalence() {
     assert!(core_png.validate_invariants().is_ok());
 
     // Materialize report and check equivalence
-    let mat_png = core_png.to_report(Default::default(), ExtensionStatus::Undetermined);
+    let mat_png = core_png.to_report(Default::default());
     assert_eq!(mat_png.format_id, rep_png.format_id);
     assert_eq!(mat_png.category, rep_png.category);
 
@@ -120,47 +117,6 @@ fn test_detection_core_differential_equivalence() {
 }
 
 #[test]
-fn test_compare_extension_core_parity() {
-    let options = DetectOptions::default();
-    let png_bytes = fs::read("fixtures/valid_png.png").expect("read valid_png.png");
-    let core_png = detect_bytes_core(&png_bytes, &options).expect("detect core png");
-    let rep_png = detect_bytes(&png_bytes, &options).expect("detect report png");
-
-    // Match
-    let st_core_match = compare_extension_core(&core_png, Some(OsStr::new("png")));
-    let st_rep_match = compare_extension(&rep_png, Some(OsStr::new("png")));
-    assert_eq!(st_core_match, ExtensionStatus::Match);
-    assert_eq!(st_core_match, st_rep_match);
-
-    // Mismatch (registered extension "jpg" on png file)
-    let st_core_mismatch = compare_extension_core(&core_png, Some(OsStr::new("jpg")));
-    let st_rep_mismatch = compare_extension(&rep_png, Some(OsStr::new("jpg")));
-    assert_eq!(st_core_mismatch, ExtensionStatus::Mismatch);
-    assert_eq!(st_core_mismatch, st_rep_mismatch);
-
-    // Missing (no extension provided)
-    let st_core_none = compare_extension_core(&core_png, None);
-    let st_rep_none = compare_extension(&rep_png, None);
-    assert_eq!(st_core_none, ExtensionStatus::Missing);
-    assert_eq!(st_core_none, st_rep_none);
-
-    // Undetermined (format is unknown, but extension is provided)
-    let garbage_bytes = &[0xFE, 0xFD, 0xFC, 0xFB, 0xFA, 0xF9, 0xF8, 0xF7];
-    let core_garbage = detect_bytes_core(garbage_bytes, &options).expect("detect core garbage");
-    let rep_garbage = detect_bytes(garbage_bytes, &options).expect("detect report garbage");
-    let st_core_undet = compare_extension_core(&core_garbage, Some(OsStr::new("bin")));
-    let st_rep_undet = compare_extension(&rep_garbage, Some(OsStr::new("bin")));
-    assert_eq!(st_core_undet, ExtensionStatus::Undetermined);
-    assert_eq!(st_core_undet, st_rep_undet);
-
-    // Unrecognized (unregistered extension)
-    let st_core_unrec = compare_extension_core(&core_png, Some(OsStr::new("xyznotexist999")));
-    let st_rep_unrec = compare_extension(&rep_png, Some(OsStr::new("xyznotexist999")));
-    assert_eq!(st_core_unrec, ExtensionStatus::Unrecognized);
-    assert_eq!(st_core_unrec, st_rep_unrec);
-}
-
-#[test]
 fn test_budget_exceeded_core_parity() {
     let options = DetectOptions {
         initial_window_size: 4096,
@@ -188,26 +144,18 @@ fn test_budget_exceeded_core_parity() {
 }
 
 #[test]
-fn test_detect_path_and_reader_core_container_and_extension_parity() {
+fn test_detect_path_and_reader_core_container_parity() {
     use kindprobe::{detect_path_core, detect_reader_core};
     use std::io::Cursor;
     use std::path::Path;
 
     let options = DetectOptions::default();
 
-    // 1. DOCX via detect_path_core + compare_extension_core
+    // 1. DOCX via detect_path_core
     let docx_core =
         detect_path_core(Path::new("fixtures/true_docx.docx"), &options).expect("docx path core");
     assert_eq!(docx_core.format_id, Some("docx"));
     assert_eq!(docx_core.container_id, Some("zip"));
-    assert_eq!(
-        compare_extension_core(&docx_core, Some(OsStr::new("docx"))),
-        ExtensionStatus::Match
-    );
-    assert_eq!(
-        compare_extension_core(&docx_core, Some(OsStr::new("pdf"))),
-        ExtensionStatus::Mismatch
-    );
 
     // 2. PNG via detect_path_core + detect_reader_core
     let png_path_core =
@@ -216,10 +164,6 @@ fn test_detect_path_and_reader_core_container_and_extension_parity() {
     let png_reader_core =
         detect_reader_core(&mut Cursor::new(&png_bytes), &options).expect("png reader core");
     assert_eq!(png_path_core, png_reader_core);
-    assert_eq!(
-        compare_extension_core(&png_path_core, Some(OsStr::new("png"))),
-        ExtensionStatus::Match
-    );
 
     // 3. Large (> 4 KiB) non-container text buffer fast slice evaluation
     let mut big_rust = String::from("use std::io;\nfn main() {\n    println!(\"hi\");\n}\n");
@@ -252,13 +196,10 @@ fn test_dual_path_edge_cases_and_overflow_safety() {
     assert_eq!(rar5_core.primary_evidence, Some("sig.rar.header"));
     assert_eq!(rar5_core.secondary_evidence, Some("sig.rar5.signature"));
 
-    // 3. SQLite3 accepted_extensions includes db3 across both paths
+    // 3. SQLite3 parity across both paths
     let sqlite = b"SQLite format 3\x00\x10\x00\x01\x01\x00\x40\x20\x20";
     let sql_core = detect_bytes_core(sqlite, &options).expect("sqlite core");
-    assert_eq!(
-        compare_extension_core(&sql_core, Some(OsStr::new("db3"))),
-        ExtensionStatus::Match
-    );
+    assert_eq!(sql_core.format_id, Some("sqlite3"));
 
     // 4. MP4 with >= 16MB box_size (b0 != 0x00) dual-path parity
     let mp4_big_box = b"\x01\x00\x00\x00ftypisom\x00\x00\x02\x00isom";

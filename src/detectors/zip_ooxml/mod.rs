@@ -13,8 +13,8 @@ use zip::ZipArchive;
 
 use crate::budget::{BudgetReader, DetectOptions};
 use crate::model::{
-    DetectError, DetectionReport, EvidenceItem, ExtensionStatus, Identification, Inspection,
-    Verification, WarningItem,
+    DetectError, DetectionReport, EvidenceItem, Identification, Inspection, Verification,
+    WarningItem,
 };
 
 use apk_manifest::ApkManifestStatus;
@@ -34,8 +34,8 @@ fn finalize_zip_package(
     entries_inspected: usize,
     format_id: &str,
     category: &str,
-    rec_ext: &str,
-    accepted_exts: &[&str],
+    _rec_ext: &str,
+    _accepted_exts: &[&str],
     evidence_code: &str,
 ) {
     report.stats.entries_inspected = entries_inspected;
@@ -48,8 +48,6 @@ fn finalize_zip_package(
     report.container_id = Some("zip".to_string());
     report.verification = Verification::Structure;
     report.inspection = Inspection::Complete;
-    report.recommended_extension = Some(rec_ext.to_string());
-    report.accepted_extensions = accepted_exts.iter().map(|s| s.to_string()).collect();
     report.evidence.push(EvidenceItem::new(evidence_code));
 }
 
@@ -66,8 +64,6 @@ pub(super) fn finalize_ooxml_outcome(
             report.container_id = Some("zip".to_string());
             report.verification = Verification::Structure;
             report.inspection = Inspection::Complete;
-            report.recommended_extension = Some(kind.recommended_extension().to_string());
-            report.accepted_extensions = vec![kind.recommended_extension().to_string()];
             report
                 .evidence
                 .push(EvidenceItem::new(kind.evidence_code()));
@@ -79,8 +75,6 @@ pub(super) fn finalize_ooxml_outcome(
             report.container_id = Some("zip".to_string());
             report.verification = Verification::Structure;
             report.inspection = Inspection::Limited;
-            report.recommended_extension = Some(kind.recommended_extension().to_string());
-            report.accepted_extensions = vec![kind.recommended_extension().to_string()];
             report
                 .evidence
                 .push(EvidenceItem::new(kind.evidence_code()));
@@ -128,9 +122,6 @@ pub fn detect_zip_ooxml<R: Read + Seek>(
         identification: Identification::ContainerOnly,
         verification: Verification::Structure,
         inspection: Inspection::Complete,
-        recommended_extension: None,
-        accepted_extensions: Vec::new(),
-        extension_status: ExtensionStatus::Undetermined,
         evidence: Vec::new(),
         warnings: Vec::new(),
         stats: Default::default(),
@@ -245,8 +236,6 @@ pub fn detect_zip_ooxml<R: Read + Seek>(
             report.format_id = Some("zip".to_string());
             report.category = "archive".to_string();
             report.container_id = Some("zip".to_string());
-            report.recommended_extension = Some("zip".to_string());
-            report.accepted_extensions = vec!["zip".to_string()];
             return Ok(report);
         }
     }
@@ -359,8 +348,6 @@ pub fn detect_zip_ooxml<R: Read + Seek>(
         report.format_id = Some("zip".to_string());
         report.category = "archive".to_string();
         report.container_id = Some("zip".to_string());
-        report.recommended_extension = Some("zip".to_string());
-        report.accepted_extensions = vec!["zip".to_string()];
         return Ok(report);
     }
 

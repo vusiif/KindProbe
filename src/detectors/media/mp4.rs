@@ -1,6 +1,4 @@
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, DetectionReport, Identification, Inspection, Verification};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mp4MatchCore {
@@ -23,8 +21,6 @@ pub fn make_mov_core() -> DetectionCore {
         identification: Identification::Format,
         verification: Verification::Structure,
         inspection: Inspection::Complete,
-        recommended_extension: Some("mov"),
-        accepted_extensions: &["mov", "qt"],
         primary_evidence: Some("sig.mp4.ftyp"),
         secondary_evidence: Some("sig.mov.brand"),
         warning: None,
@@ -40,8 +36,6 @@ pub fn make_mov_legacy_core() -> DetectionCore {
         identification: Identification::Format,
         verification: Verification::Signature,
         inspection: Inspection::Complete,
-        recommended_extension: Some("mov"),
-        accepted_extensions: &["mov", "qt"],
         primary_evidence: Some("sig.mov.header"),
         secondary_evidence: None,
         warning: None,
@@ -57,8 +51,6 @@ pub fn make_m4a_core() -> DetectionCore {
         identification: Identification::Format,
         verification: Verification::Structure,
         inspection: Inspection::Complete,
-        recommended_extension: Some("m4a"),
-        accepted_extensions: &["m4a", "mp4"],
         primary_evidence: Some("sig.mp4.ftyp"),
         secondary_evidence: Some("sig.mp4.brand"),
         warning: None,
@@ -68,7 +60,7 @@ pub fn make_m4a_core() -> DetectionCore {
 
 pub fn make_isobmff_image_core(
     format_id: &'static str,
-    exts: &'static [&'static str],
+    _exts: &'static [&'static str],
     secondary_evidence: &'static str,
 ) -> DetectionCore {
     DetectionCore {
@@ -78,8 +70,6 @@ pub fn make_isobmff_image_core(
         identification: Identification::Format,
         verification: Verification::Structure,
         inspection: Inspection::Complete,
-        recommended_extension: Some(format_id),
-        accepted_extensions: exts,
         primary_evidence: Some("sig.mp4.ftyp"),
         secondary_evidence: Some(secondary_evidence),
         warning: None,
@@ -95,8 +85,6 @@ pub fn make_mp4_core() -> DetectionCore {
         identification: Identification::Format,
         verification: Verification::Structure,
         inspection: Inspection::Complete,
-        recommended_extension: Some("mp4"),
-        accepted_extensions: &["mp4", "m4v", "m4a"],
         primary_evidence: Some("sig.mp4.ftyp"),
         secondary_evidence: Some("sig.mp4.brand"),
         warning: None,
@@ -161,8 +149,6 @@ pub fn probe_mp4_core(header: &[u8]) -> Mp4MatchCore {
                 identification: Identification::Format,
                 verification: Verification::Structure,
                 inspection: Inspection::Complete,
-                recommended_extension: Some("m4b"),
-                accepted_extensions: &["m4b", "m4a"],
                 primary_evidence: Some("sig.mp4.ftyp"),
                 secondary_evidence: Some("sig.m4b.brand"),
                 warning: None,
@@ -181,8 +167,6 @@ pub fn probe_mp4_core(header: &[u8]) -> Mp4MatchCore {
                 identification: Identification::Format,
                 verification: Verification::Structure,
                 inspection: Inspection::Complete,
-                recommended_extension: Some("3gp"),
-                accepted_extensions: &["3gp", "3gpp"],
                 primary_evidence: Some("sig.mp4.ftyp"),
                 secondary_evidence: Some("sig.3gp.brand"),
                 warning: None,
@@ -198,8 +182,6 @@ pub fn probe_mp4_core(header: &[u8]) -> Mp4MatchCore {
                 identification: Identification::Format,
                 verification: Verification::Structure,
                 inspection: Inspection::Complete,
-                recommended_extension: Some("3g2"),
-                accepted_extensions: &["3g2"],
                 primary_evidence: Some("sig.mp4.ftyp"),
                 secondary_evidence: Some("sig.3g2.brand"),
                 warning: None,
@@ -255,9 +237,9 @@ pub fn probe_mp4_core(header: &[u8]) -> Mp4MatchCore {
 /// Probes ISO-BMFF box structure for MP4 and QuickTime MOV.
 pub fn probe_mp4(header: &[u8]) -> Mp4Match {
     match probe_mp4_core(header) {
-        Mp4MatchCore::Confirmed(core) => Mp4Match::Confirmed(Box::new(
-            core.to_report(Default::default(), ExtensionStatus::Undetermined),
-        )),
+        Mp4MatchCore::Confirmed(core) => {
+            Mp4Match::Confirmed(Box::new(core.to_report(Default::default())))
+        }
         Mp4MatchCore::Truncated(cand) => Mp4Match::Truncated(cand.to_string()),
         Mp4MatchCore::None => Mp4Match::None,
     }

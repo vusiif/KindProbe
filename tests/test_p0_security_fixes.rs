@@ -1,7 +1,5 @@
 use kindprobe::budget::DetectOptions;
-use kindprobe::{
-    detect_bytes, detect_path, detect_reader, ExtensionStatus, Identification, Inspection,
-};
+use kindprobe::{detect_bytes, detect_path, detect_reader, Identification, Inspection};
 use std::io::{self, Cursor, Read, Seek, SeekFrom};
 use std::path::Path;
 
@@ -123,34 +121,23 @@ fn test_p0_3_slice_budget_consistency() {
         .any(|w| w.code == "budget.source_read_exceeded"));
 }
 
-/// P0.4 Test: Verify that an incorrect extension hint on a container format (e.g. .xlsx hint on .docx file)
-/// successfully detects the true container format without duplicate parsing or double I/O.
+/// P0.4 Test: Verify that detection of a container format succeeds consistently
+/// across detect_path and detect_reader.
 #[test]
-fn test_p0_4_mismatched_container_hint_no_double_parse() {
-    let mismatched_options = DetectOptions {
-        extension_hint: Some("xlsx".to_string()),
-        ..Default::default()
-    };
+fn test_p0_4_container_detect_path_and_reader_parity() {
+    let options = DetectOptions::default();
 
     // Fixture is actually DOCX
     let docx_path = Path::new("fixtures/true_docx.docx");
-    let rep_with_mismatched_hint =
-        detect_path(docx_path, &mismatched_options).expect("Detection must succeed");
+    let rep_path = detect_path(docx_path, &options).expect("Detection must succeed");
 
-    assert_eq!(
-        rep_with_mismatched_hint.identification,
-        Identification::Format
-    );
-    assert_eq!(rep_with_mismatched_hint.format_id.as_deref(), Some("docx"));
-    assert_eq!(
-        rep_with_mismatched_hint.extension_status,
-        ExtensionStatus::Match
-    );
+    assert_eq!(rep_path.identification, Identification::Format);
+    assert_eq!(rep_path.format_id.as_deref(), Some("docx"));
 
     // Test with detect_reader where path is not available
     let file_bytes = std::fs::read(docx_path).expect("Read fixture");
     let mut cursor = Cursor::new(&file_bytes);
-    let rep_reader = detect_reader(&mut cursor, &mismatched_options).expect("Reader detect");
+    let rep_reader = detect_reader(&mut cursor, &options).expect("Reader detect");
 
     assert_eq!(rep_reader.identification, Identification::Format);
     assert_eq!(rep_reader.format_id.as_deref(), Some("docx"));
