@@ -4,8 +4,6 @@ use std::path::Path;
 use kindprobe::model::DetectError;
 use kindprobe::{DetectionCore, Identification};
 
-use super::super::i18n::{format_category_cn, AppLanguage};
-
 #[derive(serde::Serialize)]
 struct BatchResultJson<'a> {
     path: &'a str,
@@ -44,7 +42,6 @@ pub(super) fn format_detect_result(
     path: &Path,
     result: Result<DetectionCore, DetectError>,
     jsonl_mode: bool,
-    lang: AppLanguage,
     out_buf: &mut Vec<u8>,
     err_buf: &mut Vec<u8>,
 ) -> io::Result<(usize, usize, usize)> {
@@ -67,18 +64,7 @@ pub(super) fn format_detect_result(
                 out_buf.write_all(b"\n")?;
             } else {
                 let fmt = core.format_id.unwrap_or("unknown");
-                match lang {
-                    AppLanguage::Chinese => writeln!(
-                        out_buf,
-                        "{} -> {} ({})",
-                        path_str,
-                        fmt,
-                        format_category_cn(core.category)
-                    )?,
-                    AppLanguage::English => {
-                        writeln!(out_buf, "{} -> {} ({})", path_str, fmt, core.category)?;
-                    }
-                }
+                writeln!(out_buf, "{} -> {} ({})", path_str, fmt, core.category)?;
             }
             if core.identification == Identification::Format {
                 Ok((1, 0, 0))
@@ -93,7 +79,6 @@ pub(super) fn format_detect_result(
                 code,
                 &err.to_string(),
                 jsonl_mode,
-                lang,
                 out_buf,
                 err_buf,
             )?;
@@ -107,7 +92,6 @@ pub(super) fn format_error_record(
     code: &'static str,
     message: &str,
     jsonl_mode: bool,
-    lang: AppLanguage,
     out_buf: &mut Vec<u8>,
     err_buf: &mut Vec<u8>,
 ) -> io::Result<()> {
@@ -124,27 +108,15 @@ pub(super) fn format_error_record(
         .map_err(io::Error::other)?;
         out_buf.write_all(b"\n")?;
     } else {
-        match lang {
-            AppLanguage::Chinese => {
-                writeln!(err_buf, "错误 [{}]: {} ({})", code, path_str, message)?
-            }
-            AppLanguage::English => {
-                writeln!(err_buf, "Error [{}]: {} ({})", code, path_str, message)?
-            }
-        }
+        writeln!(err_buf, "Error [{}]: {} ({})", code, path_str, message)?;
     }
     Ok(())
 }
 
-pub(super) fn report_write_error(err: &io::Error, lang: AppLanguage, err_out: &mut impl Write) {
-    let _ = match lang {
-        AppLanguage::Chinese => {
-            writeln!(err_out, "错误 [io.write_error]: 写入批量输出失败 ({})", err)
-        }
-        AppLanguage::English => writeln!(
-            err_out,
-            "Error [io.write_error]: failed to write batch output ({})",
-            err
-        ),
-    };
+pub(super) fn report_write_error(err: &io::Error, err_out: &mut impl Write) {
+    let _ = writeln!(
+        err_out,
+        "Error [io.write_error]: failed to write batch output ({})",
+        err
+    );
 }

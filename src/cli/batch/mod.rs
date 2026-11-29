@@ -16,7 +16,6 @@ use kindprobe::budget::DetectOptions;
 use kindprobe::model::DetectError;
 use kindprobe::{detect_path_core, DetectionCore};
 
-use super::i18n::AppLanguage;
 use format::{format_detect_result, format_error_record, report_write_error};
 use queue::{
     BatchTask, BoundedWorkQueue, InFlightWindow, ProcessedItem, QueueCloseGuard, TaskPanicGuard,
@@ -51,7 +50,6 @@ pub(crate) fn run_batch(
     recursive: bool,
     jsonl_mode: bool,
     jobs: Option<usize>,
-    lang: AppLanguage,
 ) -> i32 {
     let stdout = std::io::stdout();
     let stderr = std::io::stderr();
@@ -62,7 +60,6 @@ pub(crate) fn run_batch(
         recursive,
         jsonl_mode,
         jobs,
-        lang,
         out,
         &mut err_out,
         detect_path_core,
@@ -75,7 +72,6 @@ pub(crate) fn run_batch_with_io<F, WOut, WErr>(
     recursive: bool,
     jsonl_mode: bool,
     jobs: Option<usize>,
-    lang: AppLanguage,
     mut out: WOut,
     err_out: &mut WErr,
     detector: F,
@@ -115,14 +111,8 @@ where
             let (id_inc, unk_inc, err_inc, format_res) = match ev {
                 WalkEvent::File(path) => {
                     let res = detector(&path, &options);
-                    match format_detect_result(
-                        &path,
-                        res,
-                        jsonl_mode,
-                        lang,
-                        &mut line_out,
-                        &mut line_err,
-                    ) {
+                    match format_detect_result(&path, res, jsonl_mode, &mut line_out, &mut line_err)
+                    {
                         Ok((i, u, e)) => (i, u, e, Ok(())),
                         Err(e) => (0, 0, 1, Err(e)),
                     }
@@ -138,7 +128,6 @@ where
                         code,
                         &message,
                         jsonl_mode,
-                        lang,
                         &mut line_out,
                         &mut line_err,
                     );
@@ -147,7 +136,7 @@ where
             };
 
             if let Err(e) = format_res {
-                report_write_error(&e, lang, err_out);
+                report_write_error(&e, err_out);
                 write_failed = true;
                 break;
             }
@@ -169,13 +158,13 @@ where
                 &mut errors,
                 &mut total_files,
             ) {
-                report_write_error(&e, lang, err_out);
+                report_write_error(&e, err_out);
                 write_failed = true;
                 break;
             }
             if jsonl_mode && total_files == 1 {
                 if let Err(e) = out.flush() {
-                    report_write_error(&e, lang, err_out);
+                    report_write_error(&e, err_out);
                     write_failed = true;
                     break;
                 }
@@ -232,7 +221,6 @@ where
                                 code,
                                 &message,
                                 jsonl_mode,
-                                lang,
                                 &mut out_bytes,
                                 &mut err_bytes,
                             );
@@ -269,7 +257,6 @@ where
                             in_flight: in_flight_ref,
                             panicked: panic_count_ref,
                             jsonl_mode,
-                            lang,
                         };
                         let mut out_bytes = Vec::with_capacity(160);
                         let mut err_bytes = Vec::new();
@@ -281,7 +268,6 @@ where
                                 &guard.path,
                                 det_res,
                                 jsonl_mode,
-                                lang,
                                 &mut out_bytes,
                                 &mut err_bytes,
                             ) {
@@ -301,7 +287,6 @@ where
                                     "batch.worker_panic",
                                     "worker thread panicked during detection",
                                     jsonl_mode,
-                                    lang,
                                     &mut out_bytes,
                                     &mut err_bytes,
                                 );
@@ -345,7 +330,7 @@ where
                         &mut errors,
                         &mut total_files,
                     ) {
-                        report_write_error(&e, lang, err_out);
+                        report_write_error(&e, err_out);
                         write_failed = true;
                         work_queue_ref.close();
                         in_flight_ref.close();
@@ -373,7 +358,7 @@ where
                             &mut errors,
                             &mut total_files,
                         ) {
-                            report_write_error(&e, lang, err_out);
+                            report_write_error(&e, err_out);
                             write_failed = true;
                             work_queue_ref.close();
                             in_flight_ref.close();
@@ -393,7 +378,7 @@ where
                     if !flushed_first && next_expected_seq > 0 {
                         flushed_first = true;
                         if let Err(e) = out.flush() {
-                            report_write_error(&e, lang, err_out);
+                            report_write_error(&e, err_out);
                             write_failed = true;
                             work_queue_ref.close();
                             in_flight_ref.close();
@@ -401,7 +386,7 @@ where
                         }
                     } else if next_expected_seq > 0 && pending.is_empty() {
                         if let Err(e) = out.flush() {
-                            report_write_error(&e, lang, err_out);
+                            report_write_error(&e, err_out);
                             write_failed = true;
                             work_queue_ref.close();
                             in_flight_ref.close();
@@ -431,24 +416,17 @@ where
         if worker_panics > 0 {
             worker_panicked = true;
             errors += join_panics;
-            let _ = match lang {
-                AppLanguage::Chinese => writeln!(
-                    err_out,
-                    "错误 [batch.worker_panic]: {} 个批处理工作线程异常终止",
-                    worker_panics
-                ),
-                AppLanguage::English => writeln!(
-                    err_out,
-                    "Error [batch.worker_panic]: {} batch worker thread(s) panicked",
-                    worker_panics
-                ),
-            };
+            let _ = writeln!(
+                err_out,
+                "Error [batch.worker_panic]: {} batch worker thread(s) panicked",
+                worker_panics
+            );
         }
     }
 
     if !write_failed {
         if let Err(e) = out.flush() {
-            report_write_error(&e, lang, err_out);
+            report_write_error(&e, err_out);
             write_failed = true;
         }
     }
@@ -460,18 +438,11 @@ where
         } else {
             0.0
         };
-        let _ = match lang {
-            AppLanguage::Chinese => writeln!(
-                err_out,
-                "已扫描 {} 个文件，耗时 {:.2} ms ({:.0} files/s)：已识别 {}，未知 {}，错误 {}",
-                total_files, elapsed_ms, rate, identified, unknown, errors
-            ),
-            AppLanguage::English => writeln!(
-                err_out,
-                "Scanned {} files in {:.2} ms ({:.0} files/s): {} identified, {} unknown, {} errors",
-                total_files, elapsed_ms, rate, identified, unknown, errors
-            ),
-        };
+        let _ = writeln!(
+            err_out,
+            "Scanned {} files in {:.2} ms ({:.0} files/s): {} identified, {} unknown, {} errors",
+            total_files, elapsed_ms, rate, identified, unknown, errors
+        );
     }
 
     if write_failed {

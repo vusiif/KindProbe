@@ -45,10 +45,10 @@ fn test_declarative_rules_and_formats() {
     let rep_flac = detect_bytes(&flac_buf, &opts).unwrap();
     assert_eq!(rep_flac.format_id.as_deref(), Some("flac"));
 
-    // 3. JSON
+    // 3. Text (collapsed from JSON)
     let json_bytes = b"{\"kind\": \"probe\", \"version\": 1}";
     let rep_json = detect_bytes(json_bytes, &opts).unwrap();
-    assert_eq!(rep_json.format_id.as_deref(), Some("json"));
+    assert_eq!(rep_json.format_id.as_deref(), Some("text"));
 
     // 4. ELF
     let mut elf_buf = vec![0u8; 128];

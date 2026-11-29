@@ -171,8 +171,8 @@ fn test_detect_path_and_reader_core_container_parity() {
     assert!(big_rust.len() > 4096);
     let big_core = detect_bytes_core(big_rust.as_bytes(), &options).expect("big rust core");
     let big_rep = detect_bytes(big_rust.as_bytes(), &options).expect("big rust rep");
-    assert_eq!(big_core.format_id, Some("rs"));
-    assert_eq!(big_rep.format_id.as_deref(), Some("rs"));
+    assert_eq!(big_core.format_id, Some("text"));
+    assert_eq!(big_rep.format_id.as_deref(), Some("text"));
 }
 
 #[test]

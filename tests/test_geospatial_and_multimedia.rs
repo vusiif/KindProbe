@@ -19,43 +19,19 @@ fn test_detect_geospatial_and_markup() {
     assert_eq!(rep_gpkg.category, "database");
     assert_eq!(rep_gpkg.verification, Verification::Structure);
 
-    // 2. Scalable Vector Graphics (.svg)
-    let svg = b"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100\" height=\"100\"><circle cx=\"50\" cy=\"50\" r=\"40\"/></svg>";
-    let rep_svg = detect_bytes(svg, &opts).expect("detect svg");
-    assert_eq!(rep_svg.format_id.as_deref(), Some("svg"));
-    assert_eq!(rep_svg.category, "image");
-    assert_eq!(rep_svg.container_id.as_deref(), Some("xml"));
-
-    // 3. Keyhole Markup Language (.kml)
-    let kml = b"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<kml xmlns=\"http://www.opengis.net/kml/2.2\"><Placemark><name>Point</name></Placemark></kml>";
-    let rep_kml = detect_bytes(kml, &opts).expect("detect kml");
-    assert_eq!(rep_kml.format_id.as_deref(), Some("kml"));
-    assert_eq!(rep_kml.category, "geospatial");
-
-    // 4. GPS Exchange Format (.gpx)
-    let gpx = b"<?xml version=\"1.0\"?>\n<gpx version=\"1.1\" creator=\"KindProbe\"><trk><trkseg><trkpt lat=\"47.64\" lon=\"-122.13\"/></trkseg></trk></gpx>";
-    let rep_gpx = detect_bytes(gpx, &opts).expect("detect gpx");
-    assert_eq!(rep_gpx.format_id.as_deref(), Some("gpx"));
-    assert_eq!(rep_gpx.category, "geospatial");
-
-    // 5. GeoJSON (.geojson)
-    let geojson = b"{\n  \"type\": \"FeatureCollection\",\n  \"features\": [\n    {\"type\": \"Feature\", \"geometry\": {\"type\": \"Point\", \"coordinates\": [102.0, 0.5]}}\n  ]\n}";
-    let rep_geo = detect_bytes(geojson, &opts).expect("detect geojson");
-    assert_eq!(rep_geo.format_id.as_deref(), Some("geojson"));
-    assert_eq!(rep_geo.category, "geospatial");
-    assert_eq!(rep_geo.container_id.as_deref(), Some("json"));
-
-    // 6. COLLADA 3D Asset Exchange (.dae)
-    let dae = b"<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<COLLADA xmlns=\"http://www.collada.org/2005/11/COLLADASchema\" version=\"1.4.1\"></COLLADA>";
-    let rep_dae = detect_bytes(dae, &opts).expect("detect dae");
-    assert_eq!(rep_dae.format_id.as_deref(), Some("dae"));
-    assert_eq!(rep_dae.category, "model");
-
-    // 7. Apple Property List (.plist)
-    let plist = b"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict></dict></plist>";
-    let rep_plist = detect_bytes(plist, &opts).expect("detect plist");
-    assert_eq!(rep_plist.format_id.as_deref(), Some("plist"));
-    assert_eq!(rep_plist.category, "configuration");
+    // 2. Text-based markup & JSON payloads collapse to text
+    for payload in [
+        b"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100\" height=\"100\"><circle cx=\"50\" cy=\"50\" r=\"40\"/></svg>".as_slice(),
+        b"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<kml xmlns=\"http://www.opengis.net/kml/2.2\"><Placemark><name>Point</name></Placemark></kml>".as_slice(),
+        b"<?xml version=\"1.0\"?>\n<gpx version=\"1.1\" creator=\"KindProbe\"><trk><trkseg><trkpt lat=\"47.64\" lon=\"-122.13\"/></trkseg></trk></gpx>".as_slice(),
+        b"{\n  \"type\": \"FeatureCollection\",\n  \"features\": [\n    {\"type\": \"Feature\", \"geometry\": {\"type\": \"Point\", \"coordinates\": [102.0, 0.5]}}\n  ]\n}".as_slice(),
+        b"<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<COLLADA xmlns=\"http://www.collada.org/2005/11/COLLADASchema\" version=\"1.4.1\"></COLLADA>".as_slice(),
+        b"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict></dict></plist>".as_slice(),
+    ] {
+        let rep = detect_bytes(payload, &opts).expect("detect text markup");
+        assert_eq!(rep.format_id.as_deref(), Some("text"));
+        assert_eq!(rep.category, "text");
+    }
 }
 
 #[test]

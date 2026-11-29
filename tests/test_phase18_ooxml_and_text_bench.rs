@@ -123,14 +123,18 @@ fn test_phase18_zip_and_text_anti_overfitting_bench() {
     near_miss_binary_8k[3900] = 0x00;
 
     let text_samples = vec![
-        ("ascii_prose_16k", ascii_prose_16k.into_bytes(), Some("txt")),
-        ("utf8_mixed_16k", utf8_mixed_16k.into_bytes(), Some("txt")),
+        (
+            "ascii_prose_16k",
+            ascii_prose_16k.into_bytes(),
+            Some("text"),
+        ),
+        ("utf8_mixed_16k", utf8_mixed_16k.into_bytes(), Some("text")),
         (
             "json_payload_16k",
             json_payload_16k.into_bytes(),
-            Some("json"),
+            Some("text"),
         ),
-        ("rust_source_8k", rust_source_8k.into_bytes(), Some("rs")),
+        ("rust_source_8k", rust_source_8k.into_bytes(), Some("text")),
         ("near_miss_binary_8k", near_miss_binary_8k, None),
     ];
 

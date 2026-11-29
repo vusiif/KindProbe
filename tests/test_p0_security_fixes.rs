@@ -22,11 +22,11 @@ fn test_p0_1_utf8_char_boundary_slicing_no_panic() {
     // 3. Append 3-byte Chinese character "测" (bytes: [0xe6, 0xb5, 0x8b]) crossing boundary 4096
     text.push_str("测试中文字符边界安全\n");
 
-    // Must not panic, and must safely detect as "rs"
+    // Must not panic, and must safely detect as "text"
     let rep =
         detect_bytes(text.as_bytes(), &options).expect("Detection must succeed without panic");
     assert_eq!(rep.identification, Identification::Format);
-    assert_eq!(rep.format_id.as_deref(), Some("rs"));
+    assert_eq!(rep.format_id.as_deref(), Some("text"));
 }
 
 /// A reader wrapper that returns at most `chunk_size` bytes per `read()` call,

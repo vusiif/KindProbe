@@ -447,13 +447,11 @@ fn test_dedicated_interactive_console_behavior() {
 }
 
 #[test]
-fn test_cli_bilingual_help_and_version() {
-    // English Help
+fn test_cli_help_version_and_reports() {
     let output = Command::new(BIN_PATH)
-        .env("LC_ALL", "C")
         .arg("--help")
         .output()
-        .expect("run en help");
+        .expect("run help");
     assert_eq!(output.status.code(), Some(0));
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("USAGE:"));
@@ -462,45 +460,17 @@ fn test_cli_bilingual_help_and_version() {
     assert!(stdout.contains("EXIT CODES:"));
     assert!(stdout.contains("Content-first file format identification tool"));
 
-    // Chinese Help
-    let output = Command::new(BIN_PATH)
-        .env("LC_ALL", "zh_CN.UTF-8")
-        .arg("--help")
-        .output()
-        .expect("run zh help");
-    assert_eq!(output.status.code(), Some(0));
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(stdout.contains("用法:"));
-    assert!(stdout.contains("参数:"));
-    assert!(stdout.contains("选项:"));
-    assert!(stdout.contains("退出码:"));
-    assert!(stdout.contains("基于内容优先的文件格式识别工具"));
-
-    // Version identical program literal
-    let output_en = Command::new(BIN_PATH)
-        .env("LC_ALL", "C")
+    let output_ver = Command::new(BIN_PATH)
         .arg("--version")
         .output()
-        .expect("run en version");
-    let output_zh = Command::new(BIN_PATH)
-        .env("LC_ALL", "zh_CN.UTF-8")
-        .arg("--version")
-        .output()
-        .expect("run zh version");
-    assert_eq!(output_en.status.code(), Some(0));
-    assert_eq!(output_zh.status.code(), Some(0));
-    assert!(String::from_utf8_lossy(&output_en.stdout).starts_with("kindprobe "));
-    assert_eq!(output_en.stdout, output_zh.stdout);
-}
+        .expect("run version");
+    assert_eq!(output_ver.status.code(), Some(0));
+    assert!(String::from_utf8_lossy(&output_ver.stdout).starts_with("kindprobe "));
 
-#[test]
-fn test_cli_bilingual_success_and_container_reports() {
-    // 1. Valid PNG in English
     let output = Command::new(BIN_PATH)
-        .env("LC_ALL", "C")
         .arg("fixtures/valid_png.png")
         .output()
-        .expect("run en png");
+        .expect("run png");
     assert_eq!(output.status.code(), Some(0));
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("File: fixtures/valid_png.png"));
@@ -511,243 +481,56 @@ fn test_cli_bilingual_success_and_container_reports() {
     assert!(stdout.contains("Stats:"));
     assert!(stdout.contains("Source Read:"));
 
-    // 2. Valid PNG in Chinese
     let output = Command::new(BIN_PATH)
-        .env("LC_ALL", "zh_CN.UTF-8")
-        .arg("fixtures/valid_png.png")
-        .output()
-        .expect("run zh png");
-    assert_eq!(output.status.code(), Some(0));
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(stdout.contains("文件: fixtures/valid_png.png"));
-    assert!(stdout.contains("识别结果: 格式已确认 (png)"));
-    assert!(stdout.contains("类别: 图像"));
-    assert!(stdout.contains("验证方式: 内部结构"));
-    assert!(stdout.contains("检测程度: 完整"));
-    assert!(stdout.contains("统计信息:"));
-    assert!(stdout.contains("读取源数据:"));
-
-    // 3. Container-only in English
-    let output = Command::new(BIN_PATH)
-        .env("LC_ALL", "C")
         .arg("fixtures/cfb_cyclic_chain.doc")
         .output()
-        .expect("run en container");
+        .expect("run container");
     assert_eq!(output.status.code(), Some(3));
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("Identification: ContainerOnly (none)"));
     assert!(stdout.contains("Container: cfb"));
     assert!(stdout.contains("Category: container"));
-
-    // 4. Container-only in Chinese
-    let output = Command::new(BIN_PATH)
-        .env("LC_ALL", "zh_CN.UTF-8")
-        .arg("fixtures/cfb_cyclic_chain.doc")
-        .output()
-        .expect("run zh container");
-    assert_eq!(output.status.code(), Some(3));
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(stdout.contains("识别结果: 仅识别容器 (none)"));
-    assert!(stdout.contains("容器: cfb"));
-    assert!(stdout.contains("类别: 容器"));
 }
 
 #[test]
-fn test_cli_bilingual_arguments_and_io_errors() {
-    // 1. Missing file argument
-    let out_en = Command::new(BIN_PATH)
-        .env("LC_ALL", "C")
-        .output()
-        .expect("run en missing arg");
-    assert_eq!(out_en.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&out_en.stderr)
+fn test_cli_arguments_and_io_errors_en() {
+    let out_missing = Command::new(BIN_PATH).output().expect("run missing arg");
+    assert_eq!(out_missing.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out_missing.stderr)
         .contains("Error: missing file argument; use --help for usage information"));
 
-    let out_zh = Command::new(BIN_PATH)
-        .env("LC_ALL", "zh_CN.UTF-8")
-        .output()
-        .expect("run zh missing arg");
-    assert_eq!(out_zh.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&out_zh.stderr)
-        .contains("错误: 缺少文件参数；使用 --help 查看用法信息"));
-
-    // 2. Unrecognized option
-    let out_en = Command::new(BIN_PATH)
-        .env("LC_ALL", "C")
+    let out_opt = Command::new(BIN_PATH)
         .arg("--unrecognized-opt")
         .output()
-        .expect("run en bad opt");
-    assert_eq!(out_en.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&out_en.stderr)
+        .expect("run bad opt");
+    assert_eq!(out_opt.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out_opt.stderr)
         .contains("Error: unrecognized option '--unrecognized-opt'"));
 
-    let out_zh = Command::new(BIN_PATH)
-        .env("LC_ALL", "zh_CN.UTF-8")
-        .arg("--unrecognized-opt")
-        .output()
-        .expect("run zh bad opt");
-    assert_eq!(out_zh.status.code(), Some(2));
-    assert!(
-        String::from_utf8_lossy(&out_zh.stderr).contains("错误: 未识别的选项 '--unrecognized-opt'")
-    );
-
-    // 3. Multiple files
-    let out_en = Command::new(BIN_PATH)
-        .env("LC_ALL", "C")
+    let out_multi = Command::new(BIN_PATH)
         .arg("fixtures/valid_png.png")
         .arg("fixtures/valid_pdf.pdf")
         .output()
-        .expect("run en multi files");
-    assert_eq!(out_en.status.code(), Some(2));
-    assert!(
-        String::from_utf8_lossy(&out_en.stderr).contains("Error: multiple file arguments provided")
-    );
+        .expect("run multi files");
+    assert_eq!(out_multi.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out_multi.stderr)
+        .contains("Error: multiple file arguments provided"));
 
-    let out_zh = Command::new(BIN_PATH)
-        .env("LC_ALL", "zh_CN.UTF-8")
-        .arg("fixtures/valid_png.png")
-        .arg("fixtures/valid_pdf.pdf")
-        .output()
-        .expect("run zh multi files");
-    assert_eq!(out_zh.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&out_zh.stderr).contains("错误: 提供了多个文件参数"));
-
-    // 4. Missing file (I/O error, exit code 4)
-    let out_en = Command::new(BIN_PATH)
-        .env("LC_ALL", "C")
+    let out_io = Command::new(BIN_PATH)
         .arg("fixtures/not_found_sample.bin")
         .output()
-        .expect("run en missing file");
-    assert_eq!(out_en.status.code(), Some(4));
-    let stderr_en = String::from_utf8_lossy(&out_en.stderr);
-    assert!(stderr_en.contains("Error [io.open_failed]: Failed to open or read file"));
+        .expect("run missing file");
+    assert_eq!(out_io.status.code(), Some(4));
+    assert!(String::from_utf8_lossy(&out_io.stderr)
+        .contains("Error [io.open_failed]: Failed to open or read file"));
 
-    let out_zh = Command::new(BIN_PATH)
-        .env("LC_ALL", "zh_CN.UTF-8")
-        .arg("fixtures/not_found_sample.bin")
-        .output()
-        .expect("run zh missing file");
-    assert_eq!(out_zh.status.code(), Some(4));
-    let stderr_zh = String::from_utf8_lossy(&out_zh.stderr);
-    assert!(stderr_zh
-        .contains("错误 [io.open_failed]: 打开或读取文件 'fixtures/not_found_sample.bin' 失败"));
-
-    // 5. Directory path (not regular file, exit code 4)
-    let out_en = Command::new(BIN_PATH)
-        .env("LC_ALL", "C")
+    let out_dir = Command::new(BIN_PATH)
         .arg("fixtures")
         .output()
-        .expect("run en dir");
-    assert_eq!(out_en.status.code(), Some(4));
-    assert!(String::from_utf8_lossy(&out_en.stderr)
+        .expect("run dir");
+    assert_eq!(out_dir.status.code(), Some(4));
+    assert!(String::from_utf8_lossy(&out_dir.stderr)
         .contains("Error [io.not_regular_file]: Path 'fixtures' is not a regular file"));
-
-    let out_zh = Command::new(BIN_PATH)
-        .env("LC_ALL", "zh_CN.UTF-8")
-        .arg("fixtures")
-        .output()
-        .expect("run zh dir");
-    assert_eq!(out_zh.status.code(), Some(4));
-    assert!(String::from_utf8_lossy(&out_zh.stderr)
-        .contains("错误 [io.not_regular_file]: 路径 'fixtures' 不是普通文件"));
-}
-
-#[test]
-fn test_cli_bilingual_dedicated_console_drag_and_pause() {
-    // 1. Chinese dedicated console: double click (no file)
-    let mut child = Command::new(BIN_PATH)
-        .env("LC_ALL", "zh_CN.UTF-8")
-        .env("KINDPROBE_TEST_DEDICATED_CONSOLE", "1")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("spawn zh double-click");
-    if let Some(mut stdin) = child.stdin.take() {
-        let _ = stdin.write_all(b"\n");
-    }
-    let output = child.wait_with_output().expect("wait zh double-click");
-    assert_eq!(output.status.code(), Some(2));
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("将文件拖放到 kindprobe.exe 上即可识别其格式。"));
-    assert!(stderr.contains("按 Enter 键关闭..."));
-
-    // 2. Chinese dedicated console: drag single file with Enter
-    let mut child = Command::new(BIN_PATH)
-        .env("LC_ALL", "zh_CN.UTF-8")
-        .env("KINDPROBE_TEST_DEDICATED_CONSOLE", "1")
-        .arg("fixtures/valid_png.png")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("spawn zh drag single file");
-    if let Some(mut stdin) = child.stdin.take() {
-        let _ = stdin.write_all(b"\n");
-    }
-    let output = child.wait_with_output().expect("wait zh drag single file");
-    assert_eq!(output.status.code(), Some(0));
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stdout.contains("文件: fixtures/valid_png.png"));
-    assert!(stderr.contains("按 Enter 键关闭..."));
-
-    // 3. Chinese dedicated console: immediate EOF without Enter
-    let mut child = Command::new(BIN_PATH)
-        .env("LC_ALL", "zh_CN.UTF-8")
-        .env("KINDPROBE_TEST_DEDICATED_CONSOLE", "1")
-        .arg("fixtures/valid_png.png")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("spawn zh drag EOF");
-    drop(child.stdin.take()); // Close stdin immediately
-    let output = child.wait_with_output().expect("wait zh drag EOF");
-    assert_eq!(output.status.code(), Some(0));
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("按 Enter 键关闭..."));
-
-    // 4. Chinese dedicated console: dropping missing file
-    let mut child = Command::new(BIN_PATH)
-        .env("LC_ALL", "zh_CN.UTF-8")
-        .env("KINDPROBE_TEST_DEDICATED_CONSOLE", "1")
-        .arg("fixtures/does_not_exist_xyz.bin")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("spawn zh drag missing file");
-    if let Some(mut stdin) = child.stdin.take() {
-        let _ = stdin.write_all(b"\n");
-    }
-    let output = child.wait_with_output().expect("wait zh drag missing file");
-    assert_eq!(output.status.code(), Some(4));
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("错误 [io.open_failed]:"));
-    assert!(stderr.contains("按 Enter 键关闭..."));
-
-    // 5. Chinese dedicated console: dropping multiple files
-    let mut child = Command::new(BIN_PATH)
-        .env("LC_ALL", "zh_CN.UTF-8")
-        .env("KINDPROBE_TEST_DEDICATED_CONSOLE", "1")
-        .arg("fixtures/valid_png.png")
-        .arg("fixtures/valid_pdf.pdf")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("spawn zh drag multiple files");
-    if let Some(mut stdin) = child.stdin.take() {
-        let _ = stdin.write_all(b"\n");
-    }
-    let output = child
-        .wait_with_output()
-        .expect("wait zh drag multiple files");
-    assert_eq!(output.status.code(), Some(2));
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("错误: 提供了多个文件参数"));
-    assert!(stderr.contains("按 Enter 键关闭..."));
 }
 
 #[test]
@@ -854,139 +637,4 @@ fn test_cli_json_contract_identical_across_locales() {
             baseline_arg_err = Some(stdout);
         }
     }
-}
-
-#[test]
-fn test_cli_locale_precedence_and_fallback() {
-    // 1. LC_ALL overrides LC_MESSAGES and LANG:
-    // LC_ALL="C", LC_MESSAGES="zh_CN.UTF-8", LANG="zh_CN.UTF-8" => English
-    let output = Command::new(BIN_PATH)
-        .env("LC_ALL", "C")
-        .env("LC_MESSAGES", "zh_CN.UTF-8")
-        .env("LANG", "zh_CN.UTF-8")
-        .arg("--help")
-        .output()
-        .expect("run precedence LC_ALL=C");
-    assert_eq!(output.status.code(), Some(0));
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(stdout.contains("USAGE:"));
-    assert!(!stdout.contains("用法:"));
-
-    // 2. LC_ALL empty falls through to LC_MESSAGES:
-    // LC_ALL="", LC_MESSAGES="zh_CN.UTF-8", LANG="en_US.UTF-8" => Chinese
-    let output = Command::new(BIN_PATH)
-        .env("LC_ALL", "")
-        .env("LC_MESSAGES", "zh_CN.UTF-8")
-        .env("LANG", "en_US.UTF-8")
-        .arg("--help")
-        .output()
-        .expect("run precedence LC_MESSAGES=zh_CN");
-    assert_eq!(output.status.code(), Some(0));
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(stdout.contains("用法:"));
-
-    // 3. LC_ALL and LC_MESSAGES empty fall through to LANG:
-    // LC_ALL="", LC_MESSAGES="", LANG="zh_CN.UTF-8" => Chinese
-    let output = Command::new(BIN_PATH)
-        .env("LC_ALL", "")
-        .env("LC_MESSAGES", "")
-        .env("LANG", "zh_CN.UTF-8")
-        .arg("--help")
-        .output()
-        .expect("run precedence LANG=zh_CN");
-    assert_eq!(output.status.code(), Some(0));
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(stdout.contains("用法:"));
-
-    // 4. LC_MESSAGES="C" takes precedence over LANG="zh_CN.UTF-8":
-    // LC_ALL="", LC_MESSAGES="C", LANG="zh_CN.UTF-8" => English
-    let output = Command::new(BIN_PATH)
-        .env("LC_ALL", "")
-        .env("LC_MESSAGES", "C")
-        .env("LANG", "zh_CN.UTF-8")
-        .arg("--help")
-        .output()
-        .expect("run precedence LC_MESSAGES=C");
-    assert_eq!(output.status.code(), Some(0));
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(stdout.contains("USAGE:"));
-
-    // 5. All empty / unset => English fallback on POSIX, or native system locale on Windows
-    let output = Command::new(BIN_PATH)
-        .env("LC_ALL", "")
-        .env("LC_MESSAGES", "")
-        .env("LANG", "")
-        .arg("--help")
-        .output()
-        .expect("run precedence all empty");
-    assert_eq!(output.status.code(), Some(0));
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    #[cfg(not(windows))]
-    assert!(stdout.contains("USAGE:"));
-    #[cfg(windows)]
-    assert!(stdout.contains("USAGE:") || stdout.contains("用法:"));
-
-    // 6. Test Windows Language ID mapping hook across variants without altering OS settings
-    // 0x0804 (zh-CN) -> Chinese
-    let output = Command::new(BIN_PATH)
-        .env("KINDPROBE_TEST_WIN_LANGID", "2052")
-        .arg("--help")
-        .output()
-        .expect("run win langid zh-CN");
-    assert_eq!(output.status.code(), Some(0));
-    assert!(String::from_utf8_lossy(&output.stdout).contains("用法:"));
-
-    // 0x0404 (zh-TW) -> Chinese
-    let output = Command::new(BIN_PATH)
-        .env("KINDPROBE_TEST_WIN_LANGID", "1028")
-        .arg("--help")
-        .output()
-        .expect("run win langid zh-TW");
-    assert_eq!(output.status.code(), Some(0));
-    assert!(String::from_utf8_lossy(&output.stdout).contains("用法:"));
-
-    // 0x0c04 (zh-HK) -> Chinese
-    let output = Command::new(BIN_PATH)
-        .env("KINDPROBE_TEST_WIN_LANGID", "3076")
-        .arg("--help")
-        .output()
-        .expect("run win langid zh-HK");
-    assert_eq!(output.status.code(), Some(0));
-    assert!(String::from_utf8_lossy(&output.stdout).contains("用法:"));
-
-    // 0x1004 (zh-SG) -> Chinese
-    let output = Command::new(BIN_PATH)
-        .env("KINDPROBE_TEST_WIN_LANGID", "4100")
-        .arg("--help")
-        .output()
-        .expect("run win langid zh-SG");
-    assert_eq!(output.status.code(), Some(0));
-    assert!(String::from_utf8_lossy(&output.stdout).contains("用法:"));
-
-    // 0x1404 (zh-MO) -> Chinese
-    let output = Command::new(BIN_PATH)
-        .env("KINDPROBE_TEST_WIN_LANGID", "5124")
-        .arg("--help")
-        .output()
-        .expect("run win langid zh-MO");
-    assert_eq!(output.status.code(), Some(0));
-    assert!(String::from_utf8_lossy(&output.stdout).contains("用法:"));
-
-    // 0x0409 (en-US) -> English
-    let output = Command::new(BIN_PATH)
-        .env("KINDPROBE_TEST_WIN_LANGID", "1033")
-        .arg("--help")
-        .output()
-        .expect("run win langid en-US");
-    assert_eq!(output.status.code(), Some(0));
-    assert!(String::from_utf8_lossy(&output.stdout).contains("USAGE:"));
-
-    // 0x0000 (failure / unassigned) -> English
-    let output = Command::new(BIN_PATH)
-        .env("KINDPROBE_TEST_WIN_LANGID", "0")
-        .arg("--help")
-        .output()
-        .expect("run win langid 0");
-    assert_eq!(output.status.code(), Some(0));
-    assert!(String::from_utf8_lossy(&output.stdout).contains("USAGE:"));
 }

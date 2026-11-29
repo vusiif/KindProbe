@@ -3,7 +3,6 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{mpsc, Condvar, Mutex};
 
-use super::super::i18n::AppLanguage;
 use super::format::format_error_record;
 
 struct QueueState<T> {
@@ -148,7 +147,6 @@ pub(super) struct TaskPanicGuard<'a> {
     pub(super) in_flight: &'a InFlightWindow,
     pub(super) panicked: &'a AtomicUsize,
     pub(super) jsonl_mode: bool,
-    pub(super) lang: AppLanguage,
 }
 
 impl Drop for TaskPanicGuard<'_> {
@@ -165,7 +163,6 @@ impl Drop for TaskPanicGuard<'_> {
                 "batch.worker_panic",
                 "worker thread panicked during detection",
                 self.jsonl_mode,
-                self.lang,
                 &mut out_bytes,
                 &mut err_bytes,
             );

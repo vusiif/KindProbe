@@ -1,4 +1,3 @@
-use super::super::i18n::AppLanguage;
 use super::*;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -41,7 +40,6 @@ fn test_batch_parallel_workers_overlap_with_sync_barrier() {
         false,
         true,
         Some(2),
-        AppLanguage::English,
         &mut out,
         &mut err,
         |_path, _opts| {
@@ -120,7 +118,6 @@ fn test_batch_preserves_order_even_when_first_item_finishes_last() {
         false,
         true,
         Some(3),
-        AppLanguage::English,
         &mut out,
         &mut err,
         |path, _opts| {
@@ -210,7 +207,6 @@ fn test_batch_write_failure_returns_exit_4() {
         false,
         true,
         Some(2),
-        AppLanguage::English,
         FailingWriter,
         &mut err,
         detect_path_core,
@@ -241,7 +237,6 @@ fn test_batch_worker_panic_on_first_of_80_does_not_hang() {
             false,
             true,
             Some(4),
-            AppLanguage::English,
             &mut out,
             &mut err,
             |path, _opts| {

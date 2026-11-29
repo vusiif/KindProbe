@@ -313,14 +313,14 @@ fn test_slice_vs_reader_budget_boundary_and_window_parity() {
         detect_reader_core(&mut cur_tight_core, &tight_opts).expect("reader tight core");
 
     for (rep, label) in [(&slice_tight, "slice"), (&reader_tight, "reader")] {
-        assert_eq!(rep.format_id.as_deref(), Some("txt"), "{label}");
+        assert_eq!(rep.format_id.as_deref(), Some("text"), "{label}");
         assert_eq!(rep.inspection, Inspection::Complete, "{label}");
         assert_eq!(rep.stats.source_bytes_read, 4096, "{label}");
         assert!(rep.warnings.is_empty(), "{label}: {:?}", rep.warnings);
     }
-    assert_eq!(slice_tight_core.format_id, Some("txt"));
+    assert_eq!(slice_tight_core.format_id, Some("text"));
     assert_eq!(slice_tight_core.inspection, Inspection::Complete);
-    assert_eq!(reader_tight_core.format_id, Some("txt"));
+    assert_eq!(reader_tight_core.format_id, Some("text"));
     assert_eq!(reader_tight_core.inspection, Inspection::Complete);
 
     // 2. Relaxed budget on the same plain text must also avoid out-of-window ISO seeks/reads.
@@ -328,8 +328,8 @@ fn test_slice_vs_reader_budget_boundary_and_window_parity() {
     let slice_relaxed = detect_bytes(text_bytes, &relaxed_opts).expect("slice relaxed");
     let mut cur_relaxed = Cursor::new(text_bytes);
     let reader_relaxed = detect_reader(&mut cur_relaxed, &relaxed_opts).expect("reader relaxed");
-    assert_eq!(slice_relaxed.format_id.as_deref(), Some("txt"));
-    assert_eq!(reader_relaxed.format_id.as_deref(), Some("txt"));
+    assert_eq!(slice_relaxed.format_id.as_deref(), Some("text"));
+    assert_eq!(reader_relaxed.format_id.as_deref(), Some("text"));
     assert_eq!(slice_relaxed.stats.source_bytes_read, 4096);
     assert_eq!(reader_relaxed.stats.source_bytes_read, 4096);
 

@@ -1,9 +1,9 @@
 use crate::model::{DetectionCore, DetectionReport, Identification, Inspection, Verification};
 
-/// Makes a zero-allocation DetectionCore for plain text files.
+/// Makes a zero-allocation DetectionCore for text files.
 pub const fn make_plain_text_core() -> DetectionCore {
     DetectionCore {
-        format_id: Some("txt"),
+        format_id: Some("text"),
         category: "text",
         container_id: None,
         identification: Identification::Format,
@@ -16,7 +16,7 @@ pub const fn make_plain_text_core() -> DetectionCore {
     }
 }
 
-/// Makes a detection report for plain text files.
+/// Makes a detection report for text files.
 pub fn make_plain_text_report() -> DetectionReport {
     make_plain_text_core().to_report(Default::default())
 }

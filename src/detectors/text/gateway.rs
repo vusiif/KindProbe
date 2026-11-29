@@ -128,7 +128,8 @@ pub fn examine_text_gateway(bytes: &[u8]) -> Option<&str> {
 
     for ch in s.chars() {
         total_chars += 1;
-        if ch.is_control() && ch != '\t' && ch != '\n' && ch != '\r' {
+        let cp = ch as u32;
+        if (cp <= 0x1F || (0x7F..=0x9F).contains(&cp)) && ch != '\t' && ch != '\n' && ch != '\r' {
             control_count += 1;
         }
     }

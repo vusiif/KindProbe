@@ -239,12 +239,12 @@ fn test_mp4_64bit_extended_box_and_short_text_not_truncated() {
         let core = detect_bytes_core(sample, &opts).unwrap();
         assert_eq!(
             rep.format_id.as_deref(),
-            Some("txt"),
+            Some("text"),
             "short text {:?} misclassified as {:?}",
             sample,
             rep
         );
-        assert_eq!(core.format_id, Some("txt"));
+        assert_eq!(core.format_id, Some("text"));
     }
 
     // 3. Java --enable-preview class file (minor = 0xFFFF, major = 65)

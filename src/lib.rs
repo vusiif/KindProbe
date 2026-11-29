@@ -198,7 +198,7 @@ pub fn detect_bytes(bytes: &[u8], options: &DetectOptions) -> Result<DetectionRe
 ///
 /// let mut cursor = Cursor::new(b"{\"hello\": \"world\"}\n");
 /// let core = detect_reader_core(&mut cursor, &DetectOptions::default())?;
-/// assert_eq!(core.format_id, Some("json"));
+/// assert_eq!(core.format_id, Some("text"));
 /// # Ok::<(), kindprobe::DetectError>(())
 /// ```
 pub fn detect_reader_core<R: Read + Seek>(

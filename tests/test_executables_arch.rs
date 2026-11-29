@@ -142,20 +142,6 @@ fn test_cli_architecture_display_e2e() {
     let pe_bytes = make_dummy_pe(0xAA64, 0x020B, 2, false);
     std::fs::write(&pe_arm64_path, pe_bytes).expect("write sample pe");
 
-    // Chinese text display (with KINDPROBE_TEST_WIN_LANGID=2052 for deterministic Windows CI)
-    let out_zh = Command::new(BIN_PATH)
-        .env("LC_ALL", "zh_CN.UTF-8")
-        .env("KINDPROBE_TEST_WIN_LANGID", "2052")
-        .arg(&pe_arm64_path)
-        .output()
-        .expect("run cli zh");
-    assert_eq!(out_zh.status.code(), Some(0));
-    let stdout_zh = String::from_utf8_lossy(&out_zh.stdout);
-    assert!(stdout_zh.contains("识别结果: 格式已确认 (pe)"));
-    assert!(stdout_zh.contains("类别: 可执行文件"));
-    assert!(stdout_zh.contains("目标架构: ARM64 (AArch64 / 64位)"));
-    assert!(stdout_zh.contains("sig.pe.arch.arm64"));
-
     // English text display (with KINDPROBE_TEST_WIN_LANGID=1033 for deterministic Windows CI)
     let out_en = Command::new(BIN_PATH)
         .env("LC_ALL", "C")

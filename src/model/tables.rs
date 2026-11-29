@@ -70,6 +70,7 @@ pub fn find_static_evidence(code: &str) -> Option<&'static str> {
         "sig.vmdk.desc_magic" => Some("sig.vmdk.desc_magic"),
         "sig.mobi.header" => Some("sig.mobi.header"),
         "sig.palmdoc.header" => Some("sig.palmdoc.header"),
+        "sig.text.plain" => Some("sig.text.plain"),
         "cfb.header" => Some("cfb.header"),
         "cfb.directory" => Some("cfb.directory"),
         "cfb.word_document_stream" => Some("cfb.word_document_stream"),

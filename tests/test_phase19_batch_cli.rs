@@ -56,8 +56,7 @@ fn test_phase19_batch_recursive_jsonl() {
 
     let formats: Vec<Option<&str>> = rec_lines.iter().map(|v| v["format_id"].as_str()).collect();
     assert!(formats.contains(&Some("png")));
-    assert!(formats.contains(&Some("json")));
-    assert!(formats.contains(&Some("py")));
+    assert_eq!(formats.iter().filter(|f| **f == Some("text")).count(), 2);
     assert!(formats.contains(&None));
 
     let _ = fs::remove_dir_all(&root);
@@ -118,17 +117,16 @@ fn test_phase20_parallel_batch_80_files_jsonl() {
     assert_eq!(lines.len(), 80);
     assert_eq!(lines.iter().filter(|v| v["format_id"] == "png").count(), 20);
     assert_eq!(
-        lines.iter().filter(|v| v["format_id"] == "json").count(),
-        20
+        lines.iter().filter(|v| v["format_id"] == "text").count(),
+        40
     );
-    assert_eq!(lines.iter().filter(|v| v["format_id"] == "py").count(), 20);
 
     let _ = fs::remove_dir_all(&root);
 }
 
 #[test]
-fn test_batch_invalid_jobs_and_chinese_output() {
-    let root = make_temp_dir("zh_batch");
+fn test_batch_invalid_jobs() {
+    let root = make_temp_dir("en_batch");
     fs::write(
         root.join("sample.png"),
         b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15c4",
@@ -147,19 +145,17 @@ fn test_batch_invalid_jobs_and_chinese_output() {
     assert_eq!(j0_json["error"]["code"], "error.invalid_arguments");
     assert!(j0_json["error"]["message"].as_str().unwrap().contains("-j"));
 
-    // 2. Chinese text output in batch mode should localize category and summary
-    let out_zh = Command::new(bin_path())
-        .env("LC_ALL", "zh_CN.UTF-8")
-        .env("KINDPROBE_TEST_WIN_LANGID", "2052")
+    // 2. English text output in batch mode
+    let out_en = Command::new(bin_path())
         .args(["--batch"])
         .arg(&root)
         .output()
-        .expect("run zh batch");
-    assert_eq!(out_zh.status.code(), Some(0));
-    let stdout_zh = String::from_utf8_lossy(&out_zh.stdout);
-    let stderr_zh = String::from_utf8_lossy(&out_zh.stderr);
-    assert!(stdout_zh.contains("png (图像)"));
-    assert!(stderr_zh.contains("已扫描 1 个文件"));
+        .expect("run en batch");
+    assert_eq!(out_en.status.code(), Some(0));
+    let stdout_en = String::from_utf8_lossy(&out_en.stdout);
+    let stderr_en = String::from_utf8_lossy(&out_en.stderr);
+    assert!(stdout_en.contains("png (image)"));
+    assert!(stderr_en.contains("Scanned 1 files"));
 
     let _ = fs::remove_dir_all(&root);
 }
