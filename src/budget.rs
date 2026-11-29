@@ -14,12 +14,6 @@ pub struct DetectOptions {
     pub max_zip_directory_window: usize,
     /// Maximum container directory / stream entries to inspect (default 10,000)
     pub max_entries: usize,
-    /// Maximum decompressed size per XML document (default 256 KiB)
-    pub max_single_decompressed_bytes: usize,
-    /// Maximum cumulative decompressed bytes (default 1 MiB)
-    pub max_total_decompressed_bytes: usize,
-    /// Maximum XML element depth (default 64)
-    pub max_xml_depth: usize,
 }
 
 impl Default for DetectOptions {
@@ -29,9 +23,6 @@ impl Default for DetectOptions {
             max_source_bytes_read: 8 * 1024 * 1024,
             max_zip_directory_window: 1024 * 1024,
             max_entries: 10_000,
-            max_single_decompressed_bytes: 256 * 1024,
-            max_total_decompressed_bytes: 1024 * 1024,
-            max_xml_depth: 64,
         }
     }
 }
@@ -181,78 +172,5 @@ impl<R: Seek> Seek for BudgetReader<R> {
         }
         self.seek_count += 1;
         self.inner.seek(pos)
-    }
-}
-
-/// A bounded reader for decompressing streams with individual and total byte caps.
-pub struct DecompressLimitReader<R> {
-    inner: R,
-    max_single_bytes: usize,
-    current_read: usize,
-    exceeded: bool,
-}
-
-impl<R: Read> DecompressLimitReader<R> {
-    pub fn new(inner: R, max_single_bytes: usize) -> Self {
-        Self {
-            inner,
-            max_single_bytes,
-            current_read: 0,
-            exceeded: false,
-        }
-    }
-
-    pub fn bytes_read(&self) -> usize {
-        self.current_read
-    }
-
-    pub fn is_exceeded(&self) -> bool {
-        self.exceeded
-    }
-}
-
-impl<R: Read> Read for DecompressLimitReader<R> {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        if buf.is_empty() {
-            return Ok(0);
-        }
-
-        if self.current_read >= self.max_single_bytes {
-            // Buffer already reached the budget limit.
-            // Probe if the underlying reader actually has more bytes (real overflow),
-            // or if it has reached normal EOF.
-            let mut probe = [0u8; 1];
-            loop {
-                match self.inner.read(&mut probe) {
-                    Ok(0) => {
-                        // Normal EOF: exactly reached limit, no overflow.
-                        return Ok(0);
-                    }
-                    Ok(_) => {
-                        // There are additional bytes beyond budget limit -> truly exceeded.
-                        self.exceeded = true;
-                        return Err(io::Error::new(
-                            io::ErrorKind::UnexpectedEof,
-                            "budget.xml_output_exceeded: decompressed output budget exceeded",
-                        ));
-                    }
-                    Err(ref e) if e.kind() == io::ErrorKind::Interrupted => continue,
-                    Err(e) => return Err(e),
-                }
-            }
-        }
-
-        let remaining = self.max_single_bytes - self.current_read;
-        let to_read = buf.len().min(remaining);
-        loop {
-            match self.inner.read(&mut buf[..to_read]) {
-                Ok(n) => {
-                    self.current_read += n;
-                    return Ok(n);
-                }
-                Err(ref e) if e.kind() == io::ErrorKind::Interrupted => continue,
-                Err(e) => return Err(e),
-            }
-        }
     }
 }

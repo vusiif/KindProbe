@@ -1,56 +1,11 @@
 use std::fs::File;
-use std::io::{Cursor, Read, Write};
+use std::io::{Cursor, Read};
 use std::path::Path;
 use std::time::Instant;
 
 use kindprobe::budget::DetectOptions;
 use kindprobe::model::Identification;
 use kindprobe::{detect_bytes, detect_reader};
-
-// Helper to synthesize CFB Excel
-fn create_cfb_xls(stream_name: &str, biff_version: u16) -> Vec<u8> {
-    let cursor = Cursor::new(Vec::new());
-    let mut comp = cfb::CompoundFile::create(cursor).expect("create cfb");
-    let mut bof = [0u8; 16];
-    bof[0..2].copy_from_slice(&0x0809u16.to_le_bytes());
-    bof[2..4].copy_from_slice(&16u16.to_le_bytes());
-    bof[4..6].copy_from_slice(&biff_version.to_le_bytes());
-    bof[6..8].copy_from_slice(&0x0005u16.to_le_bytes());
-    {
-        let mut stream = comp
-            .create_stream(format!("/{}", stream_name))
-            .expect("create stream");
-        stream.write_all(&bof).expect("write bof");
-        stream.write_all(&[0u8; 64]).expect("write padding");
-    }
-    comp.into_inner().into_inner()
-}
-
-// Helper to synthesize CFB PowerPoint
-fn create_cfb_ppt(has_current_user: bool) -> Vec<u8> {
-    let cursor = Cursor::new(Vec::new());
-    let mut comp = cfb::CompoundFile::create(cursor).expect("create cfb");
-    {
-        let mut ppt_data = vec![0xAAu8; 64];
-        ppt_data[0..2].copy_from_slice(&0x000Fu16.to_le_bytes());
-        ppt_data[2..4].copy_from_slice(&0x03E8u16.to_le_bytes());
-        ppt_data[4..8].copy_from_slice(&56u32.to_le_bytes());
-        let mut stream = comp
-            .create_stream("/PowerPoint Document")
-            .expect("create stream");
-        stream.write_all(&ppt_data).expect("write ppt");
-    }
-    if has_current_user {
-        let mut cu = [0u8; 24];
-        cu[2..4].copy_from_slice(&0x0FF6u16.to_le_bytes());
-        cu[4..8].copy_from_slice(&20u32.to_le_bytes());
-        cu[8..12].copy_from_slice(&20u32.to_le_bytes());
-        cu[12..16].copy_from_slice(&0xE391_C05Fu32.to_le_bytes());
-        let mut user = comp.create_stream("/Current User").expect("create user");
-        user.write_all(&cu).expect("write user");
-    }
-    comp.into_inner().into_inner()
-}
 
 #[test]
 fn test_anti_overfitting_comprehensive_benchmark() {
@@ -349,43 +304,28 @@ fn test_anti_overfitting_comprehensive_benchmark() {
     // =========================================================================
     // Part 5: Diverse Container Real & Synthetic Fixtures
     // =========================================================================
-    println!("\n[5] Diverse Container Parsing (DOCX, Strict DOCX, DOC, XLS, PPT):");
+    println!("\n[5] Diverse Container Parsing (ZIP, CFB):");
     let fixtures_dir = Path::new("fixtures");
     let docx_path = fixtures_dir.join("true_docx.docx");
     let docx_strict_path = fixtures_dir.join("true_docx_strict.docx");
     let doc_path = fixtures_dir.join("true_doc.doc");
+    let zip_path = fixtures_dir.join("plain_zip.zip");
+    let cfb_path = fixtures_dir.join("plain_cfb.cfb");
 
     let mut containers: Vec<(&'static str, Vec<u8>)> = Vec::new();
-    if docx_path.exists() {
-        let mut buf = Vec::new();
-        File::open(&docx_path)
-            .unwrap()
-            .read_to_end(&mut buf)
-            .unwrap();
-        containers.push(("Transitional DOCX", buf));
+    for (desc, path) in [
+        ("Plain ZIP container", zip_path),
+        ("Transitional DOCX (ZIP)", docx_path),
+        ("Strict ISO/IEC 29500 DOCX (ZIP)", docx_strict_path),
+        ("Plain CFB container", cfb_path),
+        ("MS-DOC CFB container", doc_path),
+    ] {
+        if path.exists() {
+            let mut buf = Vec::new();
+            File::open(&path).unwrap().read_to_end(&mut buf).unwrap();
+            containers.push((desc, buf));
+        }
     }
-    if docx_strict_path.exists() {
-        let mut buf = Vec::new();
-        File::open(&docx_strict_path)
-            .unwrap()
-            .read_to_end(&mut buf)
-            .unwrap();
-        containers.push(("Strict ISO/IEC 29500 DOCX", buf));
-    }
-    if doc_path.exists() {
-        let mut buf = Vec::new();
-        File::open(&doc_path)
-            .unwrap()
-            .read_to_end(&mut buf)
-            .unwrap();
-        containers.push(("MS-DOC WordDocument CFB", buf));
-    }
-    containers.push((
-        "MS-XLS Workbook (BIFF8) CFB",
-        create_cfb_xls("Workbook", 0x0600),
-    ));
-    containers.push(("MS-XLS Book (BIFF5) CFB", create_cfb_xls("Book", 0x0500)));
-    containers.push(("MS-PPT PowerPoint CFB", create_cfb_ppt(true)));
 
     let container_iter = 3_000;
     for (desc, buf) in &containers {

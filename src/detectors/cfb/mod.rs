@@ -1,8 +1,3 @@
-pub mod doc;
-pub mod ppt;
-pub mod xls;
-
-use cfb::CompoundFile;
 use std::collections::HashSet;
 use std::io::{self, Read, Seek, SeekFrom};
 
@@ -11,15 +6,14 @@ use crate::model::{
     DetectError, DetectionReport, EvidenceItem, Identification, Inspection, Verification,
     WarningItem,
 };
-pub use doc::verify_cfb_doc;
-pub use ppt::verify_cfb_ppt;
-pub use xls::verify_cfb_xls;
 
 pub const CFB_MAGIC: &[u8] = &[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
 const CFB_MAX_REG_SECTOR: u32 = 0xFFFFFFFA;
+const CFB_ENDOFCHAIN: u32 = 0xFFFFFFFE;
 
 enum CfbPrecheckOutcome {
-    Proceed,
+    Valid(usize),
+    CorruptedOrInvalidChain,
     EntriesExceeded(usize),
     SourceBudgetExceeded,
 }
@@ -109,9 +103,94 @@ fn resolve_cfb_fat_sector<R: Read + Seek>(
     Ok(None)
 }
 
-/// Pre-validates MS-CFB directory entry count and sector chain capacity before `CompoundFile::open`
-/// materializes the entire directory tree in memory.
-fn precheck_cfb_directory_budget<R: Read + Seek>(
+enum FatStep {
+    Next(u32),
+    Corrupted,
+    BudgetExceeded,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn next_fat_sector<R: Read + Seek>(
+    reader: &mut BudgetReader<R>,
+    header: &[u8; 512],
+    sector_size: usize,
+    sector_id: u32,
+    fat_buf: &mut [u8],
+    difat_buf: &mut [u8],
+    cached_fat_sector: &mut Option<u32>,
+) -> Result<FatStep, DetectError> {
+    let fat_entries_per_sector = sector_size / 4;
+    let fat_idx = (sector_id as usize) / fat_entries_per_sector;
+    let slot_idx = (sector_id as usize) % fat_entries_per_sector;
+    let Some(fat_sector_id) =
+        resolve_cfb_fat_sector(reader, header, sector_size, fat_idx, difat_buf)?
+    else {
+        return Ok(if reader.is_budget_exceeded() {
+            FatStep::BudgetExceeded
+        } else {
+            FatStep::Corrupted
+        });
+    };
+    if fat_sector_id > CFB_MAX_REG_SECTOR {
+        return Ok(FatStep::Corrupted);
+    }
+    if *cached_fat_sector != Some(fat_sector_id) {
+        if !read_cfb_sector(reader, fat_sector_id, fat_buf)? {
+            return Ok(if reader.is_budget_exceeded() {
+                FatStep::BudgetExceeded
+            } else {
+                FatStep::Corrupted
+            });
+        }
+        *cached_fat_sector = Some(fat_sector_id);
+    }
+    let off = slot_idx * 4;
+    Ok(FatStep::Next(u32::from_le_bytes([
+        fat_buf[off],
+        fat_buf[off + 1],
+        fat_buf[off + 2],
+        fat_buf[off + 3],
+    ])))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn validate_stream_fat_chain<R: Read + Seek>(
+    reader: &mut BudgetReader<R>,
+    header: &[u8; 512],
+    sector_size: usize,
+    start_sector: u32,
+    fat_buf: &mut [u8],
+    difat_buf: &mut [u8],
+    cached_fat_sector: &mut Option<u32>,
+) -> Result<FatStep, DetectError> {
+    const MAX_STREAM_CHAIN_CHECK_HOPS: usize = 4096;
+    let mut visited = HashSet::new();
+    let mut cur = start_sector;
+    for _ in 0..MAX_STREAM_CHAIN_CHECK_HOPS {
+        if cur == CFB_ENDOFCHAIN {
+            return Ok(FatStep::Next(CFB_ENDOFCHAIN));
+        }
+        if cur > CFB_MAX_REG_SECTOR || !visited.insert(cur) {
+            return Ok(FatStep::Corrupted);
+        }
+        match next_fat_sector(
+            reader,
+            header,
+            sector_size,
+            cur,
+            fat_buf,
+            difat_buf,
+            cached_fat_sector,
+        )? {
+            FatStep::Next(next) => cur = next,
+            other => return Ok(other),
+        }
+    }
+    Ok(FatStep::Next(CFB_ENDOFCHAIN))
+}
+
+/// Validates MS-CFB header and directory sector chain within bounded entries and read budgets.
+fn validate_cfb_container<R: Read + Seek>(
     reader: &mut BudgetReader<R>,
     max_entries: usize,
 ) -> Result<CfbPrecheckOutcome, DetectError> {
@@ -128,21 +207,30 @@ fn precheck_cfb_directory_budget<R: Read + Seek>(
             return Ok(CfbPrecheckOutcome::SourceBudgetExceeded);
         }
         if e.kind() == io::ErrorKind::UnexpectedEof {
-            let _ = reader.seek(SeekFrom::Start(0));
-            return Ok(CfbPrecheckOutcome::Proceed);
+            return Ok(CfbPrecheckOutcome::CorruptedOrInvalidChain);
         }
         return Err(DetectError::Io(e));
     }
 
+    if !header.starts_with(CFB_MAGIC) {
+        return Ok(CfbPrecheckOutcome::CorruptedOrInvalidChain);
+    }
+
+    let major_version = u16::from_le_bytes([header[26], header[27]]);
+    let byte_order = u16::from_le_bytes([header[28], header[29]]);
     let sector_shift = u16::from_le_bytes([header[30], header[31]]);
+    if byte_order != 0xFFFE || !matches!(major_version, 3 | 4) {
+        return Ok(CfbPrecheckOutcome::CorruptedOrInvalidChain);
+    }
+
     let (sector_size, entries_per_sector) = match sector_shift {
         9 => (512usize, 4usize),
         12 => (4096usize, 32usize),
-        _ => {
-            reader.seek(SeekFrom::Start(0)).map_err(DetectError::Io)?;
-            return Ok(CfbPrecheckOutcome::Proceed);
-        }
+        _ => return Ok(CfbPrecheckOutcome::CorruptedOrInvalidChain),
     };
+
+    let mini_stream_cutoff =
+        u32::from_le_bytes([header[56], header[57], header[58], header[59]]) as u64;
 
     let max_dir_sectors = max_entries
         .div_ceil(entries_per_sector)
@@ -155,17 +243,23 @@ fn precheck_cfb_directory_budget<R: Read + Seek>(
     }
 
     let mut cur_dir_sector = u32::from_le_bytes([header[48], header[49], header[50], header[51]]);
+    if cur_dir_sector > CFB_MAX_REG_SECTOR {
+        return Ok(CfbPrecheckOutcome::CorruptedOrInvalidChain);
+    }
+
     let mut active_entries = 0usize;
     let mut visited_dir_sectors = HashSet::new();
     let mut dir_buf = vec![0u8; sector_size];
     let mut fat_buf = vec![0u8; sector_size];
     let mut difat_buf = vec![0u8; sector_size];
     let mut cached_fat_sector: Option<u32> = None;
-    let fat_entries_per_sector = sector_size / 4;
 
     for sector_step in 0..=max_dir_sectors {
-        if cur_dir_sector > CFB_MAX_REG_SECTOR {
+        if cur_dir_sector == CFB_ENDOFCHAIN {
             break;
+        }
+        if cur_dir_sector > CFB_MAX_REG_SECTOR {
+            return Ok(CfbPrecheckOutcome::CorruptedOrInvalidChain);
         }
         if sector_step == max_dir_sectors {
             return Ok(CfbPrecheckOutcome::EntriesExceeded(
@@ -173,13 +267,13 @@ fn precheck_cfb_directory_budget<R: Read + Seek>(
             ));
         }
         if !visited_dir_sectors.insert(cur_dir_sector) {
-            break;
+            return Ok(CfbPrecheckOutcome::CorruptedOrInvalidChain);
         }
         if !read_cfb_sector(reader, cur_dir_sector, &mut dir_buf)? {
             if reader.is_budget_exceeded() {
                 return Ok(CfbPrecheckOutcome::SourceBudgetExceeded);
             }
-            break;
+            return Ok(CfbPrecheckOutcome::CorruptedOrInvalidChain);
         }
 
         for chunk in dir_buf.as_chunks::<128>().0 {
@@ -192,48 +286,68 @@ fn precheck_cfb_directory_budget<R: Read + Seek>(
             }
         }
 
-        let fat_idx = (cur_dir_sector as usize) / fat_entries_per_sector;
-        let slot_idx = (cur_dir_sector as usize) % fat_entries_per_sector;
-        let Some(fat_sector_id) =
-            resolve_cfb_fat_sector(reader, &header, sector_size, fat_idx, &mut difat_buf)?
-        else {
-            if reader.is_budget_exceeded() {
-                return Ok(CfbPrecheckOutcome::SourceBudgetExceeded);
-            }
-            break;
-        };
-        if fat_sector_id > CFB_MAX_REG_SECTOR {
-            break;
-        }
-        if cached_fat_sector != Some(fat_sector_id) {
-            if !read_cfb_sector(reader, fat_sector_id, &mut fat_buf)? {
-                if reader.is_budget_exceeded() {
-                    return Ok(CfbPrecheckOutcome::SourceBudgetExceeded);
+        for chunk in dir_buf.as_chunks::<128>().0 {
+            let obj_type = chunk[66];
+            if matches!(obj_type, 2 | 5) {
+                let start_sec =
+                    u32::from_le_bytes([chunk[116], chunk[117], chunk[118], chunk[119]]);
+                let stream_size = if major_version == 3 {
+                    u32::from_le_bytes([chunk[120], chunk[121], chunk[122], chunk[123]]) as u64
+                } else {
+                    u64::from_le_bytes([
+                        chunk[120], chunk[121], chunk[122], chunk[123], chunk[124], chunk[125],
+                        chunk[126], chunk[127],
+                    ])
+                };
+                if (obj_type == 5 && stream_size > 0 && start_sec <= CFB_MAX_REG_SECTOR)
+                    || (obj_type == 2
+                        && stream_size >= mini_stream_cutoff
+                        && start_sec != CFB_ENDOFCHAIN)
+                {
+                    match validate_stream_fat_chain(
+                        reader,
+                        &header,
+                        sector_size,
+                        start_sec,
+                        &mut fat_buf,
+                        &mut difat_buf,
+                        &mut cached_fat_sector,
+                    )? {
+                        FatStep::Next(_) => {}
+                        FatStep::Corrupted => {
+                            return Ok(CfbPrecheckOutcome::CorruptedOrInvalidChain);
+                        }
+                        FatStep::BudgetExceeded => {
+                            return Ok(CfbPrecheckOutcome::SourceBudgetExceeded);
+                        }
+                    }
                 }
-                break;
             }
-            cached_fat_sector = Some(fat_sector_id);
         }
-        let off = slot_idx * 4;
-        cur_dir_sector = u32::from_le_bytes([
-            fat_buf[off],
-            fat_buf[off + 1],
-            fat_buf[off + 2],
-            fat_buf[off + 3],
-        ]);
+
+        match next_fat_sector(
+            reader,
+            &header,
+            sector_size,
+            cur_dir_sector,
+            &mut fat_buf,
+            &mut difat_buf,
+            &mut cached_fat_sector,
+        )? {
+            FatStep::Next(next) => cur_dir_sector = next,
+            FatStep::Corrupted => return Ok(CfbPrecheckOutcome::CorruptedOrInvalidChain),
+            FatStep::BudgetExceeded => return Ok(CfbPrecheckOutcome::SourceBudgetExceeded),
+        }
     }
 
-    if let Err(e) = reader.seek(SeekFrom::Start(0)) {
-        if reader.is_budget_exceeded() {
-            return Ok(CfbPrecheckOutcome::SourceBudgetExceeded);
-        }
-        return Err(DetectError::Io(e));
+    if active_entries == 0 {
+        return Ok(CfbPrecheckOutcome::CorruptedOrInvalidChain);
     }
 
-    Ok(CfbPrecheckOutcome::Proceed)
+    Ok(CfbPrecheckOutcome::Valid(active_entries))
 }
 
-/// Detects CFB compound file structure and specific formats (DOC, XLS, PPT).
+/// Detects MS-CFB compound file containers without subtype-specific stream parsing.
 pub fn detect_cfb<R: Read + Seek>(
     reader: &mut BudgetReader<R>,
     options: &DetectOptions,
@@ -252,8 +366,20 @@ pub fn detect_cfb<R: Read + Seek>(
         candidates: None,
     };
 
-    match precheck_cfb_directory_budget(reader, options.max_entries)? {
-        CfbPrecheckOutcome::Proceed => {}
+    match validate_cfb_container(reader, options.max_entries)? {
+        CfbPrecheckOutcome::Valid(entries_count) => {
+            report.identification = Identification::Format;
+            report.format_id = Some("cfb".to_string());
+            report.stats.entries_inspected = entries_count;
+            report.evidence.push(EvidenceItem::new("cfb.directory"));
+        }
+        CfbPrecheckOutcome::CorruptedOrInvalidChain => {
+            report.inspection = Inspection::Limited;
+            report.warnings.push(WarningItem::new(
+                "cfb.corrupted_or_invalid_chain",
+                "Failed to validate compound document header or directory chain",
+            ));
+        }
         CfbPrecheckOutcome::EntriesExceeded(entries_count) => {
             report.stats.entries_inspected = entries_count;
             report.inspection = Inspection::Limited;
@@ -264,7 +390,6 @@ pub fn detect_cfb<R: Read + Seek>(
                     entries_count, options.max_entries
                 ),
             ));
-            return Ok(report);
         }
         CfbPrecheckOutcome::SourceBudgetExceeded => {
             report.inspection = Inspection::Limited;
@@ -272,149 +397,9 @@ pub fn detect_cfb<R: Read + Seek>(
                 "budget.source_read_exceeded",
                 "Total source read budget exceeded during detection",
             ));
-            return Ok(report);
         }
     }
 
-    let budget_handle = reader.budget_exceeded_handle();
-    let mut comp = match CompoundFile::open(&mut *reader) {
-        Ok(c) => c,
-        Err(e) => {
-            if budget_handle.load(std::sync::atomic::Ordering::Relaxed) {
-                report.inspection = Inspection::Limited;
-                report.warnings.push(WarningItem::new(
-                    "budget.source_read_exceeded",
-                    "Total source read budget exceeded during detection",
-                ));
-                return Ok(report);
-            }
-            if e.kind() == io::ErrorKind::InvalidData || e.kind() == io::ErrorKind::UnexpectedEof {
-                report.inspection = Inspection::Limited;
-                report.warnings.push(WarningItem::new(
-                    "cfb.corrupted_or_invalid_chain",
-                    format!("Failed to open compound document: {}", e),
-                ));
-                return Ok(report);
-            }
-            return Err(DetectError::Io(e));
-        }
-    };
-
-    report.evidence.push(EvidenceItem::new("cfb.directory"));
-
-    // Check CFB entries budget and discover root streams in a single walk pass
-    let mut entries_count = 0;
-    let mut word_doc = None::<(std::borrow::Cow<'static, std::path::Path>, u64)>;
-    let mut xls_doc = None::<(std::borrow::Cow<'static, std::path::Path>, u64)>;
-    let mut ppt_doc = None::<(std::borrow::Cow<'static, std::path::Path>, u64)>;
-    let mut table_0 = None::<std::borrow::Cow<'static, std::path::Path>>;
-    let mut table_1 = None::<std::borrow::Cow<'static, std::path::Path>>;
-    let mut has_current_user = false;
-
-    for entry in comp.walk() {
-        entries_count += 1;
-        if entries_count > options.max_entries {
-            report.stats.entries_inspected = entries_count;
-            report.inspection = Inspection::Limited;
-            report.warnings.push(WarningItem::new(
-                "budget.entries_exceeded",
-                format!(
-                    "CFB entry count ({}) exceeded budget limit ({})",
-                    entries_count, options.max_entries
-                ),
-            ));
-            return Ok(report);
-        }
-
-        if entry.is_stream() && entry.path().parent() == Some(std::path::Path::new("/")) {
-            let name = entry.name();
-            if name == "WordDocument" {
-                word_doc = Some((
-                    std::borrow::Cow::Borrowed(std::path::Path::new("/WordDocument")),
-                    entry.len(),
-                ));
-            } else if name.eq_ignore_ascii_case("WordDocument") {
-                word_doc = Some((
-                    std::borrow::Cow::Owned(entry.path().to_path_buf()),
-                    entry.len(),
-                ));
-            } else if name == "Workbook" {
-                xls_doc = Some((
-                    std::borrow::Cow::Borrowed(std::path::Path::new("/Workbook")),
-                    entry.len(),
-                ));
-            } else if name == "Book" {
-                xls_doc = Some((
-                    std::borrow::Cow::Borrowed(std::path::Path::new("/Book")),
-                    entry.len(),
-                ));
-            } else if name.eq_ignore_ascii_case("Workbook") || name.eq_ignore_ascii_case("Book") {
-                xls_doc = Some((
-                    std::borrow::Cow::Owned(entry.path().to_path_buf()),
-                    entry.len(),
-                ));
-            } else if name == "PowerPoint Document" {
-                ppt_doc = Some((
-                    std::borrow::Cow::Borrowed(std::path::Path::new("/PowerPoint Document")),
-                    entry.len(),
-                ));
-            } else if name.eq_ignore_ascii_case("PowerPoint Document") {
-                ppt_doc = Some((
-                    std::borrow::Cow::Owned(entry.path().to_path_buf()),
-                    entry.len(),
-                ));
-            } else if name.eq_ignore_ascii_case("Current User") {
-                has_current_user = true;
-            } else if name == "0Table" {
-                table_0 = Some(std::borrow::Cow::Borrowed(std::path::Path::new("/0Table")));
-            } else if name.eq_ignore_ascii_case("0Table") {
-                table_0 = Some(std::borrow::Cow::Owned(entry.path().to_path_buf()));
-            } else if name == "1Table" {
-                table_1 = Some(std::borrow::Cow::Borrowed(std::path::Path::new("/1Table")));
-            } else if name.eq_ignore_ascii_case("1Table") {
-                table_1 = Some(std::borrow::Cow::Owned(entry.path().to_path_buf()));
-            }
-        }
-    }
-    report.stats.entries_inspected = entries_count;
-
-    // 1. Try Word Document verification if WordDocument stream exists
-    if let Some((path, len)) = word_doc {
-        if verify_cfb_doc(
-            &mut comp,
-            &path,
-            len,
-            table_0.as_deref(),
-            table_1.as_deref(),
-            &budget_handle,
-            &mut report,
-        )? {
-            return Ok(report);
-        }
-    }
-
-    // 2. Try Excel Workbook verification if Workbook/Book stream exists
-    if let Some((path, len)) = xls_doc {
-        if verify_cfb_xls(&mut comp, &path, len, &budget_handle, &mut report)? {
-            return Ok(report);
-        }
-    }
-
-    // 3. Try PowerPoint verification if PowerPoint Document stream exists
-    if let Some((path, len)) = ppt_doc {
-        if verify_cfb_ppt(
-            &mut comp,
-            &path,
-            len,
-            has_current_user,
-            &budget_handle,
-            &mut report,
-        )? {
-            return Ok(report);
-        }
-    }
-
-    // If no specific office format confirmed, report remains ContainerOnly (CFB)
     Ok(report)
 }
 

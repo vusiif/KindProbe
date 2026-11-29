@@ -151,10 +151,10 @@ fn test_detect_path_and_reader_core_container_parity() {
 
     let options = DetectOptions::default();
 
-    // 1. DOCX via detect_path_core
+    // 1. ZIP (collapsed from DOCX) via detect_path_core
     let docx_core =
         detect_path_core(Path::new("fixtures/true_docx.docx"), &options).expect("docx path core");
-    assert_eq!(docx_core.format_id, Some("docx"));
+    assert_eq!(docx_core.format_id, Some("zip"));
     assert_eq!(docx_core.container_id, Some("zip"));
 
     // 2. PNG via detect_path_core + detect_reader_core

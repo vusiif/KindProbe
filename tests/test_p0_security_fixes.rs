@@ -127,12 +127,12 @@ fn test_p0_3_slice_budget_consistency() {
 fn test_p0_4_container_detect_path_and_reader_parity() {
     let options = DetectOptions::default();
 
-    // Fixture is actually DOCX
+    // Fixture is a valid ZIP container (collapsed from DOCX)
     let docx_path = Path::new("fixtures/true_docx.docx");
     let rep_path = detect_path(docx_path, &options).expect("Detection must succeed");
 
     assert_eq!(rep_path.identification, Identification::Format);
-    assert_eq!(rep_path.format_id.as_deref(), Some("docx"));
+    assert_eq!(rep_path.format_id.as_deref(), Some("zip"));
 
     // Test with detect_reader where path is not available
     let file_bytes = std::fs::read(docx_path).expect("Read fixture");
@@ -140,5 +140,5 @@ fn test_p0_4_container_detect_path_and_reader_parity() {
     let rep_reader = detect_reader(&mut cursor, &options).expect("Reader detect");
 
     assert_eq!(rep_reader.identification, Identification::Format);
-    assert_eq!(rep_reader.format_id.as_deref(), Some("docx"));
+    assert_eq!(rep_reader.format_id.as_deref(), Some("zip"));
 }

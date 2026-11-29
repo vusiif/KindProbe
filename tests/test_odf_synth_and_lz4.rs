@@ -1,9 +1,6 @@
 use kindprobe::budget::DetectOptions;
 use kindprobe::detect_bytes;
-use kindprobe::model::{Identification, Verification};
-use std::io::{Cursor, Write};
-use zip::write::SimpleFileOptions;
-use zip::ZipWriter;
+use kindprobe::model::Identification;
 
 #[test]
 fn test_detect_audio_synth_and_db() {
@@ -119,46 +116,4 @@ fn test_detect_images_and_rom_patches() {
     let rep_bps = detect_bytes(&bps, &opts).expect("detect bps");
     assert_eq!(rep_bps.format_id.as_deref(), Some("bps"));
     assert_eq!(rep_bps.category, "rom");
-}
-
-#[test]
-fn test_detect_odg_and_kmz() {
-    let opts = DetectOptions::default();
-    let zip_opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
-
-    // 1. OpenDocument Graphics (ODG)
-    let cursor = Cursor::new(Vec::new());
-    let mut zip_odg = ZipWriter::new(cursor);
-    zip_odg
-        .start_file("mimetype", zip_opts)
-        .expect("start mimetype");
-    zip_odg
-        .write_all(b"application/vnd.oasis.opendocument.graphics")
-        .expect("write mimetype");
-    let odg_data = zip_odg.finish().expect("finish odg").into_inner();
-
-    let rep_odg = detect_bytes(&odg_data, &opts).expect("detect odg");
-    assert_eq!(rep_odg.identification, Identification::Format);
-    assert_eq!(rep_odg.format_id.as_deref(), Some("odg"));
-    assert_eq!(rep_odg.category, "document");
-    assert_eq!(rep_odg.container_id.as_deref(), Some("zip"));
-    assert_eq!(rep_odg.verification, Verification::Structure);
-
-    // 2. Keyhole Markup Language Zipped (KMZ)
-    let cursor = Cursor::new(Vec::new());
-    let mut zip_kmz = ZipWriter::new(cursor);
-    zip_kmz
-        .start_file("doc.kml", zip_opts)
-        .expect("start doc.kml");
-    zip_kmz
-        .write_all(b"<kml xmlns=\"http://www.opengis.net/kml/2.2\"></kml>")
-        .expect("write kml");
-    let kmz_data = zip_kmz.finish().expect("finish kmz").into_inner();
-
-    let rep_kmz = detect_bytes(&kmz_data, &opts).expect("detect kmz");
-    assert_eq!(rep_kmz.identification, Identification::Format);
-    assert_eq!(rep_kmz.format_id.as_deref(), Some("kmz"));
-    assert_eq!(rep_kmz.category, "geospatial");
-    assert_eq!(rep_kmz.container_id.as_deref(), Some("zip"));
-    assert_eq!(rep_kmz.verification, Verification::Structure);
 }

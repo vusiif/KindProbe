@@ -1,8 +1,6 @@
 use kindprobe::budget::DetectOptions;
 use kindprobe::{detect_bytes, detect_bytes_core, Identification};
-use std::io::{Cursor, Write};
-use zip::write::SimpleFileOptions;
-use zip::{CompressionMethod, ZipWriter};
+use std::io::Cursor;
 
 fn assert_both_paths(data: &[u8], expected_fmt: &str) {
     let opts = DetectOptions::default();
@@ -60,17 +58,6 @@ fn test_active_raw_scientific_asar_ova_and_npz() {
     ova[..ovf_name.len()].copy_from_slice(ovf_name);
     ova[257..263].copy_from_slice(b"ustar\0");
     assert_both_paths(&ova, "ova");
-
-    // NPZ (ZIP containing .npy)
-    let mut buf = Cursor::new(Vec::new());
-    {
-        let mut zw = ZipWriter::new(&mut buf);
-        let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
-        zw.start_file("weights.npy", opts).expect("start");
-        zw.write_all(npy).expect("write");
-        zw.finish().expect("finish");
-    }
-    assert_both_paths(&buf.into_inner(), "npz");
 }
 
 #[test]
@@ -358,36 +345,8 @@ fn test_round8_pf_jsonl_rss_atom_opml_xslt_xsd_clj_erl_nim() {
 }
 
 #[test]
-fn test_round9_crx_whl_vsix_nupkg_xpi_tfstate_ris_bib_fs() {
+fn test_round9_crx_tfstate_ris_bib_fs() {
     assert_both_paths(b"Cr24\x03\x00\x00\x00\x10\x00\x00\x00", "crx");
-
-    let make_zip = |entries: &[(&str, &[u8])]| -> Vec<u8> {
-        let mut buf = Cursor::new(Vec::new());
-        {
-            let mut zw = ZipWriter::new(&mut buf);
-            let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
-            for (name, data) in entries {
-                zw.start_file(*name, opts).expect("start");
-                zw.write_all(data).expect("write");
-            }
-            zw.finish().expect("finish");
-        }
-        buf.into_inner()
-    };
-
-    assert_both_paths(
-        &make_zip(&[("demo-1.0.dist-info/WHEEL", b"Wheel-Version: 1.0\n")]),
-        "whl",
-    );
-    assert_both_paths(
-        &make_zip(&[("extension.vsixmanifest", b"<PackageManifest/>")]),
-        "vsix",
-    );
-    assert_both_paths(
-        &make_zip(&[("KindProbe.nuspec", b"<package><metadata/></package>")]),
-        "nupkg",
-    );
-    assert_both_paths(&make_zip(&[("install.rdf", b"<RDF/>")]), "xpi");
 
     assert_both_paths(
         br#"{"version":4,"terraform_version":"1.8.0","resources":[{"mode":"managed","type":"aws_s3_bucket"}]}"#,
@@ -548,17 +507,7 @@ fn test_round13_typ_mdx_mojo_bzl_just_lean_kdl_ron() {
 }
 
 #[test]
-fn test_round14_msix_json5_gherkin_cypher_sparql_wkt_d_caddy() {
-    let mut buf = Cursor::new(Vec::new());
-    {
-        let mut zw = ZipWriter::new(&mut buf);
-        let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
-        zw.start_file("AppxManifest.xml", opts).expect("start");
-        zw.write_all(b"<Package/>").expect("write");
-        zw.finish().expect("finish");
-    }
-    assert_both_paths(&buf.into_inner(), "msix");
-
+fn test_round14_json5_gherkin_cypher_sparql_wkt_d_caddy() {
     assert_both_paths(
         b"{\n  // JSON5 config\n  name: 'kindprobe',\n  enabled: true,\n}\n",
         "json5",
@@ -1270,23 +1219,6 @@ fn test_modern_ai_models_and_pst() {
     // Outlook PST / OST
     let pst = b"!BDN\x00\x00\x00\x00SM\x13\x00\x01\x01\x00\x00";
     assert_both_paths(pst, "pst");
-}
-
-#[test]
-fn test_modern_aab_zip_package() {
-    let mut buf = Cursor::new(Vec::new());
-    {
-        let mut zw = ZipWriter::new(&mut buf);
-        let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
-        zw.start_file("BundleConfig.pb", opts).expect("start");
-        zw.write_all(b"\x0a\x051.0.0").expect("write");
-        zw.start_file("base/manifest/AndroidManifest.xml", opts)
-            .expect("start2");
-        zw.write_all(b"\x03\x00\x08\x00").expect("write2");
-        zw.finish().expect("finish");
-    }
-    let bytes = buf.into_inner();
-    assert_both_paths(&bytes, "aab");
 }
 
 #[test]

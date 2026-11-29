@@ -171,27 +171,28 @@ fn test_cli_exit_codes_and_envelopes_full_coverage() {
     assert!(env.error.message.contains("multiple file arguments"));
 
     // 3. Exit code 3: Format not confirmed / container only / inspection limited
-    // fake_docx_zip.zip: container_only -> exit code 3
+    // cfb_cyclic_chain.doc: container_only + limited -> exit code 3
     let output = Command::new(BIN_PATH)
         .arg("--json")
-        .arg("fixtures/fake_docx_zip.zip")
+        .arg("fixtures/cfb_cyclic_chain.doc")
         .output()
-        .expect("run fake_docx_zip");
+        .expect("run cfb_cyclic_chain");
     assert_eq!(output.status.code(), Some(3));
     let stdout = String::from_utf8_lossy(&output.stdout);
     let report: DetectionReport = serde_json::from_str(stdout.trim())
         .expect("must deserialize full DetectionReport on exit code 3 (container_only)");
     assert_eq!(report.schema_version, 1);
     assert_eq!(report.identification, Identification::ContainerOnly);
-    assert_eq!(report.container_id.as_deref(), Some("zip"));
+    assert_eq!(report.container_id.as_deref(), Some("cfb"));
     assert_eq!(report.format_id, None);
+    assert_eq!(report.inspection, Inspection::Limited);
 
-    // budget_xml_deep.docx: limited inspection -> exit code 3
+    // truncated_zip.zip: limited inspection -> exit code 3
     let output = Command::new(BIN_PATH)
         .arg("--json")
-        .arg("fixtures/budget_xml_deep.docx")
+        .arg("fixtures/truncated_zip.zip")
         .output()
-        .expect("run budget_xml_deep");
+        .expect("run truncated_zip");
     assert_eq!(output.status.code(), Some(3));
     let stdout = String::from_utf8_lossy(&output.stdout);
     let report: DetectionReport = serde_json::from_str(stdout.trim())
@@ -292,7 +293,7 @@ fn test_dedicated_interactive_console_behavior() {
     let test_cases = [
         (&["fixtures/valid_png.png"][..], 0),
         (&["--unknown-flag-xyz"][..], 2),
-        (&["fixtures/budget_xml_deep.docx"][..], 3),
+        (&["fixtures/cfb_cyclic_chain.doc"][..], 3),
         (&["fixtures/does_not_exist_xyz.bin"][..], 4),
     ];
     for (args, expected_code) in test_cases {
@@ -529,25 +530,25 @@ fn test_cli_bilingual_success_and_container_reports() {
     // 3. Container-only in English
     let output = Command::new(BIN_PATH)
         .env("LC_ALL", "C")
-        .arg("fixtures/fake_docx_zip.zip")
+        .arg("fixtures/cfb_cyclic_chain.doc")
         .output()
         .expect("run en container");
     assert_eq!(output.status.code(), Some(3));
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("Identification: ContainerOnly (none)"));
-    assert!(stdout.contains("Container: zip"));
+    assert!(stdout.contains("Container: cfb"));
     assert!(stdout.contains("Category: container"));
 
     // 4. Container-only in Chinese
     let output = Command::new(BIN_PATH)
         .env("LC_ALL", "zh_CN.UTF-8")
-        .arg("fixtures/fake_docx_zip.zip")
+        .arg("fixtures/cfb_cyclic_chain.doc")
         .output()
         .expect("run zh container");
     assert_eq!(output.status.code(), Some(3));
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("识别结果: 仅识别容器 (none)"));
-    assert!(stdout.contains("容器: zip"));
+    assert!(stdout.contains("容器: cfb"));
     assert!(stdout.contains("类别: 容器"));
 }
 

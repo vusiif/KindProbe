@@ -1,7 +1,5 @@
 pub mod bzip2;
-pub mod crc32;
 pub mod gzip;
-pub mod nested;
 pub mod rar;
 pub mod sevenz;
 pub mod tar;
@@ -9,7 +7,6 @@ pub mod xz_zstd;
 
 use bzip2::{probe_bzip2, probe_bzip2_core, Bzip2Match};
 use gzip::{probe_gzip, probe_gzip_core, GzipMatch};
-use nested::{probe_nested_gzip, probe_nested_gzip_core};
 use rar::{
     make_rar4_core, make_rar4_report, make_rar5_core, make_rar5_report, probe_rar, RarProbeResult,
 };
@@ -36,8 +33,8 @@ pub enum ArchiveMatch {
 pub fn probe_archive_signatures_core(header: &[u8]) -> ArchiveMatchCore {
     // 1. 7z
     match probe_sevenz(header) {
-        SevenZProbeResult::Confirmed { has_start_header } => {
-            return ArchiveMatchCore::Confirmed(make_sevenz_core(has_start_header));
+        SevenZProbeResult::Confirmed => {
+            return ArchiveMatchCore::Confirmed(make_sevenz_core());
         }
         SevenZProbeResult::Truncated => return ArchiveMatchCore::Truncated("7z"),
         SevenZProbeResult::None => (),
@@ -55,10 +52,7 @@ pub fn probe_archive_signatures_core(header: &[u8]) -> ArchiveMatchCore {
         RarProbeResult::None => (),
     }
 
-    // 3. Nested tar.gz or standalone Gzip
-    if let Some(nested_core) = probe_nested_gzip_core(header) {
-        return ArchiveMatchCore::Confirmed(nested_core);
-    }
+    // 3. Gzip
     if header.len() < 2 && !header.is_empty() && header[0] == 0x1F {
         return ArchiveMatchCore::Truncated("gzip");
     }
@@ -103,8 +97,8 @@ pub fn probe_archive_signatures_core(header: &[u8]) -> ArchiveMatchCore {
 pub fn probe_archive_signatures(header: &[u8]) -> ArchiveMatch {
     // 1. 7z
     match probe_sevenz(header) {
-        SevenZProbeResult::Confirmed { has_start_header } => {
-            return ArchiveMatch::Confirmed(Box::new(make_sevenz_report(has_start_header)))
+        SevenZProbeResult::Confirmed => {
+            return ArchiveMatch::Confirmed(Box::new(make_sevenz_report()))
         }
         SevenZProbeResult::Truncated => return ArchiveMatch::Truncated("7z".to_string()),
         SevenZProbeResult::None => (),
@@ -122,10 +116,7 @@ pub fn probe_archive_signatures(header: &[u8]) -> ArchiveMatch {
         RarProbeResult::None => (),
     }
 
-    // 3. Nested tar.gz or standalone Gzip
-    if let Some(nested_rep) = probe_nested_gzip(header) {
-        return ArchiveMatch::Confirmed(Box::new(nested_rep));
-    }
+    // 3. Gzip
     match probe_gzip(header) {
         GzipMatch::Confirmed(rep) => return ArchiveMatch::Confirmed(rep),
         GzipMatch::Truncated(fmt) => return ArchiveMatch::Truncated(fmt),

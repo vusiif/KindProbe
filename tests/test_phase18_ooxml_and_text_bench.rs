@@ -1,67 +1,64 @@
-use std::io::{Cursor, Write};
 use std::time::Instant;
 
 use kindprobe::{detect_bytes, DetectOptions, Identification};
-use zip::write::SimpleFileOptions;
-use zip::{CompressionMethod, ZipWriter};
 
-fn build_zip_bytes(entries: &[(&str, &[u8], CompressionMethod)]) -> Vec<u8> {
-    let mut buf = Cursor::new(Vec::new());
-    {
-        let mut zw = ZipWriter::new(&mut buf);
-        for &(name, data, method) in entries {
-            let opts = SimpleFileOptions::default().compression_method(method);
-            zw.start_file(name, opts).expect("start_file");
-            zw.write_all(data).expect("write_all");
-        }
-        zw.finish().expect("finish");
+fn build_stored_zip(entry_count: usize) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut cd = Vec::new();
+    let payload = b"dummy-payload-0123456789abcdef";
+
+    for i in 0..entry_count {
+        let local_offset = out.len() as u32;
+        let name = format!("part_{:03}.bin", i);
+        let name_bytes = name.as_bytes();
+        let name_len = name_bytes.len() as u16;
+        let data_len = payload.len() as u32;
+
+        out.extend_from_slice(b"PK\x03\x04");
+        out.extend_from_slice(&20u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u32.to_le_bytes());
+        out.extend_from_slice(&0u32.to_le_bytes());
+        out.extend_from_slice(&data_len.to_le_bytes());
+        out.extend_from_slice(&data_len.to_le_bytes());
+        out.extend_from_slice(&name_len.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(name_bytes);
+        out.extend_from_slice(payload);
+
+        cd.extend_from_slice(b"PK\x01\x02");
+        cd.extend_from_slice(&20u16.to_le_bytes());
+        cd.extend_from_slice(&20u16.to_le_bytes());
+        cd.extend_from_slice(&0u16.to_le_bytes());
+        cd.extend_from_slice(&0u16.to_le_bytes());
+        cd.extend_from_slice(&0u32.to_le_bytes());
+        cd.extend_from_slice(&0u32.to_le_bytes());
+        cd.extend_from_slice(&data_len.to_le_bytes());
+        cd.extend_from_slice(&data_len.to_le_bytes());
+        cd.extend_from_slice(&name_len.to_le_bytes());
+        cd.extend_from_slice(&0u16.to_le_bytes());
+        cd.extend_from_slice(&0u16.to_le_bytes());
+        cd.extend_from_slice(&0u32.to_le_bytes());
+        cd.extend_from_slice(&0u32.to_le_bytes());
+        cd.extend_from_slice(&local_offset.to_le_bytes());
+        cd.extend_from_slice(name_bytes);
     }
-    buf.into_inner()
-}
 
-fn build_ooxml_sample(
-    rel_target: &str,
-    content_type: &str,
-    main_xml: &[u8],
-    extra_entries: usize,
-    method: CompressionMethod,
-) -> Vec<u8> {
-    let rels = format!(
-        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="{}"/>
-</Relationships>"#,
-        rel_target
-    );
-    let ct = format!(
-        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-  <Default Extension="xml" ContentType="application/xml"/>
-  <Override PartName="/{}" ContentType="{}"/>
-</Types>"#,
-        rel_target, content_type
-    );
+    let cd_offset = out.len() as u32;
+    let cd_size = cd.len() as u32;
+    let count = entry_count as u16;
+    out.extend_from_slice(&cd);
 
-    let mut buf = Cursor::new(Vec::new());
-    {
-        let mut zw = ZipWriter::new(&mut buf);
-        let opts = SimpleFileOptions::default().compression_method(method);
-        zw.start_file("_rels/.rels", opts).expect("rels");
-        zw.write_all(rels.as_bytes()).expect("rels write");
-        zw.start_file("[Content_Types].xml", opts).expect("ct");
-        zw.write_all(ct.as_bytes()).expect("ct write");
-        zw.start_file(rel_target, opts).expect("main");
-        zw.write_all(main_xml).expect("main write");
-        for i in 0..extra_entries {
-            let name = format!("word/media/part_{:03}.bin", i);
-            zw.start_file(name, opts).expect("extra");
-            zw.write_all(b"dummy-payload-0123456789abcdef")
-                .expect("extra write");
-        }
-        zw.finish().expect("finish");
-    }
-    buf.into_inner()
+    out.extend_from_slice(b"PK\x05\x06");
+    out.extend_from_slice(&0u16.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes());
+    out.extend_from_slice(&count.to_le_bytes());
+    out.extend_from_slice(&count.to_le_bytes());
+    out.extend_from_slice(&cd_size.to_le_bytes());
+    out.extend_from_slice(&cd_offset.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes());
+    out
 }
 
 fn bench_group(name: &str, samples: &[(&str, Vec<u8>, Option<&str>)], iters: usize) -> f64 {
@@ -95,66 +92,15 @@ fn bench_group(name: &str, samples: &[(&str, Vec<u8>, Option<&str>)], iters: usi
 }
 
 #[test]
-fn test_phase18_ooxml_and_text_anti_overfitting_bench() {
-    let docx_small = build_ooxml_sample(
-        "word/document.xml",
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml",
-        br#"<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Hello Phase 18</w:t></w:r></w:p></w:body></w:document>"#,
-        2,
-        CompressionMethod::Deflated,
-    );
-    let docm_stored = build_ooxml_sample(
-        "word/document2.xml",
-        "application/vnd.ms-word.document.macroEnabled.main+xml",
-        br#"<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body/></w:document>"#,
-        12,
-        CompressionMethod::Stored,
-    );
-    let xlsx_medium = build_ooxml_sample(
-        "xl/workbook.xml",
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml",
-        br#"<?xml version="1.0"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheets><sheet name="S1" sheetId="1" r:id="rId1"/></sheets></workbook>"#,
-        22,
-        CompressionMethod::Deflated,
-    );
-    let pptx_large_cd = build_ooxml_sample(
-        "ppt/presentation.xml",
-        "application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml",
-        br#"<?xml version="1.0"?><p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:sldIdLst/></p:presentation>"#,
-        55, // > 32 entries to exercise FastNameSet::Large promotion
-        CompressionMethod::Deflated,
-    );
+fn test_phase18_zip_and_text_anti_overfitting_bench() {
+    let zip_small = build_stored_zip(3);
+    let zip_medium = build_stored_zip(25);
+    let zip_large_cd = build_stored_zip(58);
 
-    let ooxml_samples = vec![
-        ("docx_small_deflated", docx_small, Some("docx")),
-        ("docm_stored_custom_path", docm_stored, Some("docm")),
-        ("xlsx_medium_25_entries", xlsx_medium, Some("xlsx")),
-        ("pptx_large_58_entries", pptx_large_cd, Some("pptx")),
-    ];
-
-    let plain_zip = build_zip_bytes(&[
-        (
-            "readme.txt",
-            b"just a plain zip archive",
-            CompressionMethod::Deflated,
-        ),
-        ("data/bin.dat", &[1, 2, 3, 4, 5], CompressionMethod::Stored),
-    ]);
-    let jar_zip = build_zip_bytes(&[
-        (
-            "META-INF/MANIFEST.MF",
-            b"Manifest-Version: 1.0\r\n",
-            CompressionMethod::Deflated,
-        ),
-        (
-            "Main.class",
-            b"\xCA\xFE\xBA\xBE\x00\x00\x00\x34",
-            CompressionMethod::Stored,
-        ),
-    ]);
-    let non_ooxml_zip_samples = vec![
-        ("plain_zip", plain_zip, Some("zip")),
-        ("jar_zip", jar_zip, Some("jar")),
+    let zip_samples = vec![
+        ("zip_small_3_entries", zip_small, Some("zip")),
+        ("zip_medium_25_entries", zip_medium, Some("zip")),
+        ("zip_large_58_entries", zip_large_cd, Some("zip")),
     ];
 
     let ascii_prose_16k = "The quick brown fox jumps over the lazy dog while scanning large ASCII documents cleanly.\n"
@@ -174,7 +120,7 @@ fn test_phase18_ooxml_and_text_anti_overfitting_bench() {
     let rust_source_8k =
         "pub fn compute(v: &[u64]) -> u64 { v.iter().copied().sum() }\n".repeat(140);
     let mut near_miss_binary_8k = vec![b'A'; 8192];
-    near_miss_binary_8k[3900] = 0x00; // NUL near end of 4KB text probe window
+    near_miss_binary_8k[3900] = 0x00;
 
     let text_samples = vec![
         ("ascii_prose_16k", ascii_prose_16k.into_bytes(), Some("txt")),
@@ -189,8 +135,7 @@ fn test_phase18_ooxml_and_text_anti_overfitting_bench() {
     ];
 
     let mut total = 0.0;
-    total += bench_group("OOXML Diverse (Deflate/Stored)", &ooxml_samples, 600);
-    total += bench_group("Non-OOXML ZIP Short-Circuit", &non_ooxml_zip_samples, 1500);
+    total += bench_group("ZIP Container Diverse", &zip_samples, 1000);
     total += bench_group("Text & Near-Miss 8K-16K", &text_samples, 1500);
     println!("[Phase 18 Bench] TOTAL elapsed: {:.3} s", total);
 }

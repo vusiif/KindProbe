@@ -1,20 +1,5 @@
 use kindprobe::{detect_bytes, DetectOptions, Identification, Inspection, Verification};
 
-fn crc32_ieee(data: &[u8]) -> u32 {
-    let mut crc = 0xFFFF_FFFFu32;
-    for &byte in data {
-        crc ^= byte as u32;
-        for _ in 0..8 {
-            if (crc & 1) != 0 {
-                crc = (crc >> 1) ^ 0xEDB8_8320;
-            } else {
-                crc >>= 1;
-            }
-        }
-    }
-    !crc
-}
-
 #[test]
 fn test_detect_7z_with_start_header() {
     let mut sevenz = Vec::new();
@@ -22,14 +7,9 @@ fn test_detect_7z_with_start_header() {
     sevenz.extend_from_slice(&[0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C]);
     // 6..8: Version (0.4)
     sevenz.extend_from_slice(&[0x00, 0x04]);
-
-    // 12..32: 20 bytes of dummy StartHeader fields
-    let next_header_data = [0x01u8; 20];
-    let crc = crc32_ieee(&next_header_data);
-
-    // 8..12: StartHeaderCRC
-    sevenz.extend_from_slice(&crc.to_le_bytes());
-    sevenz.extend_from_slice(&next_header_data);
+    // 8..32: Dummy StartHeaderCRC + NextHeader fields (total 32 bytes)
+    sevenz.extend_from_slice(&[0x00u8; 4]);
+    sevenz.extend_from_slice(&[0x01u8; 20]);
 
     let options = DetectOptions::default();
     let report = detect_bytes(&sevenz, &options).expect("detect 7z");
@@ -38,18 +18,14 @@ fn test_detect_7z_with_start_header() {
     assert_eq!(report.format_id.as_deref(), Some("7z"));
     assert_eq!(report.category, "archive");
     assert_eq!(report.container_id.as_deref(), Some("7z"));
-    assert_eq!(report.verification, Verification::Structure);
+    assert_eq!(report.verification, Verification::Signature);
     assert_eq!(report.inspection, Inspection::Complete);
     assert!(report.evidence.iter().any(|e| e.code == "sig.7z.header"));
-    assert!(report
-        .evidence
-        .iter()
-        .any(|e| e.code == "sig.7z.start_header"));
 }
 
 #[test]
 fn test_detect_7z_signature_only() {
-    // 6 bytes signature without valid 32-byte header
+    // 8 bytes signature without full 32-byte header
     let sevenz = [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C, 0x00, 0x04];
     let options = DetectOptions::default();
     let report = detect_bytes(&sevenz, &options).expect("detect 7z sig only");
@@ -58,10 +34,6 @@ fn test_detect_7z_signature_only() {
     assert_eq!(report.format_id.as_deref(), Some("7z"));
     assert_eq!(report.verification, Verification::Signature);
     assert!(report.evidence.iter().any(|e| e.code == "sig.7z.header"));
-    assert!(!report
-        .evidence
-        .iter()
-        .any(|e| e.code == "sig.7z.start_header"));
 }
 
 #[test]

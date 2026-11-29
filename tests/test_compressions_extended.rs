@@ -107,9 +107,8 @@ fn test_detect_xz_and_zstd() {
     assert_eq!(rep_xz.identification, Identification::Format);
     assert_eq!(rep_xz.format_id.as_deref(), Some("xz"));
     assert_eq!(rep_xz.category, "archive");
-    assert_eq!(rep_xz.verification, Verification::Structure);
+    assert_eq!(rep_xz.verification, Verification::Signature);
     assert!(rep_xz.evidence.iter().any(|e| e.code == "sig.xz.magic"));
-    assert!(rep_xz.evidence.iter().any(|e| e.code == "sig.xz.crc"));
 
     // 2. Zstandard format: [0x28, 0xB5, 0x2F, 0xFD]
     let zstd = [0x28, 0xB5, 0x2F, 0xFD, 0x00, 0x00];

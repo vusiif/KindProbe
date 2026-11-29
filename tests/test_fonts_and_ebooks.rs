@@ -1,8 +1,5 @@
 use kindprobe::budget::DetectOptions;
 use kindprobe::{detect_bytes, Identification, Inspection, Verification};
-use std::io::{Cursor, Write};
-use zip::write::SimpleFileOptions;
-use zip::ZipWriter;
 
 #[test]
 fn test_detect_ttf_and_otf() {
@@ -93,62 +90,6 @@ fn test_detect_woff_and_woff2() {
         .evidence
         .iter()
         .any(|e| e.code == "sig.font.woff2_header"));
-}
-
-#[test]
-fn test_detect_epub_in_zip() {
-    let opts = DetectOptions::default();
-    let cursor = Cursor::new(Vec::new());
-    let mut zip = ZipWriter::new(cursor);
-
-    let zip_opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
-
-    zip.start_file("mimetype", zip_opts)
-        .expect("start mimetype");
-    zip.write_all(b"application/epub+zip")
-        .expect("write mimetype");
-
-    zip.start_file("META-INF/container.xml", zip_opts)
-        .expect("start container");
-    zip.write_all(b"<container version=\"1.0\" xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\"><rootfiles/></container>").expect("write container");
-
-    let cursor = zip.finish().expect("finish zip");
-    let data = cursor.into_inner();
-
-    let rep = detect_bytes(&data, &opts).expect("detect epub");
-    assert_eq!(rep.identification, Identification::Format);
-    assert_eq!(rep.format_id.as_deref(), Some("epub"));
-    assert_eq!(rep.category, "document");
-    assert_eq!(rep.container_id.as_deref(), Some("zip"));
-    assert_eq!(rep.verification, Verification::Structure);
-    assert_eq!(rep.inspection, Inspection::Complete);
-    assert!(rep.evidence.iter().any(|e| e.code == "epub.mimetype"));
-    assert!(rep.evidence.iter().any(|e| e.code == "epub.container"));
-}
-
-#[test]
-fn test_detect_odt_in_zip() {
-    let opts = DetectOptions::default();
-    let cursor = Cursor::new(Vec::new());
-    let mut zip = ZipWriter::new(cursor);
-
-    let zip_opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
-
-    zip.start_file("mimetype", zip_opts)
-        .expect("start mimetype");
-    zip.write_all(b"application/vnd.oasis.opendocument.text")
-        .expect("write mimetype");
-
-    let cursor = zip.finish().expect("finish zip");
-    let data = cursor.into_inner();
-
-    let rep = detect_bytes(&data, &opts).expect("detect odt");
-    assert_eq!(rep.identification, Identification::Format);
-    assert_eq!(rep.format_id.as_deref(), Some("odt"));
-    assert_eq!(rep.category, "document");
-    assert_eq!(rep.container_id.as_deref(), Some("zip"));
-    assert_eq!(rep.verification, Verification::Structure);
-    assert!(rep.evidence.iter().any(|e| e.code == "odf.mimetype"));
 }
 
 #[test]

@@ -11,8 +11,8 @@ fn test_content_first_hits_on_real_fixtures() {
         ("fixtures/valid_png.png", "png"),
         ("fixtures/valid_pdf.pdf", "pdf"),
         ("fixtures/plain_zip.zip", "zip"),
-        ("fixtures/true_docx.docx", "docx"),
-        ("fixtures/true_doc.doc", "doc"),
+        ("fixtures/true_docx.docx", "zip"),
+        ("fixtures/true_doc.doc", "cfb"),
     ];
 
     for (file_path, expected_fid) in cases {
@@ -73,13 +73,13 @@ fn test_adversarial_mismatch_content_priority() {
         "Must detect real format as png"
     );
 
-    // 2. fixtures/mismatched_doc.docx (DOC CFB content with .docx extension)
+    // 2. fixtures/mismatched_doc.docx (CFB content with .docx extension)
     let p_doc_as_docx = Path::new("fixtures/mismatched_doc.docx");
     let rep2 = detect_path(p_doc_as_docx, &opts).expect("detect_path should succeed");
     assert_eq!(
         rep2.format_id.as_deref(),
-        Some("doc"),
-        "Must detect real format as doc"
+        Some("cfb"),
+        "Must detect real format as cfb"
     );
 
     // 3. PE executable
@@ -99,10 +99,11 @@ fn test_adversarial_mismatch_content_priority() {
     let rep4 = detect_bytes(&plain_zip, &opts).unwrap();
     assert_eq!(rep4.format_id.as_deref(), Some("zip"), "Must detect zip");
 
-    // 5. Fake DOCX (missing [Content_Types].xml)
+    // 5. Fake DOCX (missing [Content_Types].xml) -> valid ZIP container collapses to zip
     let fake_docx = fs::read("fixtures/fake_docx_zip.zip").unwrap();
     let rep5 = detect_bytes(&fake_docx, &opts).unwrap();
-    assert_eq!(rep5.identification, Identification::ContainerOnly);
+    assert_eq!(rep5.identification, Identification::Format);
+    assert_eq!(rep5.format_id.as_deref(), Some("zip"));
     assert_eq!(rep5.container_id.as_deref(), Some("zip"));
 }
 

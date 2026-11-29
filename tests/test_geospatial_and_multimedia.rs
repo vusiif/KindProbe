@@ -1,9 +1,6 @@
-use flate2::write::GzEncoder;
-use flate2::Compression;
 use kindprobe::budget::DetectOptions;
 use kindprobe::detect_bytes;
-use kindprobe::model::{Identification, Verification};
-use std::io::Write;
+use kindprobe::model::Verification;
 
 #[test]
 fn test_detect_geospatial_and_markup() {
@@ -59,24 +56,6 @@ fn test_detect_geospatial_and_markup() {
     let rep_plist = detect_bytes(plist, &opts).expect("detect plist");
     assert_eq!(rep_plist.format_id.as_deref(), Some("plist"));
     assert_eq!(rep_plist.category, "configuration");
-}
-
-#[test]
-fn test_detect_nested_svgz() {
-    let opts = DetectOptions::default();
-
-    let raw_svg = b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"200\" height=\"200\"><rect width=\"100\" height=\"100\" fill=\"red\"/></svg>";
-    let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
-    encoder.write_all(raw_svg).expect("compress svg");
-    let svgz_bytes = encoder.finish().expect("finish gzip");
-
-    let rep = detect_bytes(&svgz_bytes, &opts).expect("detect svgz");
-    assert_eq!(rep.identification, Identification::Format);
-    assert_eq!(rep.format_id.as_deref(), Some("svgz"));
-    assert_eq!(rep.category, "image");
-    assert_eq!(rep.container_id.as_deref(), Some("gzip"));
-    assert_eq!(rep.verification, Verification::Structure);
-    assert!(rep.evidence.iter().any(|e| e.code == "sig.svg.embedded"));
 }
 
 #[test]
