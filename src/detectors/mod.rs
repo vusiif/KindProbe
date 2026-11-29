@@ -21,6 +21,7 @@ use crate::model::{
     WarningItem,
 };
 
+pub(crate) use dmg::probe_dmg_slice_core;
 pub use slice::{
     detect_bytes_non_container, detect_bytes_non_container_core, detect_slice_non_container,
     detect_slice_non_container_core,

@@ -4,6 +4,7 @@ pub mod budget;
 pub mod detectors;
 pub mod export;
 pub mod model;
+pub mod seedarc;
 
 use std::fs::File;
 use std::io::{Cursor, Read, Seek};

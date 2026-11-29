@@ -18,7 +18,7 @@ pub(super) fn make_dmg_core() -> DetectionCore {
     }
 }
 
-pub(super) fn probe_dmg_slice_core(bytes: &[u8]) -> Option<DetectionCore> {
+pub(crate) fn probe_dmg_slice_core(bytes: &[u8]) -> Option<DetectionCore> {
     if bytes.len() < 512 {
         return None;
     }
