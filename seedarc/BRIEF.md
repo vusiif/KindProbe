@@ -108,6 +108,8 @@
   - 2026-11-29 已定：APK、JAR、DOCX 一律报告为 `zip`，不按内部条目名区分。SeedArc 只看条目统计。
 - CFB 里 DOC / XLS / PPT 的严格判别（FIB、BIFF、流联动）。统一报告为 CFB 容器加第 4.4 节的事实。
 - 文本子类型（JSON / YAML / TOML / CSV / TSV / XML / HTML / 各种源码语言、带 BOM 的 UTF-16）。统一报告为单一格式 `text`，`payload = none`。
+  - `generated/` 里的纯文本格式规则（nmea、sp3、ihex、srec、xbm、gbr、kml、php、har、bib、sql、proto 等）也并入 `text`，原格式 ID 在报告里列出（2026-11-29 补充）。
+- gzip 内部的嵌套判别（`archives/nested.rs`：`tar.gz`、`svgz`）以及 `flate2` 依赖。`tar.gz`、`svgz` 统一报告为 `gzip`，`payload = compressed`；删掉的格式 ID 要在报告和 `CHANGELOG.md` 里列出（2026-11-29 补充）。
 - 扩展名诊断、推荐扩展名、扩展名映射表（`src/extension/`）。
 - CLI 的多语言输出和人读的文本报告；CLI 只保留第 5 节导出工具需要的部分。
 - 随之可能删去的依赖：`quick-xml`、`cfb`，以及 `zip` 中只为严格判别服务的部分。`serde` 和 `serde_json` 可以保留，用于导出。
@@ -116,6 +118,9 @@
 
 - `cargo fmt --check`、`cargo clippy --all-targets --all-features -- -D warnings`、`cargo test --all-targets` 全部通过。
 - 每个 fuzz 目标都能编译，并各跑至少 10 分钟，没有崩溃。
+  - 工具链（2026-11-29 补充）：本机和 WSL 都没有 nightly / `cargo-fuzz`。是否允许联网安装，**由用户决定**。
+  - 用户同意的话：只装在用户级的 rustup 里（nightly、`cargo-fuzz`，`libfuzzer-sys` 从 crates.io 获取）；不用 sudo，不装系统包，不改 stable 默认工具链；把版本记进报告。
+  - 用户不同意的话：可以做确定性变异测试，但必须写明"`cargo-fuzz` 未运行"及原因，**这一项验收算作未达成**。
 - **不退化**：在 `fixtures/` 的全部样本上，以裁剪前（`v0.2.1`）为参照，逐文件比较"格式 ID 或其归并后的容器 ID"。凡是因为第 3.2 节的归并而改变的，要在报告里列出映射（例如 `docx → zip`）。其余任何变化都算退化，必须修复，或者报告给用户。
 
 ---
@@ -174,6 +179,13 @@
 ### 4.4 应当报告的容器事实
 
 3. **CFB / MSI**：根目录中名字或内容表明是 CAB 的流，报告它们的个数和总字节数。目录读取沿用现有的上限。
+   具体做法（检查名 `cfb_cab_streams`，2026-11-29 补充，以这一段为准）：
+   - **读取范围**：只读 `head` 内能访问到的 FAT 扇区和目录扇区。扇区大小只接受 512 和 4096。
+   - **候选流**：在根目录的流中取最大的 2 个，大小相同时按目录项序号从小到大；mini stream 里的流不作候选。
+   - **确认方式**：起始偏移 = (起始扇区 + 1) × 扇区大小，用第 5.3 节的额外读取探测流起点的 `MSCF` 头。**只认内容，不按流名判断。**
+   - **事实**：`cab_streams` 和 `cab_bytes`（经 `MSCF` 确认的个数和字节数），`unprobed_candidates`（因额度不够而没有探测的候选数）。
+   - **受限**：FAT 或目录链超出 `head`，或者 `unprobed_candidates > 0` 时，`limited = true`。
+   - **payload**：`cfb` 的 `payload` 一律为 `unknown`。不另设 `msi` 格式；是否存储，由 SeedArc 根据 `cab_bytes` 决定。
 4. **PDF**：可选。在额度之内数一下 `/FlateDecode`、`/DCTDecode` 等过滤器出现的次数，并标明"只看了头尾"。做不到可靠就不做，在报告里说明。
 
 ### 4.5 可以报告的（有余力再做）
@@ -216,7 +228,7 @@
   "ruleset_id": "sha256:…",
   "budget": {"head": 65536, "tail": 65536, "extra_reads": 2, "extra_read_bytes": 4096,
              "zip_directory_bytes": 1048576},
-  "formats": [{"id": "jpeg", "container": null, "payload": "compressed"}],
+  "formats": [{"id": "jpeg", "container": null, "payload": "compressed", "payload_from": null}],
   "rules": [
     {"order": 0, "id": "<稳定的规则 ID>", "format": "jpeg",
      "match": [{"at": "head", "offset": 0, "hex": "ffd8ff", "mask": null}],
@@ -242,6 +254,14 @@
   1. 能改写成纯 `match` 的，就改写。例如 DMG 的 `koly` 在倒数第 512 字节处，用一条尾部规则即可。
   2. 改写不了的，做成命名检查。例如 `mp3_frame_sync`（MP3 必须保留）、`tar_header_checksum`、`text_utf8`。
   3. 启发式检查只能用整数规则，不得用浮点打分。两样都做不到的，就删掉，并在报告里列出删了什么。
+- **`binary_not_ascii`**（2026-11-29 补充）：
+  - 用整数规则精确定义：看哪一段字节、哪些字节值算"文本字节"、超过多少个非文本字节就判为二进制。
+  - 用到短 ASCII 魔数的二进制规则（如 `"Cr"`、`"BD"`、`"850"`、`"ORC"`）都挂上这个检查，`order` 排在 `text` 规则之前。
+  - 测试向量要包含"魔数相同但内容是纯文本"的反例。
+- **由检查决定的 `payload`**（2026-11-29 补充，属于契约的结构细化，要写进 `CHANGELOG.md`）：
+  - `formats[]` 增加字段 `payload_from`：取值是检查名（如 `"zip_central_directory"`、`"pe_overlay"`），没有就填 null。
+  - 这类格式的 `formats[].payload` 填 `"unknown"`，作为检查没有执行或结果受限时的回退值。检查执行完、结果不受限时，由该检查按第 4.2 节给出 `payload`。
+  - 不新增 `"dynamic"` 取值，输出里的 `payload` 仍然只有 4 种。
 - `formats` 按 `id` 排序，`rules` 按 `order` 排序，`checks` 按 `name` 排序。
 
 ### 5.3 额外读取
