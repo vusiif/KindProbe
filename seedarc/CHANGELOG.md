@@ -4,9 +4,52 @@ All notable changes to the `seedarc` branch deliverables (`seedarc/rules.json`, 
 
 ---
 
-## `seedarc-r1` (pending user approval)
+## `seedarc-r2`
 
-- **Tag:** `seedarc-r1` (annotated tag on `seedarc` branch, pending user approval; final release commit will be recorded at tag time)
+- **Tag:** `seedarc-r2` (annotated tag on `seedarc` branch)
+- **Source Commit (`rules.json`):** `e7ed28b`
+- **Previous Tag:** `seedarc-r1` (`e731f15`)
+- **`schema`:** `"kindprobe-seedarc-rules/1"` (unchanged; §5 JSON structure and evaluation semantics unchanged)
+- **`ruleset_id`:** `sha256:4331dcae7434bc3c15b2adaa871f3eccb0d25f516fd868c484cd975381d0b72c`
+- **Export Totals:** `563` formats (`128` `compressed`, `269` `none`, `3` `mixed`, `163` `unknown` including dynamic fallbacks), `624` rules, `20` closed checks (`binary_not_ascii` `version: 2`, `text_utf8` `version: 2`, remaining `18` checks `version: 1`), `1386` test vectors
+
+### Summary of Changes vs. `seedarc-r1` (`e731f15`)
+
+1. **Exact Reference / `rules.json` Evaluation Parity:**
+   - Fixed `[0, 0, 0]` 4–7B inputs (`dar`, `h264`, `h265`) previously masked by `Mp4MatchCore::Truncated("mp4")`, non-zero-offset 1-byte `RuleMatchCore::Truncated` false positives (`engine.rs`), generic `RIFF` `ContainerOnly` leakage in `detect_seedarc_window_base` / `probe_overlay_format`, `Truncated` early returns blocking `text_utf8` fallback (e.g. 3-byte `"%PD"`, `"PK"`, `"GIF8"`), Phase 1 vs. Phase 2 ordering leaks (`'G'`, `'!'`, `tar` @ 257 before `ova`, `iso` @ 32768, unprefixed `moov`/`wide`/`free`), and dead `"true"` SFNT branch.
+   - Restored `fixtures/truncated_pdf.pdf` and `fixtures/verifier/adv_truncated_pdf_3bytes.pdf` into `seedarc/vectors.jsonl` (zero skipped fixtures besides `verifier_manifest.json`).
+   - Removed baked `env!("CARGO_MANIFEST_DIR")` host paths from `resolve_git_commit()` and `vectors.rs`.
+2. **Check Algorithm Updates (`version: 1 -> 2`):**
+   - `binary_not_ascii` (`version: 2`): replaced the hardcoded 9-format `(min_len, start)` lookup table with a single rule-driven formula (`scan_end = min(head.len(), max(16, match_end))`, requiring `>= 1` non-ASCII-text byte in `head[0 .. scan_end]`), and attached it to `25` additional short/offset ASCII binary rules (`abf`, `ape`, `blf`, `cram`, `dds`, `dicom`, `duckdb`, `gen`, `ips`, `kbx`, `lha`, `m2ts`, `mod`, `mrc`, `mwp`, `pak`, `pf` `SCCA`, `pkm`, `rfl`, `s3m`, `spd`, `tflite`, `ts`, `ubnt`, `yac`; `34` formats total). Also guarded `pe-mz` with `(head[3] & 0xFE) == 0x00` (MS-DOS `e_cblp < 512`) so plain ASCII `"MZ..."` text falls through to `text`.
+   - `text_utf8` (`version: 2`): Path B (UTF-16 BOM) now trims a trailing incomplete high surrogate (`0xD800..=0xDBFF`) split at the 4,098-byte scan boundary (`even_len >= 4`) instead of rejecting valid UTF-16 text containing astral characters across byte `4098`.
+3. **Unshadowed & Deduplicated Rules (`0` shadowed rules across all `624` rules):**
+   - Raised `priority` to `55` (`> 50`) on `itb` (ahead of `dtb`) and `openvms_crash_dump` (ahead of `ubnt`).
+   - Removed **3 exact duplicate format IDs**: `msx_rom_cas` (duplicate of `cas`), `qnx_ifs` (duplicate of `qnxifs`), `unreal_uasset` (duplicate of `uasset`).
+4. **Text-Like Formats Merged into `text` (`payload = "none"`):**
+   - Removed text sub-rules `vmdk-descriptor` (`# Disk DescriptorFile`) and `rule-stl-magic-2` (ASCII CAD `"solid "`; binary EBU Tech 3264 `stl` `"850"` is retained).
+   - Merged **240 plain-text / XML / JSON / YAML / INI / PEM / playlist / subtitle / compiler-IR / ASCII-exchange format IDs** into `text`:
+     - **XML (`53`):** `adobe_framemaker_fm`, `asx`, `audacity_aup_classic`, `autosar_arxml`, `b4s`, `cdl`, `citygml`, `ebics_request`, `facturx_invoice`, `fb2`, `fcpxml`, `fibex_xml`, `finvoice_xml`, `fpml_financial`, `gdal_vrt_xml`, `genbank_xml`, `geogebra_ggb_xml`, `gml`, `gnucash_xml`, `gpx_trk`, `ipc2581`, `iso20022_camt053`, `iso20022_pain001`, `keepassx_xml`, `landxml`, `loc`, `look`, `maple_worksheet_mw`, `mathcad_xmcd`, `mzml`, `mzxml`, `nexus`, `osm`, `ovf_envelope`, `parallels_pvs_config`, `qgs`, `reuters_data`, `scribus_document`, `sdf`, `smi`, `smil`, `tcx`, `ttml`, `ttx`, `ufo`, `urdf`, `usf`, `virtualbox_vbox_config`, `votable`, `wpl`, `xcos`, `xspf`, `zpl`.
+     - **JSON / YAML / INI / Config / Manifest (`31`):** `adobe_xd_manifest`, `bitwarden_export`, `can_open_dcf`, `can_open_eds`, `cassandra_sstable_toc`, `cisco_running_config`, `clonecd_ccd`, `cloud_init_userdata`, `docker_image_manifest_v2`, `eds`, `electrum_wallet_v1`, `ethereum_keystore_v3`, `gnuradio_grc`, `godot_resource`, `godot_scene`, `jspf`, `juniper_set_config`, `llvm_mir_yaml`, `macos_panic_report`, `manifest`, `oci_image_manifest`, `openvpn_conf`, `otio`, `pizzly_fusion_json`, `radius_dictionary`, `source_vmt`, `systemd_nspawn_config`, `topojson`, `unity_scene`, `vagrant_box_json`, `wireguard_conf`.
+     - **PEM / Armored / Text Security (`14`):** `age_identity`, `bip39_seed_backup`, `crl`, `csr`, `minisig`, `pem`, `pgp`, `pkcs15_profile`, `pkcs7_pem`, `ppk`, `spkac`, `sshkey`, `sshpub`, `tss2_key`.
+     - **Playlists / Subtitles / Lyrics / CUE-TOC-GDI (`16`):** `aimppl`, `ass`, `cdrdao_toc`, `cdrwin_cue`, `cue`, `dreamcast_gdi`, `idx`, `lrc`, `m3u`, `pls`, `ram`, `sbv`, `sega_saturn_cue`, `srt`, `sub`, `vtt`.
+     - **Compiler IR / Scripts / Markup / Text Fonts / Crash Text (`27`):** `afm`, `android_tombstone`, `apple_spin_dump`, `bdf`, `coq_proof_v`, `cranelift_clif`, `dotnet_cil_text`, `gap_groups_script`, `gimple_dump`, `jlink_hex`, `korg_ksc_script`, `linux_vmcore_elf_note`, `mathematica_notebook`, `mir_rust_dump`, `nvidia_ptx`, `pari_gp_script`, `pfa`, `postscript`, `rtf`, `sfd`, `soundfont_sfz`, `spirv_assembly`, `systemd_coredump`, `ti_txt`, `vpl`, `wat`, `xpm`.
+     - **Plain-ASCII Domain Exchange (`99`):** `a2l`, `aem`, `afni_head`, `ale`, `antex`, `apr`, `aprs_packet`, `bloomberg_data`, `brainvision_vhdr`, `brainvision_vmrk`, `bsdl`, `bvh`, `cals`, `can_candbc_v2`, `candump_log`, `canmatrix_sym`, `cif`, `clk`, `clustal_alignment`, `cpg`, `cube`, `cwls_las`, `dbc`, `def_layout`, `e00`, `e00_cov`, `edif`, `edifact`, `edl`, `eeglab_set`, `embl_flat_file`, `envi`, `esri_ascii_grid`, `excellon_drl`, `fig`, `fints_message`, `fix_protocol`, `gamess`, `gaussian`, `gedcom`, `gerber_x2`, `gff3_annotation`, `gsd`, `gtf2_annotation`, `ics`, `idrisi_raster_doc`, `iges`, `jcamp`, `kismet_log`, `ldf`, `ldif`, `lef`, `liberty_timing`, `lin_protocol_cfg`, `mca`, `mgf`, `mhtml`, `mif`, `mol2`, `mt940_statement`, `newick_tree_file`, `nexus_phylogenetic`, `nmredata`, `odb_step`, `oem`, `off`, `ofx`, `orca`, `pdb`, `pcu`, `peak_can_trc`, `prj`, `qif`, `qso`, `rinex_nav`, `rinex_obs`, `sdp`, `shelx`, `sinex`, `snmp_mib_definition`, `spef`, `step`, `stockholm_alignment`, `surfer_grid_ascii`, `svf`, `swift_mt_msg`, `tab`, `tle`, `vcd`, `vcd_waveform`, `vcf`, `vcf_variant_text`, `vector_asc_log`, `visual_networks_traffic`, `vpj`, `vrml`, `wgl`, `wireshark_k12_text`, `wor`.
+
+### Test Vector Expectation Changes vs. `seedarc-r1`
+
+- **Removed vectors (`486`):** `fmt-<id>-pos` and `fmt-<id>-neg` for each of the `243` merged/deleted format IDs listed above.
+- **Added vectors (`17`):** `chk-binary-not-ascii-{ape,blf,lha,pe-mz,pf-scca,rfl,ts-dna,ubnt}-text-counter`, `chk-text-utf8-utf16le-surrogate-split-4098`, `fixture-truncated_pdf-pdf`, `fixture-verifier-adv_truncated_pdf_3bytes-pdf`, `order-000000-dar-4b`, `order-000000-h264-5b`, `order-itb-before-dtb`, `order-offset128-1byte-d-remains-text`, `order-openvms-before-ubnt`, `order-riff-unknown-subtype-text`.
+- **Changed `expect` on retained vectors (`4` out of `1369` common vectors; remaining `1365` identical bit-for-bit):**
+  1. `fixture-real-sample-ps`: `{"format": "postscript", "payload": "none"}` -> `{"format": "text", "payload": "none"}` (`postscript` merged into `text`).
+  2. `fixture-real-sample-rtf`: `{"format": "rtf", "payload": "none"}` -> `{"format": "text", "payload": "none"}` (`rtf` merged into `text`).
+  3. `fmt-itb-pos`: `{"format": "dtb", "payload": "none"}` -> `{"format": "itb", "payload": "unknown"}` (`itb` priority raised above `dtb`).
+  4. `fmt-openvms_crash_dump-pos`: `{"format": "ubnt", "payload": "unknown"}` -> `{"format": "openvms_crash_dump", "payload": "none"}` (`openvms_crash_dump` priority raised above `ubnt`).
+
+---
+
+## `seedarc-r1`
+
+- **Tag:** `seedarc-r1` (`e731f15`)
 - **Base Commit:** `b625883` (prior to `seedarc/CHANGELOG.md` and release-report commits)
 - **Baseline:** `v0.2.1` (`9c2d858`)
 - **`schema`:** `"kindprobe-seedarc-rules/1"`
