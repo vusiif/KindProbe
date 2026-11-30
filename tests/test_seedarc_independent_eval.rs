@@ -1,20 +1,35 @@
 #![forbid(unsafe_code)]
 
-use std::collections::{BTreeMap, HashMap, HashSet};
-use std::fs::File;
-use std::io::{BufRead, BufReader};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::fs::{self, File};
+use std::io::{BufRead, BufReader, Cursor};
 use std::path::Path;
 
-use kindprobe::export::jcs::compute_ruleset_id_json;
-use kindprobe::seedarc::{detect_seedarc_source, VectorSource};
+use kindprobe::export::jcs::{compute_ruleset_id_json, to_jcs_bytes, to_jcs_string, JcsValue};
+use kindprobe::export::rules::{
+    build_ruleset, export_rules_jcs_bytes, resolve_git_commit, CLOSED_CHECKS,
+};
+use kindprobe::export::vectors::export_vectors_jsonl_bytes;
+use kindprobe::seedarc::payload_table::PAYLOAD_TABLE;
+use kindprobe::seedarc::{
+    detect_seedarc_source, ExtraReadError, ExtraSource, InputWindow, SeedArcBudget, SeekableSource,
+    VectorSource,
+};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
 const MAX_ENTRIES: usize = 10_000;
 
 #[derive(Debug, Deserialize)]
+struct SourceSpec {
+    kindprobe: String,
+    commit: String,
+}
+
+#[derive(Debug, Deserialize)]
 struct RulesFile {
     schema: String,
+    source: SourceSpec,
     ruleset_id: String,
     budget: BudgetConfig,
     formats: Vec<FormatSpec>,
@@ -76,6 +91,7 @@ struct CompiledMatch {
 struct CompiledRule {
     format: String,
     matches: Vec<CompiledMatch>,
+    match_end: usize,
     check: Option<String>,
 }
 
@@ -412,7 +428,7 @@ fn evaluate(ruleset: &CompiledRuleset, env: &mut EvalEnv<'_>) -> EvalResult {
                     limited,
                     facts,
                 };
-            } else if !run_recognition_check(check_name, &rule.format, env.head) {
+            } else if !run_recognition_check(check_name, &rule.format, rule.match_end, env.head) {
                 continue;
             }
         }
@@ -449,7 +465,7 @@ fn probe_overlay(ruleset: &CompiledRuleset, probe_bytes: &[u8]) -> Option<String
         }
         if let Some(check_name) = &rule.check {
             if !is_container_fact_check(check_name)
-                && !run_recognition_check(check_name, &rule.format, probe_bytes)
+                && !run_recognition_check(check_name, &rule.format, rule.match_end, probe_bytes)
             {
                 continue;
             }
@@ -459,9 +475,9 @@ fn probe_overlay(ruleset: &CompiledRuleset, probe_bytes: &[u8]) -> Option<String
     None
 }
 
-fn run_recognition_check(name: &str, format: &str, head: &[u8]) -> bool {
+fn run_recognition_check(name: &str, format: &str, match_end: usize, head: &[u8]) -> bool {
     match name {
-        "binary_not_ascii" => check_binary_not_ascii(format, head),
+        "binary_not_ascii" => check_binary_not_ascii(match_end, head),
         "der_nonzero_len" => check_der_nonzero_len(head),
         "ebml_doctype_webm" => check_ebml_doctype_webm(head),
         "ico_header" => check_ico_header(head),
@@ -486,22 +502,12 @@ fn is_ascii_text_byte(b: u8) -> bool {
     b == 0x09 || b == 0x0A || b == 0x0D || (0x20..=0x7E).contains(&b)
 }
 
-fn check_binary_not_ascii(format: &str, head: &[u8]) -> bool {
-    let (min_len, start) = match format {
-        "eot" => (16, 0),
-        "crn" => (4, 2),
-        "3ds" | "hfv" | "sg2" => (6, 2),
-        "gxt" | "orc" | "stl" => (6, 3),
-        "bik" => (6, 4),
-        _ => return false,
-    };
-    if head.len() < min_len {
+fn check_binary_not_ascii(match_end: usize, head: &[u8]) -> bool {
+    if head.len() < match_end {
         return false;
     }
-    let scan_end = head.len().min(16);
-    head[start..scan_end]
-        .iter()
-        .any(|&b| !is_ascii_text_byte(b))
+    let scan_end = head.len().min(match_end.max(16));
+    head[..scan_end].iter().any(|&b| !is_ascii_text_byte(b))
 }
 
 fn check_der_nonzero_len(head: &[u8]) -> bool {
@@ -618,17 +624,12 @@ fn check_mp3_frame_sync(head: &[u8]) -> bool {
             && head[8] < 0x80
             && head[9] < 0x80;
     }
-    if head.len() < 2 || !is_mp3_frame_sync(head[0], head[1]) {
+    if head.len() < 3 || !is_mp3_frame_sync(head[0], head[1]) {
         return false;
     }
-    if head.len() >= 3 {
-        let bitrate_idx = (head[2] >> 4) & 0x0F;
-        let sample_rate_idx = (head[2] >> 2) & 0x03;
-        if bitrate_idx == 0x0F || sample_rate_idx == 0x03 {
-            return false;
-        }
-    }
-    true
+    let bitrate_idx = (head[2] >> 4) & 0x0F;
+    let sample_rate_idx = (head[2] >> 2) & 0x03;
+    bitrate_idx != 0x0F && sample_rate_idx != 0x03
 }
 
 fn contains_subslice(haystack: &[u8], needle: &[u8]) -> bool {
@@ -685,7 +686,7 @@ fn check_sfnt_table_count(head: &[u8]) -> bool {
     if head.len() < 4 {
         return false;
     }
-    let is_ttf = head[0..4] == [0x00, 0x01, 0x00, 0x00] || &head[0..4] == b"true";
+    let is_ttf = head[0..4] == [0x00, 0x01, 0x00, 0x00];
     let is_otf = &head[0..4] == b"OTTO";
     if !is_ttf && !is_otf {
         return false;
@@ -820,9 +821,19 @@ fn check_text_utf16_path_b(head: &[u8]) -> bool {
     };
 
     let payload = &head[2..head.len().min(4098)];
-    let even_len = payload.len() & !1;
+    let mut even_len = payload.len() & !1;
     if even_len == 0 {
         return false;
+    }
+    if even_len >= 4 {
+        let last_unit = if is_le {
+            u16_le(payload, even_len - 2)
+        } else {
+            u16_be(payload, even_len - 2)
+        };
+        if (0xD800..=0xDBFF).contains(&last_unit) {
+            even_len -= 2;
+        }
     }
 
     let mut char_count: u64 = 0;
@@ -1535,7 +1546,15 @@ fn load_ruleset(path: &Path) -> CompiledRuleset {
         .checks
         .iter()
         .map(|c| {
-            assert_eq!(c.version, 1, "unsupported check version for {}", c.name);
+            let expected_ver = match c.name.as_str() {
+                "binary_not_ascii" | "text_utf8" => 2,
+                _ => 1,
+            };
+            assert_eq!(
+                c.version, expected_ver,
+                "unexpected check version for {}",
+                c.name
+            );
             (c.name.clone(), c.version)
         })
         .collect();
@@ -1569,6 +1588,7 @@ fn load_ruleset(path: &Path) -> CompiledRuleset {
             );
         }
         let mut matches = Vec::with_capacity(r.matches.len());
+        let mut match_end = 0usize;
         for m in r.matches {
             let at_head = match m.at.as_str() {
                 "head" => true,
@@ -1576,6 +1596,9 @@ fn load_ruleset(path: &Path) -> CompiledRuleset {
                 other => panic!("unknown match.at: {other}"),
             };
             let pattern = decode_hex(&m.hex).expect("valid pattern hex");
+            if at_head {
+                match_end = match_end.max(m.offset as usize + pattern.len());
+            }
             let mask = match m.mask {
                 Some(ref mask_hex) => {
                     let mbytes = decode_hex(mask_hex).expect("valid mask hex");
@@ -1599,6 +1622,7 @@ fn load_ruleset(path: &Path) -> CompiledRuleset {
         rules.push(CompiledRule {
             format: r.format,
             matches,
+            match_end,
             check: r.check,
         });
     }
@@ -1611,15 +1635,107 @@ fn load_ruleset(path: &Path) -> CompiledRuleset {
 }
 
 #[test]
-fn independent_clean_room_evaluator_matches_all_vectors_and_reference() {
-    let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let ruleset = load_ruleset(&manifest_dir.join("seedarc/rules.json"));
+fn rules_json_contract_invariants_and_determinism() {
+    let rules_bytes = fs::read("seedarc/rules.json").expect("read seedarc/rules.json");
+    assert!(
+        !rules_bytes.ends_with(b"\n") && !rules_bytes.ends_with(b"\r"),
+        "rules.json must NOT have a trailing newline"
+    );
 
-    let vectors_file =
-        File::open(manifest_dir.join("seedarc/vectors.jsonl")).expect("open seedarc/vectors.jsonl");
+    let rules_val: Value = serde_json::from_slice(&rules_bytes).expect("parse rules.json as JSON");
+    assert_no_floats(&rules_val, "rules.json");
+    assert_eq!(
+        to_jcs_bytes(&JcsValue::from_json(&rules_val).unwrap()).unwrap(),
+        rules_bytes,
+        "rules.json is not strictly RFC 8785 JCS canonical"
+    );
+
+    let parsed: RulesFile =
+        serde_json::from_value(rules_val.clone()).expect("deserialize RulesFile");
+    assert_eq!(parsed.schema, "kindprobe-seedarc-rules/1");
+    assert_eq!(parsed.source.kindprobe, env!("CARGO_PKG_VERSION"));
+    assert!(!parsed.source.commit.is_empty());
+
+    let expected_ruleset_id = compute_ruleset_id_json(&rules_val).expect("compute_ruleset_id_json");
+    assert_eq!(parsed.ruleset_id, expected_ruleset_id);
+
+    assert_eq!(parsed.budget.head, 65_536);
+    assert_eq!(parsed.budget.tail, 65_536);
+    assert_eq!(parsed.budget.extra_reads, 2);
+    assert_eq!(parsed.budget.extra_read_bytes, 4_096);
+    assert_eq!(parsed.budget.zip_directory_bytes, 1_048_576);
+
+    assert_eq!(parsed.formats.len(), 563);
+    assert_eq!(parsed.formats.len(), PAYLOAD_TABLE.len());
+    for (f, p) in parsed.formats.iter().zip(PAYLOAD_TABLE.iter()) {
+        assert_eq!(f.id, p.format_id);
+        assert_eq!(f.payload, p.default_payload.as_str());
+        assert_eq!(f.payload_from.as_deref(), p.payload_from);
+    }
+
+    assert_eq!(parsed.checks.len(), CLOSED_CHECKS.len());
+    for (c, &(expected_name, expected_ver)) in parsed.checks.iter().zip(CLOSED_CHECKS.iter()) {
+        assert_eq!(c.name, expected_name);
+        assert_eq!(c.version, expected_ver);
+    }
+
+    let format_ids: BTreeSet<&str> = parsed.formats.iter().map(|f| f.id.as_str()).collect();
+    let check_names: BTreeSet<&str> = parsed.checks.iter().map(|c| c.name.as_str()).collect();
+    let mut used_checks = BTreeSet::new();
+    let mut seen_rule_ids = BTreeSet::new();
+    for (idx, rule) in parsed.rules.iter().enumerate() {
+        assert_eq!(rule.order, idx as u64, "rule order gap/mismatch at {idx}");
+        assert!(
+            seen_rule_ids.insert(rule.id.as_str()),
+            "duplicate rule id: {}",
+            rule.id
+        );
+        assert!(format_ids.contains(rule.format.as_str()));
+        if let Some(chk) = &rule.check {
+            assert!(check_names.contains(chk.as_str()));
+            used_checks.insert(chk.as_str());
+        }
+    }
+    assert_eq!(
+        used_checks, check_names,
+        "every closed check must be referenced by at least one rule"
+    );
+
+    let run1 = export_rules_jcs_bytes(&parsed.source.commit).unwrap();
+    let run2 = export_rules_jcs_bytes(&parsed.source.commit).unwrap();
+    assert_eq!(run1, run2);
+    assert_eq!(run1, rules_bytes);
+
+    let commit = resolve_git_commit();
+    let rs1 = build_ruleset(&commit).unwrap();
+    let rs2 = build_ruleset(&commit).unwrap();
+    assert_eq!(rs1.ruleset_id, expected_ruleset_id);
+    assert_eq!(rs1, rs2);
+}
+
+#[test]
+fn independent_clean_room_evaluator_matches_all_vectors_and_reference() {
+    let rules_bytes = fs::read("seedarc/rules.json").expect("read seedarc/rules.json");
+    let rules_file: RulesFile = serde_json::from_slice(&rules_bytes).expect("parse rules.json");
+    let ruleset = load_ruleset(Path::new("seedarc/rules.json"));
+
+    let vectors_text = fs::read_to_string("seedarc/vectors.jsonl").expect("read vectors.jsonl");
+    let rs = build_ruleset(&rules_file.source.commit).unwrap();
+    let v_run1 = export_vectors_jsonl_bytes(&rs).unwrap();
+    let v_run2 = export_vectors_jsonl_bytes(&rs).unwrap();
+    assert_eq!(v_run1, v_run2);
+    assert_eq!(v_run1, vectors_text.as_bytes());
+
+    let vectors_file = File::open("seedarc/vectors.jsonl").expect("open seedarc/vectors.jsonl");
     let reader = BufReader::new(vectors_file);
 
     let mut count = 0usize;
+    let mut prev_name: Option<String> = None;
+    let mut fmt_pos = BTreeSet::new();
+    let mut fmt_neg = BTreeSet::new();
+    let mut seen_sizes = BTreeSet::new();
+    let mut raw_lines = Vec::new();
+
     for (idx, line_res) in reader.lines().enumerate() {
         let line = line_res.expect("read line");
         if line.is_empty() {
@@ -1627,8 +1743,40 @@ fn independent_clean_room_evaluator_matches_all_vectors_and_reference() {
         }
         let raw_val: Value = serde_json::from_str(&line).expect("parse vector JSON");
         assert_no_floats(&raw_val, &format!("vectors.jsonl line {}", idx + 1));
+        let jcs_line = to_jcs_string(&JcsValue::from_json(&raw_val).unwrap()).unwrap();
+        assert_eq!(
+            jcs_line,
+            line,
+            "vector line {} is not RFC 8785 JCS canonical",
+            idx + 1
+        );
 
         let vec_line: VectorLine = serde_json::from_value(raw_val).expect("deserialize VectorLine");
+        if let Some(prev) = &prev_name {
+            assert!(
+                prev < &vec_line.name,
+                "vectors.jsonl not strictly sorted by name: {prev} vs {}",
+                vec_line.name
+            );
+        }
+        prev_name = Some(vec_line.name.clone());
+        seen_sizes.insert(vec_line.size);
+
+        if let Some(id) = vec_line
+            .name
+            .strip_prefix("fmt-")
+            .and_then(|s| s.strip_suffix("-pos"))
+        {
+            fmt_pos.insert(id.to_string());
+        }
+        if let Some(id) = vec_line
+            .name
+            .strip_prefix("fmt-")
+            .and_then(|s| s.strip_suffix("-neg"))
+        {
+            fmt_neg.insert(id.to_string());
+        }
+        raw_lines.push(line);
 
         let head = decode_hex(&vec_line.head_hex).expect("decode head_hex");
         let tail = decode_hex(&vec_line.tail_hex).expect("decode tail_hex");
@@ -1675,7 +1823,451 @@ fn independent_clean_room_evaluator_matches_all_vectors_and_reference() {
     }
 
     assert_eq!(
-        count, 1855,
-        "expected 1855 vectors in seedarc/vectors.jsonl"
+        count, 1386,
+        "expected 1386 vectors in seedarc/vectors.jsonl"
     );
+    assert_eq!(fmt_pos.len(), 563);
+    assert_eq!(fmt_neg.len(), 563);
+
+    for &(chk_name, _) in CLOSED_CHECKS {
+        let count_prefix = match chk_name {
+            "ebml_doctype_webm" => "chk-ebml-doctype-",
+            "isobmff_ftyp_brand" => "chk-isobmff-",
+            "java_class_version" => "chk-java-class-",
+            "mp3_frame_sync" => "chk-mp3-",
+            "pdf_header_scan" => "chk-pdf-header-scan-",
+            "sfnt_table_count" => "chk-sfnt-",
+            "tar_header_checksum" => "chk-tar-checksum-",
+            "text_utf8" => "chk-text-utf8-",
+            "tiff_ifd_offset" => "chk-tiff-ifd-",
+            "tiff_raw_subtype" => "chk-tiff-raw-",
+            "zip_central_directory" => "chk-zip-cd-",
+            other => {
+                let prefix = format!("chk-{}-", other.replace('_', "-"));
+                let total = raw_lines
+                    .iter()
+                    .filter(|l| l.contains(&format!("\"name\":\"{prefix}")))
+                    .count();
+                assert!(
+                    total >= 5,
+                    "expected >= 5 vectors for check {chk_name}, got {total}"
+                );
+                continue;
+            }
+        };
+        let total = raw_lines
+            .iter()
+            .filter(|l| l.contains(&format!("\"name\":\"{count_prefix}")))
+            .count();
+        assert!(
+            total >= 5,
+            "expected >= 5 vectors for check {chk_name}, got {total}"
+        );
+    }
+
+    for required_size in [0u64, 1, 3, 65_535, 65_536, 131_072, 131_073] {
+        assert!(
+            seen_sizes.contains(&required_size),
+            "missing required boundary size {required_size}"
+        );
+    }
+}
+
+#[test]
+fn every_rule_in_rules_json_is_reachable_and_matches_reference() {
+    let rules_bytes = fs::read("seedarc/rules.json").expect("read seedarc/rules.json");
+    let rules_file: RulesFile = serde_json::from_slice(&rules_bytes).expect("parse rules.json");
+    let ruleset = load_ruleset(Path::new("seedarc/rules.json"));
+
+    for rule in &rules_file.rules {
+        let mut head_len = 16usize;
+        for m in &rule.matches {
+            if m.at == "head" {
+                head_len = head_len.max(m.offset as usize + m.hex.len() / 2);
+            }
+        }
+        let buf = if rule.format == "dmg" {
+            let mut b = vec![0u8; 512];
+            b[0..8].copy_from_slice(b"koly\x00\x00\x00\x04");
+            b
+        } else if rule.format == "text" {
+            b"hello world\n".to_vec()
+        } else if rule.format == "pdf" {
+            b"%PDF-1.7\n".to_vec()
+        } else if rule.format == "tar" {
+            let mut b = vec![0u8; 512];
+            b[257..263].copy_from_slice(if rule.id.contains("space") {
+                b"ustar "
+            } else {
+                b"ustar\0"
+            });
+            b
+        } else if rule.format == "ova" {
+            let mut b = vec![0u8; 512];
+            b[0..7].copy_from_slice(b"vm.ovf\0");
+            b[257..263].copy_from_slice(b"ustar\0");
+            b
+        } else {
+            let extra_min = match rule.check.as_deref() {
+                Some("isobmff_ftyp_brand") => 20,
+                Some("tiff_raw_subtype") => 64,
+                Some("safetensors_header") => 24,
+                Some("pfx_asn1") => 24,
+                Some("onnx_protobuf") => 16,
+                Some("ebml_doctype_webm") => 12,
+                Some("sfnt_table_count") => 12,
+                Some("tiff_ifd_offset") => 8,
+                Some("java_class_version") => 8,
+                Some("ico_header") => 6,
+                Some("der_nonzero_len") => 6,
+                Some("mp3_frame_sync") => 10,
+                _ => 0,
+            };
+            let mut b = vec![0u8; head_len.max(extra_min)];
+            for m in &rule.matches {
+                if m.at == "head" {
+                    let pat = decode_hex(&m.hex).unwrap();
+                    let mask = m
+                        .mask
+                        .as_deref()
+                        .map(|h| decode_hex(h).unwrap())
+                        .unwrap_or_else(|| vec![0xFFu8; pat.len()]);
+                    for i in 0..pat.len() {
+                        b[m.offset as usize + i] = pat[i] & mask[i];
+                    }
+                }
+            }
+            match rule.check.as_deref() {
+                Some("binary_not_ascii") => {
+                    let scan_end = b.len().min(head_len.max(16));
+                    let mut placed = false;
+                    for (pos, byte) in b.iter_mut().enumerate().take(scan_end) {
+                        let in_pat = rule.matches.iter().any(|c| {
+                            c.at == "head"
+                                && c.mask.as_deref() != Some("00")
+                                && pos >= c.offset as usize
+                                && pos < c.offset as usize + c.hex.len() / 2
+                        });
+                        if !in_pat {
+                            *byte = 0x80;
+                            placed = true;
+                            break;
+                        }
+                    }
+                    if !placed {
+                        let last = b.len() - 1;
+                        b[last] = 0x80;
+                    }
+                }
+                Some("der_nonzero_len") => {
+                    b[2] = 0x00;
+                    b[3] = 0x10;
+                }
+                Some("ebml_doctype_webm") => b[4..11].copy_from_slice(b"\x42\x82\x84webm"),
+                Some("ico_header") => {
+                    b[4] = 1;
+                    b[5] = 0;
+                }
+                Some("isobmff_ftyp_brand") => {
+                    if rule.id.starts_with("isobmff-ftyp-") {
+                        // Non-zero byte 0 exercises generic ftyp rules without matching 00 00 00 ftyp
+                        b[0..4].copy_from_slice(&0x0100_0000u32.to_be_bytes());
+                    } else {
+                        b[0..4].copy_from_slice(&20u32.to_be_bytes());
+                    }
+                    b[4..8].copy_from_slice(b"ftyp");
+                    let brand: &[u8; 4] = match rule.format.as_str() {
+                        "mov" => b"qt  ",
+                        "m4a" => b"M4A ",
+                        "m4b" => b"M4B ",
+                        "3gp" => b"3gp4",
+                        "3g2" => b"3g2a",
+                        "cr3" => b"crx ",
+                        "avif" => b"avif",
+                        "heic" => b"heic",
+                        "heif" => b"mif1",
+                        _ => b"isom",
+                    };
+                    b[8..12].copy_from_slice(brand);
+                }
+                Some("java_class_version") => {
+                    b[6..8].copy_from_slice(&52u16.to_be_bytes());
+                }
+                Some("mp3_frame_sync") => {
+                    if b.starts_with(b"ID3") {
+                        b[3] = 3;
+                    } else {
+                        b[0] = 0xFF;
+                        b[1] = 0xFB;
+                        b[2] = 0x90;
+                    }
+                }
+                Some("onnx_protobuf") => {
+                    b[0] = 0x08;
+                    b[1] = 0x09;
+                    b[2..6].copy_from_slice(b"onnx");
+                }
+                Some("pfx_asn1") => {
+                    b[4..7].copy_from_slice(b"\x02\x01\x03");
+                    b[8..19].copy_from_slice(b"\x06\x09\x2A\x86\x48\x86\xF7\x0D\x01\x07\x01");
+                }
+                Some("safetensors_header") => {
+                    b[0..8].copy_from_slice(&14u64.to_le_bytes());
+                    b[8..22].copy_from_slice(b"{\"dtype\":\"F32\"");
+                }
+                Some("sfnt_table_count") => {
+                    b[4..6].copy_from_slice(&12u16.to_be_bytes());
+                }
+                Some("tiff_ifd_offset") => {
+                    if b.starts_with(b"II*\0") {
+                        b[4..8].copy_from_slice(&8u32.to_le_bytes());
+                    } else {
+                        b[4..8].copy_from_slice(&8u32.to_be_bytes());
+                    }
+                }
+                Some("tiff_raw_subtype") => {
+                    if b.starts_with(b"II*\0") {
+                        b[4..8].copy_from_slice(&8u32.to_le_bytes());
+                    } else {
+                        b[4..8].copy_from_slice(&8u32.to_be_bytes());
+                    }
+                    let marker: &[u8] = match rule.format.as_str() {
+                        "nef" => b"NIKON CORPORATION",
+                        "arw" => b"SONY ILCE-7",
+                        "dng" => b"Adobe DNG",
+                        _ => b"",
+                    };
+                    b[16..16 + marker.len()].copy_from_slice(marker);
+                }
+                _ => {}
+            }
+            b
+        };
+
+        let mut vec_src = VectorSource::from_slice(&buf);
+        let ref_res = detect_seedarc_source(&mut vec_src).unwrap();
+        let ref_json = serde_json::to_value(&ref_res).unwrap();
+
+        let win = vec_src.window();
+        let mut env = EvalEnv::new(win.head, win.tail, win.size, &[], &ruleset.budget);
+        let eval_json = evaluate(&ruleset, &mut env).to_json_value();
+
+        assert_eq!(
+            eval_json, ref_json,
+            "parity mismatch for rule {} (format {})",
+            rule.id, rule.format
+        );
+        assert_eq!(
+            ref_res.format.as_deref(),
+            Some(rule.format.as_str()),
+            "rule {} unexpectedly shadowed by {:?}",
+            rule.id,
+            ref_res.format
+        );
+    }
+}
+
+struct RecordingSeekSource<'a> {
+    inner: SeekableSource<Cursor<&'a [u8]>>,
+    recorded: Vec<(u64, Vec<u8>)>,
+}
+
+impl<'a> RecordingSeekSource<'a> {
+    fn new(data: &'a [u8]) -> Self {
+        Self {
+            inner: SeekableSource::new(Cursor::new(data)).unwrap(),
+            recorded: Vec::new(),
+        }
+    }
+}
+
+impl ExtraSource for RecordingSeekSource<'_> {
+    fn window(&self) -> InputWindow<'_> {
+        self.inner.window()
+    }
+
+    fn budget(&self) -> SeedArcBudget {
+        self.inner.budget()
+    }
+
+    fn read_extra(&mut self, offset: u64, max_len: usize) -> Result<Vec<u8>, ExtraReadError> {
+        let b = self.inner.read_extra(offset, max_len)?;
+        self.recorded.push((offset, b.clone()));
+        Ok(b)
+    }
+
+    fn read_zip_directory(&mut self, offset: u64, len: usize) -> Result<Vec<u8>, ExtraReadError> {
+        let b = self.inner.read_zip_directory(offset, len)?;
+        self.recorded.push((offset, b.clone()));
+        Ok(b)
+    }
+
+    fn remaining_extra_reads(&self) -> usize {
+        self.inner.remaining_extra_reads()
+    }
+
+    fn zip_directory_used(&self) -> bool {
+        self.inner.zip_directory_used()
+    }
+}
+
+#[test]
+fn differential_fuzz_clean_room_evaluator_matches_reference() {
+    let ruleset = load_ruleset(Path::new("seedarc/rules.json"));
+
+    let check_case = |label: &str, data: &[u8]| {
+        let mut rec = RecordingSeekSource::new(data);
+        let ref_res = detect_seedarc_source(&mut rec).expect("detect_seedarc_source");
+        let ref_json = serde_json::to_value(&ref_res).unwrap();
+
+        let win = rec.window();
+        let mut env = EvalEnv::new(win.head, win.tail, win.size, &rec.recorded, &ruleset.budget);
+        let eval_json = evaluate(&ruleset, &mut env).to_json_value();
+
+        assert_eq!(
+            eval_json,
+            ref_json,
+            "differential mismatch on {label} (len={}, prefix={:02x?})",
+            data.len(),
+            &data[..data.len().min(16)]
+        );
+    };
+
+    // 1. Targeted adversarial & regression cases
+    let targeted: &[(&str, &[u8])] = &[
+        ("empty", b""),
+        ("pdf-trunc-3", b"%PD"),
+        ("pk-2b", b"PK"),
+        ("pk-text", b"PK=123\n"),
+        ("gif-trunc-4", b"GIF8"),
+        ("id3-text", b"ID3=tag\n"),
+        ("mz-2b", b"MZ"),
+        ("mz-3b-ascii", b"MZa"),
+        ("mz-text", b"MZ-1000 manual\n"),
+        ("mz-4b-dos", b"MZ\x90\x00"),
+        ("riff-unkn-bin", b"RIFF\x10\x00\x00\x00UNKN"),
+        ("riff-unkn-text", b"RIFF1234UNKN text\n"),
+        ("itemfree-text", b"Itemfree shipping\n"),
+        ("roomfree-text", b"Roomfree layout\n"),
+        ("ftypmoov-text", b"ftypmoov\n"),
+        ("true-text", b"true\n"),
+        ("dar-4b", &[0x00, 0x00, 0x00, 0x7B]),
+        ("h264-5b", &[0x00, 0x00, 0x00, 0x01, 0x67]),
+        ("h265-6b", &[0x00, 0x00, 0x00, 0x01, 0x40, 0x01]),
+        ("mp4-trunc-6b", b"\x00\x00\x00\x14ft"),
+        ("reason-text", b"REASON: cancelled\n"),
+        ("logg-text", b"LOGGING=debug\n"),
+        ("mac-text", b"MAC OS X\n"),
+        ("open-text", b"OPENSSH CONFIG\n"),
+        ("lha-flag-text", b"  -lh   human sizes\n"),
+        ("scca-text", b"1234SCCA race\n"),
+        ("tfl3-text", b"testTFL3 line\n"),
+        ("duck-text", b"01234567DUCK soup\n"),
+    ];
+    for &(label, data) in targeted {
+        check_case(label, data);
+    }
+
+    // Backup.ovf / G-prefixed OVA tar header (tests Phase 1 vs Phase 2 ordering)
+    let mut g_ova = vec![0u8; 512];
+    g_ova[0..9].copy_from_slice(b"Guest.ovf");
+    g_ova[257..263].copy_from_slice(b"ustar\0");
+    check_case("g-prefixed-ova", &g_ova);
+
+    let mut b_ova = vec![0u8; 512];
+    b_ova[0..10].copy_from_slice(b"Backup.ovf");
+    b_ova[257..263].copy_from_slice(b"ustar\0");
+    check_case("b-prefixed-ova", &b_ova);
+
+    // 2. Deterministic PRNG differential fuzzing (5,000 mutated / random / ASCII / binary inputs)
+    let mut state: u64 = 0x5EED_A2C2_2026_1129;
+    let mut next_u64 = || -> u64 {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state
+    };
+
+    let seeds: &[&[u8]] = &[
+        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR",
+        b"\xFF\xD8\xFF\xE0\x00\x10JFIF",
+        b"GIF89a\x01\x00\x01\x00",
+        b"GGUF\x03\x00\x00\x00",
+        b"RIFF$\x00\x00\x00WAVEfmt ",
+        b"PK\x03\x04\x14\x00\x00\x00",
+        b"\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1",
+        b"\x7FELF\x02\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00",
+        b"MZ\x90\x00\x03\x00\x00\x00",
+        b"\x00\x00\x00\x14ftypisom\x00\x00\x02\x00",
+        b"%PDF-1.7\n",
+        b"\xFF\xFEh\x00e\x00l\x00l\x00o\x00",
+        b"Plain ASCII line for differential fuzzing.\n",
+    ];
+
+    for iter in 0..5_000usize {
+        let mode = next_u64() % 4;
+        let buf: Vec<u8> = match mode {
+            0 => {
+                // Random binary length 0..=1200
+                let len = (next_u64() as usize) % 1201;
+                (0..len).map(|_| (next_u64() & 0xFF) as u8).collect()
+            }
+            1 => {
+                // Random printable ASCII length 0..=1200
+                let len = (next_u64() as usize) % 1201;
+                (0..len)
+                    .map(|_| {
+                        let r = (next_u64() % 98) as u8;
+                        match r {
+                            95 => b'\n',
+                            96 => b'\r',
+                            97 => b'\t',
+                            _ => 0x20 + r,
+                        }
+                    })
+                    .collect()
+            }
+            2 => {
+                // Mutated & truncated known magic seed
+                let seed = seeds[(next_u64() as usize) % seeds.len()];
+                let cut = (next_u64() as usize) % (seed.len() + 8);
+                let mut v = seed[..cut.min(seed.len())].to_vec();
+                while v.len() < cut {
+                    v.push((next_u64() & 0xFF) as u8);
+                }
+                if !v.is_empty() && (next_u64() & 1) == 0 {
+                    let idx = (next_u64() as usize) % v.len();
+                    v[idx] ^= 1u8 << (next_u64() % 8);
+                }
+                v
+            }
+            _ => {
+                // Non-zero offset ASCII word embedded in ASCII or zero-padded buffer
+                let len = 8 + ((next_u64() as usize) % 600);
+                let fill = if (next_u64() & 1) == 0 { b'A' } else { 0u8 };
+                let mut v = vec![fill; len];
+                let words: &[&[u8]] = &[
+                    b"DICM",
+                    b"SCRM",
+                    b"MAP ",
+                    b"SEGA",
+                    b"DUCK",
+                    b"SCCA",
+                    b"TFL3",
+                    b"-lh5-",
+                    b"ftyp",
+                    b"ustar\0",
+                    b"%PDF-",
+                    b"koly\x00\x00\x00\x04",
+                ];
+                let w = words[(next_u64() as usize) % words.len()];
+                if w.len() <= v.len() {
+                    let off = (next_u64() as usize) % (v.len() - w.len() + 1);
+                    v[off..off + w.len()].copy_from_slice(w);
+                }
+                v
+            }
+        };
+        check_case(&format!("fuzz-{iter}"), &buf);
+    }
 }

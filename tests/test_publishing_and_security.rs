@@ -59,12 +59,11 @@ fn test_detect_archives_and_security() {
     assert_eq!(rep_age.format_id.as_deref(), Some("age"));
     assert_eq!(rep_age.category, "security");
 
-    // 4. PuTTY Private Key (PPK)
-    let mut ppk = vec![0u8; 32];
-    ppk[0..20].copy_from_slice(b"PuTTY-User-Key-File-");
-    let rep_ppk = detect_bytes(&ppk, &opts).expect("detect ppk");
-    assert_eq!(rep_ppk.format_id.as_deref(), Some("ppk"));
-    assert_eq!(rep_ppk.category, "security");
+    // 4. PuTTY Private Key (PPK) -> merges into text
+    let ppk = b"PuTTY-User-Key-File-3: ssh-ed25519\nEncryption: none\n";
+    let rep_ppk = detect_bytes(ppk, &opts).expect("detect ppk");
+    assert_eq!(rep_ppk.format_id.as_deref(), Some("text"));
+    assert_eq!(rep_ppk.category, "text");
 }
 
 #[test]

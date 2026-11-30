@@ -19,7 +19,7 @@ pub const RULES_SCHEMA: &str = "kindprobe-seedarc-rules/1";
 
 /// Closed set of 20 structural check names and their version numbers (`CHECKS.md`).
 pub const CLOSED_CHECKS: &[(&str, u64)] = &[
-    ("binary_not_ascii", 1),
+    ("binary_not_ascii", 2),
     ("cfb_cab_streams", 1),
     ("der_nonzero_len", 1),
     ("ebml_doctype_webm", 1),
@@ -35,7 +35,7 @@ pub const CLOSED_CHECKS: &[(&str, u64)] = &[
     ("sfnt_table_count", 1),
     ("tar_header_checksum", 1),
     ("tar_ova_ovf", 1),
-    ("text_utf8", 1),
+    ("text_utf8", 2),
     ("tiff_ifd_offset", 1),
     ("tiff_raw_subtype", 1),
     ("zip_central_directory", 1),
@@ -245,12 +245,9 @@ impl ExportedRuleset {
     }
 }
 
-/// Resolves the deterministic git commit hash of the repository at `CARGO_MANIFEST_DIR`.
+/// Resolves the deterministic git commit hash of the current working repository.
 pub fn resolve_git_commit() -> String {
-    let output = Command::new("git")
-        .args(["rev-parse", "HEAD"])
-        .current_dir(env!("CARGO_MANIFEST_DIR"))
-        .output();
+    let output = Command::new("git").args(["rev-parse", "HEAD"]).output();
     if let Ok(out) = output {
         if out.status.success() {
             let trimmed = String::from_utf8_lossy(&out.stdout).trim().to_string();
@@ -464,12 +461,7 @@ pub fn map_rule_check_and_min_len(rule: &SignatureRule) -> (Option<&'static str>
         "tiff" => (Some("tiff_ifd_offset"), rule.min_header_len.max(8)),
         "ico" | "cur" => (Some("ico_header"), rule.min_header_len.max(6)),
         "der" => (Some("der_nonzero_len"), rule.min_header_len.max(4)),
-        "eot" => (Some("binary_not_ascii"), rule.min_header_len.max(16)),
-        "crn" => (Some("binary_not_ascii"), rule.min_header_len.max(4)),
-        "3ds" | "bik" | "gxt" | "hfv" | "orc" | "sg2" | "stl" => {
-            (Some("binary_not_ascii"), rule.min_header_len.max(6))
-        }
-        other => unreachable!("unmapped validator on declarative rule {other:?}"),
+        _ => (Some("binary_not_ascii"), rule.min_header_len),
     }
 }
 
@@ -599,7 +591,15 @@ fn build_ordered_rules() -> Vec<ExportedRule> {
         vec![head_clause(0, b"\x7FELF", None), len_guard_clause(16)],
         None,
     );
-    b.push_head("pe-mz", "pe", b"MZ", Some("pe_overlay"));
+    b.push(
+        "pe-mz",
+        "pe",
+        vec![
+            head_clause(0, b"MZ", None),
+            head_clause(3, &[0x00], Some(&[0xFE])),
+        ],
+        Some("pe_overlay"),
+    );
     b.push(
         "class-cafe-babe",
         "class",
@@ -677,10 +677,9 @@ fn build_ordered_rules() -> Vec<ExportedRule> {
     b.push_head("pcap-nano-be", "pcap", &[0xA1, 0xB2, 0x3C, 0x4D], None);
     b.push_head("parquet-header", "parquet", b"PAR1", None);
 
-    // b'Q', b'K', b'#', b'c', b'v': QCOW2, VMDK, VHDX, VHD
+    // b'Q', b'K', b'c', b'v': QCOW2, VMDK, VHDX, VHD
     b.push_head("qcow2-header", "qcow2", &[0x51, 0x46, 0x49, 0xFB], None);
     b.push_head("vmdk-sparse", "vmdk", b"KDMV", None);
-    b.push_head("vmdk-descriptor", "vmdk", b"# Disk DescriptorFile", None);
     b.push_head("vhdx-header", "vhdx", b"vhdxfile", None);
     b.push_head("vhd-header", "vhd", b"conectix", None);
 
@@ -715,12 +714,17 @@ fn build_ordered_rules() -> Vec<ExportedRule> {
         vec![head_clause(0, b"MAM\x04", None), len_guard_clause(8)],
         None,
     );
-    b.push("pf-scca", "pf", vec![head_clause(4, b"SCCA", None)], None);
+    b.push(
+        "pf-scca",
+        "pf",
+        vec![head_clause(4, b"SCCA", None)],
+        Some("binary_not_ascii"),
+    );
     b.push(
         "tflite-header",
         "tflite",
         vec![head_clause(4, b"TFL3", None)],
-        None,
+        Some("binary_not_ascii"),
     );
     b.push(
         "safetensors-header",

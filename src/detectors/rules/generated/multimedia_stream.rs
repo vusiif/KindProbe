@@ -1,3 +1,4 @@
+use crate::detectors::rules::engine::{validate_binary_565, validate_binary_581};
 use crate::detectors::rules::types::{MagicPattern, SignatureRule};
 use crate::model::Verification;
 
@@ -85,7 +86,7 @@ pub static MULTIMEDIA_STREAM_RULES: &[SignatureRule] = &[
         priority: 50,
         evidence_code: "rule.ts.magic",
         verification: Verification::Structure,
-        validator: None,
+        validator: Some(validate_binary_565),
     },
     SignatureRule {
         format_id: "m2ts",
@@ -101,7 +102,7 @@ pub static MULTIMEDIA_STREAM_RULES: &[SignatureRule] = &[
         priority: 50,
         evidence_code: "rule.m2ts.magic",
         verification: Verification::Structure,
-        validator: None,
+        validator: Some(validate_binary_581),
     },
     SignatureRule {
         format_id: "ivf",

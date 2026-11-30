@@ -1,4 +1,6 @@
-use crate::detectors::rules::engine::validate_binary_6_from_4;
+use crate::detectors::rules::engine::{
+    validate_binary_16, validate_binary_260, validate_binary_6_from_4,
+};
 use crate::detectors::rules::types::{MagicPattern, SignatureRule};
 use crate::model::Verification;
 
@@ -30,11 +32,11 @@ pub static GAME_ASSETS_RULES: &[SignatureRule] = &[
         category: "archive",
         container_id: None,
         patterns: &[MagicPattern::new(0, b"PACK")],
-        min_header_len: 4,
+        min_header_len: 8,
         priority: 50,
         evidence_code: "rule.pak.magic",
         verification: Verification::Signature,
-        validator: None,
+        validator: Some(validate_binary_16),
     },
     SignatureRule {
         format_id: "pck",
@@ -100,7 +102,7 @@ pub static GAME_ASSETS_RULES: &[SignatureRule] = &[
         priority: 50,
         evidence_code: "rule.gen.magic",
         verification: Verification::Signature,
-        validator: None,
+        validator: Some(validate_binary_260),
     },
     SignatureRule {
         format_id: "voc",
@@ -118,7 +120,7 @@ pub static GAME_ASSETS_RULES: &[SignatureRule] = &[
         category: "video",
         container_id: None,
         patterns: &[MagicPattern::new(0, b"BIK")],
-        min_header_len: 3,
+        min_header_len: 6,
         priority: 50,
         evidence_code: "rule.bik.magic",
         verification: Verification::Signature,

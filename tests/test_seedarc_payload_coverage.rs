@@ -166,8 +166,8 @@ fn payload_table_covers_every_retained_format_in_strict_sorted_order() {
     let expected = enumerate_all_retained_format_ids();
     assert_eq!(
         expected.len(),
-        806,
-        "expected 806 unique retained format IDs on seedarc branch"
+        563,
+        "expected 563 unique retained format IDs on seedarc branch"
     );
 
     // Strictly sorted and no duplicates

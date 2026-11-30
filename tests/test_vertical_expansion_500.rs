@@ -30,11 +30,11 @@ fn test_detect_batch_500_system_and_media() {
     assert_eq!(rep_kml.format_id.as_deref(), Some("text"));
     assert_eq!(rep_kml.category, "text");
 
-    // 5. OpenSSH Ed25519 Public Key (pub)
+    // 5. OpenSSH Ed25519 Public Key (pub) -> merges into text
     let pub_data = b"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKey pubkey";
     let rep_pub = detect_bytes(pub_data, &opts).expect("detect sshpub");
-    assert_eq!(rep_pub.format_id.as_deref(), Some("sshpub"));
-    assert_eq!(rep_pub.category, "security");
+    assert_eq!(rep_pub.format_id.as_deref(), Some("text"));
+    assert_eq!(rep_pub.category, "text");
 
     // 6. Apache ORC Columnar Database (orc)
     let orc_data = b"ORC\x00\x00\x01\x00";
@@ -54,11 +54,11 @@ fn test_detect_batch_500_system_and_media() {
     assert_eq!(rep_warc.format_id.as_deref(), Some("warc"));
     assert_eq!(rep_warc.category, "document");
 
-    // 9. Adobe BDF Bitmap Distribution Font (bdf)
+    // 9. Adobe BDF Bitmap Distribution Font (bdf) -> merges into text
     let bdf_data = b"STARTFONT 2.1\nFONT Sample\n";
     let rep_bdf = detect_bytes(bdf_data, &opts).expect("detect bdf");
-    assert_eq!(rep_bdf.format_id.as_deref(), Some("bdf"));
-    assert_eq!(rep_bdf.category, "font");
+    assert_eq!(rep_bdf.format_id.as_deref(), Some("text"));
+    assert_eq!(rep_bdf.category, "text");
 
     // 10. Unreal Engine Asset Package (uasset / umap)
     let uasset_data = b"\xc1\x83\x2a\x9e\x00\x00\x00\x00";
@@ -108,17 +108,17 @@ fn test_detect_batch_500_engineering_and_protocols() {
     assert_eq!(rep_har.format_id.as_deref(), Some("text"));
     assert_eq!(rep_har.category, "text");
 
-    // 17. Synchronized Multimedia Integration Language (smil)
+    // 17. Synchronized Multimedia Integration Language (smil) -> merges into text
     let smil_data = b"<smil><head></head><body></body></smil>";
     let rep_smil = detect_bytes(smil_data, &opts).expect("detect smil");
-    assert_eq!(rep_smil.format_id.as_deref(), Some("smil"));
-    assert_eq!(rep_smil.category, "multimedia");
+    assert_eq!(rep_smil.format_id.as_deref(), Some("text"));
+    assert_eq!(rep_smil.category, "text");
 
-    // 18. Unified Robot Description Format (urdf)
+    // 18. Unified Robot Description Format (urdf) -> merges into text
     let urdf_data = b"<robot name=\"test_robot\"><link name=\"base\"/></robot>";
     let rep_urdf = detect_bytes(urdf_data, &opts).expect("detect urdf");
-    assert_eq!(rep_urdf.format_id.as_deref(), Some("urdf"));
-    assert_eq!(rep_urdf.category, "robotics");
+    assert_eq!(rep_urdf.format_id.as_deref(), Some("text"));
+    assert_eq!(rep_urdf.category, "text");
 
     // 19. International Patching System (ips)
     let ips_data = b"PATCH\x00\x01\x00\x00";
@@ -132,17 +132,17 @@ fn test_detect_batch_500_engineering_and_protocols() {
     assert_eq!(rep_abf.format_id.as_deref(), Some("abf"));
     assert_eq!(rep_abf.category, "scientific");
 
-    // 21. MicroDVD Subtitle (sub)
+    // 21. MicroDVD Subtitle (sub) -> merges into text
     let sub_data = b"{1}{1}00:00:01/Hello MicroDVD";
     let rep_sub = detect_bytes(sub_data, &opts).expect("detect sub");
-    assert_eq!(rep_sub.format_id.as_deref(), Some("sub"));
-    assert_eq!(rep_sub.category, "media");
+    assert_eq!(rep_sub.format_id.as_deref(), Some("text"));
+    assert_eq!(rep_sub.category, "text");
 
-    // 22. Open Financial Exchange (ofx / qfx)
+    // 22. Open Financial Exchange (ofx / qfx) -> merges into text
     let ofx_data = b"OFXHEADER:100\nDATA:OFXSGML\n";
     let rep_ofx = detect_bytes(ofx_data, &opts).expect("detect ofx");
-    assert_eq!(rep_ofx.format_id.as_deref(), Some("ofx"));
-    assert_eq!(rep_ofx.category, "exchange");
+    assert_eq!(rep_ofx.format_id.as_deref(), Some("text"));
+    assert_eq!(rep_ofx.category, "text");
 
     // 23. Basis Universal GPU Texture (basis)
     let basis_data = b"sB\x01\x00\x00\x00\x00\x00";
@@ -179,17 +179,17 @@ fn test_detect_batch_535_multidisciplinary_formats() {
     assert_eq!(rep_jmod.format_id.as_deref(), Some("jmod"));
     assert_eq!(rep_jmod.category, "bytecode");
 
-    // 4. MapInfo Interchange Format (mif / mid)
+    // 4. MapInfo Interchange Format (mif / mid) -> merges into text
     let mif_data = b"Version 300\nColumns 2\n";
     let rep_mif = detect_bytes(mif_data, &opts).expect("detect mif");
-    assert_eq!(rep_mif.format_id.as_deref(), Some("mif"));
-    assert_eq!(rep_mif.category, "geospatial");
+    assert_eq!(rep_mif.format_id.as_deref(), Some("text"));
+    assert_eq!(rep_mif.category, "text");
 
-    // 5. Certificate Revocation List (crl)
+    // 5. Certificate Revocation List (crl) -> merges into text
     let crl_data = b"-----BEGIN X509 CRL-----\nMIIB";
     let rep_crl = detect_bytes(crl_data, &opts).expect("detect crl");
-    assert_eq!(rep_crl.format_id.as_deref(), Some("crl"));
-    assert_eq!(rep_crl.category, "security");
+    assert_eq!(rep_crl.format_id.as_deref(), Some("text"));
+    assert_eq!(rep_crl.category, "text");
 
     // 6. LevelDB / RocksDB SSTable (sstable / sst)
     let sst_data = b"SST1\x00\x00\x00\x00";
@@ -251,23 +251,23 @@ fn test_detect_batch_535_multidisciplinary_formats() {
     assert_eq!(rep_xbm.format_id.as_deref(), Some("text"));
     assert_eq!(rep_xbm.category, "text");
 
-    // 16. JAR Manifest (manifest / mf)
+    // 16. JAR Manifest (manifest / mf) -> merges into text
     let mf_data = b"Manifest-Version: 1.0\r\nCreated-By: 17.0.1\r\n";
     let rep_mf = detect_bytes(mf_data, &opts).expect("detect manifest");
-    assert_eq!(rep_mf.format_id.as_deref(), Some("manifest"));
-    assert_eq!(rep_mf.category, "package");
+    assert_eq!(rep_mf.format_id.as_deref(), Some("text"));
+    assert_eq!(rep_mf.category, "text");
 
-    // 17. RealAudio Metafile (ram)
+    // 17. RealAudio Metafile (ram) -> merges into text
     let ram_data = b"rtsp://streaming.example.com/live.rm\n";
     let rep_ram = detect_bytes(ram_data, &opts).expect("detect ram");
-    assert_eq!(rep_ram.format_id.as_deref(), Some("ram"));
-    assert_eq!(rep_ram.category, "multimedia");
+    assert_eq!(rep_ram.format_id.as_deref(), Some("text"));
+    assert_eq!(rep_ram.category, "text");
 
-    // 18. Gazebo Simulation Description Format (sdf)
+    // 18. Gazebo Simulation Description Format (sdf) -> merges into text
     let sdf_data = b"<sdf version=\"1.6\"><world name=\"default\"></world></sdf>";
     let rep_sdf = detect_bytes(sdf_data, &opts).expect("detect sdf");
-    assert_eq!(rep_sdf.format_id.as_deref(), Some("sdf"));
-    assert_eq!(rep_sdf.category, "robotics");
+    assert_eq!(rep_sdf.format_id.as_deref(), Some("text"));
+    assert_eq!(rep_sdf.category, "text");
 
     // 19. Game Boy Advance ROM (gba)
     let gba_data = b"\x00\x00\x00\x00\x24\xff\xae\x51";
@@ -287,11 +287,11 @@ fn test_detect_batch_535_multidisciplinary_formats() {
     assert_eq!(rep_stl.format_id.as_deref(), Some("stl"));
     assert_eq!(rep_stl.category, "media");
 
-    // 22. MHTML Web Archive (mhtml / mht)
+    // 22. MHTML Web Archive (mhtml / mht) -> merges into text
     let mhtml_data = b"From: <Saved by Web Browser>\nSubject: Test\n";
     let rep_mhtml = detect_bytes(mhtml_data, &opts).expect("detect mhtml");
-    assert_eq!(rep_mhtml.format_id.as_deref(), Some("mhtml"));
-    assert_eq!(rep_mhtml.category, "exchange");
+    assert_eq!(rep_mhtml.format_id.as_deref(), Some("text"));
+    assert_eq!(rep_mhtml.category, "text");
 
     // 23. Crunch Advanced GPU Texture (crn)
     let crn_data = b"Cr\x00\x01\x00\x00";
@@ -299,10 +299,10 @@ fn test_detect_batch_535_multidisciplinary_formats() {
     assert_eq!(rep_crn.format_id.as_deref(), Some("crn"));
     assert_eq!(rep_crn.category, "texture");
 
-    // 24. IGES CAD Exchange (iges / igs)
+    // 24. IGES CAD Exchange (iges / igs) -> merges into text
     let mut iges_data = vec![b' '; 72];
     iges_data.extend_from_slice(b"S      1");
     let rep_iges = detect_bytes(&iges_data, &opts).expect("detect iges");
-    assert_eq!(rep_iges.format_id.as_deref(), Some("iges"));
-    assert_eq!(rep_iges.category, "cad");
+    assert_eq!(rep_iges.format_id.as_deref(), Some("text"));
+    assert_eq!(rep_iges.category, "text");
 }

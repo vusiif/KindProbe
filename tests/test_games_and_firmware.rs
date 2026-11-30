@@ -125,10 +125,9 @@ fn test_detect_fonts_and_vector_fig() {
     assert_eq!(rep_fnt.format_id.as_deref(), Some("fnt"));
     assert_eq!(rep_fnt.category, "font");
 
-    // 3. Xfig Vector Drawing (FIG)
-    let mut fig = vec![0u8; 32];
-    fig[0..5].copy_from_slice(b"#FIG ");
-    let rep_fig = detect_bytes(&fig, &opts).expect("detect fig");
-    assert_eq!(rep_fig.format_id.as_deref(), Some("fig"));
-    assert_eq!(rep_fig.category, "image");
+    // 3. Xfig Vector Drawing (FIG) -> merges into text
+    let fig = b"#FIG 3.2\nLandscape\nCenter\nMetric\n";
+    let rep_fig = detect_bytes(fig, &opts).expect("detect fig");
+    assert_eq!(rep_fig.format_id.as_deref(), Some("text"));
+    assert_eq!(rep_fig.category, "text");
 }

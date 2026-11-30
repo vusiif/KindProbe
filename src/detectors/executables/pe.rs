@@ -45,8 +45,15 @@ fn valid_pe_header_offset(header: &[u8]) -> Option<usize> {
     }
 }
 
+#[inline]
+fn has_valid_mz_prefix(header: &[u8]) -> bool {
+    // MS-DOS IMAGE_DOS_HEADER: magic "MZ" at 0..2 and e_cblp (bytes on last 512B page, 0..=511) at 2..4,
+    // so byte 3 always has its upper 7 bits clear ((header[3] & 0xFE) == 0). Rejects plain ASCII "MZ..." text.
+    header.len() >= 4 && header.starts_with(b"MZ") && (header[3] & 0xFE) == 0
+}
+
 pub fn probe_pe_core(header: &[u8]) -> Option<DetectionCore> {
-    if header.len() < 2 || !header.starts_with(b"MZ") {
+    if !has_valid_mz_prefix(header) {
         return None;
     }
 
@@ -63,14 +70,18 @@ pub fn probe_pe_core(header: &[u8]) -> Option<DetectionCore> {
 
 /// Probes Windows Portable Executable (PE) / DOS MZ format.
 pub fn probe_pe(header: &[u8]) -> PeMatch {
-    if header.len() < 2 {
-        if !header.is_empty() && header[0] == b'M' {
+    if header.len() < 4 {
+        if (header.len() == 1 && header[0] == b'M')
+            || (header.len() == 3
+                && header.starts_with(b"MZ")
+                && !crate::detectors::rules::engine::is_ascii_text_byte(header[2]))
+        {
             return PeMatch::Truncated("pe".to_string());
         }
         return PeMatch::None;
     }
 
-    if !header.starts_with(b"MZ") {
+    if !has_valid_mz_prefix(header) {
         return PeMatch::None;
     }
 

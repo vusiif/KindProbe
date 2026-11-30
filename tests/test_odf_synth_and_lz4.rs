@@ -36,12 +36,11 @@ fn test_detect_audio_synth_and_db() {
     assert_eq!(rep_duckdb.format_id.as_deref(), Some("duckdb"));
     assert_eq!(rep_duckdb.category, "database");
 
-    // 5. Protein Data Bank (PDB)
-    let mut pdb = vec![0u8; 32];
-    pdb[0..10].copy_from_slice(b"HEADER    ");
-    let rep_pdb = detect_bytes(&pdb, &opts).expect("detect pdb");
-    assert_eq!(rep_pdb.format_id.as_deref(), Some("pdb"));
-    assert_eq!(rep_pdb.category, "scientific");
+    // 5. Protein Data Bank (PDB) -> merges into text
+    let pdb = b"HEADER    PROTEIN                         01-JAN-20   1ABC\n";
+    let rep_pdb = detect_bytes(pdb, &opts).expect("detect pdb");
+    assert_eq!(rep_pdb.format_id.as_deref(), Some("text"));
+    assert_eq!(rep_pdb.category, "text");
 
     // 6. Generic RIFF Container fallback
     let mut riff_generic = vec![0u8; 32];
@@ -96,12 +95,11 @@ fn test_detect_images_and_rom_patches() {
     assert_eq!(rep_pcx.format_id.as_deref(), Some("pcx"));
     assert_eq!(rep_pcx.category, "image");
 
-    // 2. XPM
-    let mut xpm = vec![0u8; 32];
-    xpm[0..9].copy_from_slice(b"/* XPM */");
-    let rep_xpm = detect_bytes(&xpm, &opts).expect("detect xpm");
-    assert_eq!(rep_xpm.format_id.as_deref(), Some("xpm"));
-    assert_eq!(rep_xpm.category, "image");
+    // 2. XPM -> merges into text
+    let xpm = b"/* XPM */\nstatic char * icon[] = {\n\"16 16 2 1\",\n};\n";
+    let rep_xpm = detect_bytes(xpm, &opts).expect("detect xpm");
+    assert_eq!(rep_xpm.format_id.as_deref(), Some("text"));
+    assert_eq!(rep_xpm.category, "text");
 
     // 3. IPS Patch
     let mut ips = vec![0u8; 32];

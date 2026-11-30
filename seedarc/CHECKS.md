@@ -1,6 +1,6 @@
 # KindProbe `seedarc` Structural Checks Specification (`CHECKS.md`)
 
-This document specifies the **closed set** of named structural `check`s referenced by `seedarc/rules.json` (`schema: "kindprobe-seedarc-rules/1"`). Every check has `version: 1` and is defined purely in terms of `head`, `tail`, `size`, bounded `extra_reads`, bounded `zip_directory_bytes` reads, fixed-width unsigned integer arithmetic, and exact byte predicates.
+This document specifies the **closed set** of named structural `check`s referenced by `seedarc/rules.json` (`schema: "kindprobe-seedarc-rules/1"`). Every check carries an explicit integer `version` in `rules.json` `.checks[]` and is defined purely in terms of `head`, `tail`, `size`, bounded `extra_reads`, bounded `zip_directory_bytes` reads, fixed-width unsigned integer arithmetic, and exact byte predicates.
 
 Together with `seedarc/BRIEF.md` §5 and `seedarc/rules.json`, this specification is self-contained for a C++23 implementation to reproduce every vector in `seedarc/vectors.jsonl` bit-for-bit.
 
@@ -75,7 +75,7 @@ For each `match` item `{at, offset, hex, mask}` where `n = hex.len() / 2`:
 
 | `name` | `version` | Kind | Applies To Format(s) |
 | --- | ---: | --- | --- |
-| `binary_not_ascii` | `1` | Recognition | `3ds`, `bik`, `crn`, `eot`, `gxt`, `hfv`, `orc`, `sg2`, `stl` |
+| `binary_not_ascii` | `2` | Recognition | `3ds`, `abf`, `ape`, `bik`, `blf`, `cram`, `crn`, `dds`, `dicom`, `duckdb`, `eot`, `gen`, `gxt`, `hfv`, `ips`, `kbx`, `lha`, `m2ts`, `mod`, `mrc`, `mwp`, `orc`, `pak`, `pf`, `pkm`, `rfl`, `s3m`, `sg2`, `spd`, `stl`, `tflite`, `ts`, `ubnt`, `yac` |
 | `cfb_cab_streams` | `1` | Container fact | `cfb` |
 | `der_nonzero_len` | `1` | Recognition | `der` |
 | `ebml_doctype_webm` | `1` | Recognition | `webm` |
@@ -91,7 +91,7 @@ For each `match` item `{at, offset, hex, mask}` where `n = hex.len() / 2`:
 | `sfnt_table_count` | `1` | Recognition | `ttf`, `otf` |
 | `tar_header_checksum` | `1` | Recognition | `tar` |
 | `tar_ova_ovf` | `1` | Recognition | `ova` |
-| `text_utf8` | `1` | Recognition | `text` |
+| `text_utf8` | `2` | Recognition | `text` |
 | `tiff_ifd_offset` | `1` | Recognition | `tiff` |
 | `tiff_raw_subtype` | `1` | Recognition | `nef`, `arw`, `dng` |
 | `zip_central_directory` | `1` | Container fact + payload | `zip` |
@@ -100,12 +100,10 @@ For each `match` item `{at, offset, hex, mask}` where `n = hex.len() / 2`:
 
 ## 3. Exact Check Specifications
 
-### 3.1 `binary_not_ascii` (`version: 1`)
+### 3.1 `binary_not_ascii` (`version: 2`)
 
 - **Kind**: Recognition check (returns pass/fail).
 - **Ordering**: Rules using `binary_not_ascii` MUST have lower `order` than `text` (`text_utf8`).
-- **Input bounds**:
-  - Minimum header length (`min_len`) is enforced by both the rule's `match` length guard (`offset = min_len - 1, hex = "00", mask = "00"`) and the check itself (`head.len() >= min_len`).
 - **ASCII text byte predicate**:
   ```text
   is_ascii_text_byte(b):
@@ -114,19 +112,15 @@ For each `match` item `{at, offset, hex, mask}` where `n = hex.len() / 2`:
    || b == 0x0D (CR)
    || (0x20 <= b && b <= 0x7E) (SPACE .. '~')
   ```
-- **Per-format `(min_len, start)` dispatch** (matching `src/detectors/rules/engine.rs` and `generated/*.rs`):
-  - `"eot"` -> `min_len = 16`, `start = 0`
-  - `"crn"` -> `min_len = 4`, `start = 2`
-  - `"3ds"`, `"hfv"`, `"sg2"` -> `min_len = 6`, `start = 2`
-  - `"gxt"`, `"orc"`, `"stl"` -> `min_len = 6`, `start = 3`
-  - `"bik"` -> `min_len = 6`, `start = 4`
+- **Rule-driven window (`match_end`)** — no per-format lookup table:
+  - Every rule using `binary_not_ascii` has non-empty `at == "head"` clauses (including any length-guard clause `{at: "head", offset: min_len - 1, hex: "00", mask: "00"}`).
+  - Define `match_end = max over clause in rule.match of (clause.offset + clause.hex.len() / 2)`.
 - **Algorithm**:
-  1. Look up `(min_len, start)` for `rule.format` above; if unknown, **Fail**.
-  2. Require `head.len() >= min_len`; otherwise **Fail**.
-  3. Let `scan_end = min(head.len(), 16)`. (Note `start <= min_len <= scan_end`.)
-  4. Scan `head[start .. scan_end]`:
-     - **Pass** iff **at least 1** byte `b` in `head[start .. scan_end]` satisfies `!is_ascii_text_byte(b)` (i.e. `b` is in `0x00..=0x08`, `0x0B..=0x0C`, `0x0E..=0x1F`, or `0x7F..=0xFF`).
-     - **Fail** if every byte in `head[start .. scan_end]` satisfies `is_ascii_text_byte(b)`.
+  1. Require `head.len() >= match_end` (guaranteed once `rule.match` holds); otherwise **Fail**.
+  2. Let `scan_end = min(head.len(), max(16, match_end))`.
+  3. Scan `head[0 .. scan_end]`:
+     - **Pass** iff **at least 1** byte `b` in `head[0 .. scan_end]` satisfies `!is_ascii_text_byte(b)` (i.e. `b` is in `0x00..=0x08`, `0x0B..=0x0C`, `0x0E..=0x1F`, or `0x7F..=0xFF`).
+     - **Fail** if every byte in `head[0 .. scan_end]` satisfies `is_ascii_text_byte(b)` (allowing pure ASCII prose, source code, tables, or DNA sequences that accidentally collide with a short/offset ASCII magic to fall through to `text`).
 
 ---
 
@@ -336,10 +330,9 @@ For each `match` item `{at, offset, hex, mask}` where `n = hex.len() / 2`:
      - Require `head[3] < 0xFF` (major version != `0xFF`).
      - Require synchsafe size MSB clear on all 4 bytes: `head[6] < 0x80 && head[7] < 0x80 && head[8] < 0x80 && head[9] < 0x80`.
      - If all hold -> **Pass** (does not require a frame sync inside `head[10..]`, since ID3v2 tags with artwork may exceed `head`). Otherwise -> **Fail**.
-  2. **Raw MPEG L3 branch**: Otherwise, require `head.len() >= 2` and `is_mp3_frame_sync(head[0], head[1])`:
-     - If `head.len() >= 3`:
-       - `bitrate_idx = (head[2] >> 4) & 0x0F`: require `bitrate_idx != 0x0F`.
-       - `sample_rate_idx = (head[2] >> 2) & 0x03`: require `sample_rate_idx != 0x03`.
+  2. **Raw MPEG L3 branch**: Otherwise, require `head.len() >= 3` and `is_mp3_frame_sync(head[0], head[1])`:
+     - `bitrate_idx = (head[2] >> 4) & 0x0F`: require `bitrate_idx != 0x0F`.
+     - `sample_rate_idx = (head[2] >> 2) & 0x03`: require `sample_rate_idx != 0x03`.
      - If all hold -> **Pass**, else -> **Fail**.
 
 ---
@@ -374,7 +367,7 @@ For each `match` item `{at, offset, hex, mask}` where `n = hex.len() / 2`:
 ### 3.11 `pe_overlay` (`version: 1`)
 
 - **Kind**: Container fact + payload check (`format = "pe"`, `container = null`, `payload_from = "pe_overlay"`).
-- **Match context**: `pe` (`head @ 0 == 4D 5A`, `"MZ"`). Always confirms `"pe"` when `"MZ"` matches at offset `0`.
+- **Match context**: `pe` (`head @ 0 == 4D 5A` `"MZ"` and `(head[3] & 0xFE) == 0x00`, i.e. MS-DOS `e_cblp < 512`). Always confirms `"pe"` once `match` holds.
 - **Facts emitted**:
   - When no overlay (`size == max_section_end`) or header/section bounds are invalid (`limited == true` before overlay calculation): **empty object `{}`**.
   - When overlay exists (`size > max_section_end`): emits all 3 keys:
@@ -460,7 +453,7 @@ For each `match` item `{at, offset, hex, mask}` where `n = hex.len() / 2`:
 ### 3.14 `sfnt_table_count` (`version: 1`)
 
 - **Kind**: Recognition check (returns pass/fail).
-- **Match context**: `ttf` (`head @ 0 == 00 01 00 00` or `74 72 75 65` `"true"`) and `otf` (`head @ 0 == 4F 54 54 4F` `"OTTO"`).
+- **Match context**: `ttf` (`head @ 0 == 00 01 00 00`) and `otf` (`head @ 0 == 4F 54 54 4F` `"OTTO"`).
 - **Ordering**: `mdb` (`00 01 00 00 "Standard Jet DB"`) and `accdb` (`00 01 00 00 "Standard ACE DB"`) MUST have lower `order` than `ttf`.
 - **Algorithm**:
   1. Require `head.len() >= 4` and (`is_ttf` or `is_otf`).
@@ -498,7 +491,7 @@ For each `match` item `{at, offset, hex, mask}` where `n = hex.len() / 2`:
 
 ---
 
-### 3.17 `text_utf8` (`version: 1`)
+### 3.17 `text_utf8` (`version: 2`)
 
 - **Kind**: Recognition check (returns pass/fail).
 - **Ordering**: `text` (`check: "text_utf8"`) MUST be ordered **after** all binary magic rules (including `binary_not_ascii` rules and `pdf_header_scan`).
@@ -546,14 +539,15 @@ For each `match` item `{at, offset, hex, mask}` where `n = hex.len() / 2`:
      - Otherwise -> **Fail**.
   3. Slice `payload = head[2 .. min(head.len(), 4098)]`.
   4. Truncate to even byte length: `even_len = payload.len() & ~1`. Require `even_len > 0`.
-  5. Decode `even_len / 2` `u16` code units (LE if `is_le`, BE otherwise) strictly as UTF-16:
+  5. Trim trailing incomplete high surrogate at boundary: if `even_len >= 4`, read `last_unit = is_le ? u16_le(payload, even_len - 2) : u16_be(payload, even_len - 2)`. If `0xD800 <= last_unit && last_unit <= 0xDBFF`, set `even_len -= 2`.
+  6. Decode `even_len / 2` `u16` code units (LE if `is_le`, BE otherwise) strictly as UTF-16:
      - Surrogate pair (`0xD800..=0xDBFF` followed by `0xDC00..=0xDFFF`) -> `cp = 0x10000 + ((hi - 0xD800) << 10) + (lo - 0xDC00)`.
      - Non-surrogate (`0x0000..=0xD7FF` or `0xE000..=0xFFFF`) -> `cp = uint32_t(unit)`.
-     - Any unpaired high/low surrogate (including a trailing high surrogate at `even_len`) -> **Fail**.
+     - Any remaining unpaired high/low surrogate -> **Fail**.
      - If `cp == 0x0000` (NUL) -> **Fail**.
      - Increment `char_count += 1`.
      - If `is_disallowed_control_cp(cp)`: increment `control_count += 1`.
-  6. **Pass** iff `char_count > 0 && control_count * 100 <= char_count`.
+  7. **Pass** iff `char_count > 0 && control_count * 100 <= char_count`.
 
 ---
 

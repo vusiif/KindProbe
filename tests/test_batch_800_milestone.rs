@@ -47,17 +47,17 @@ fn test_detect_batch_800_physics_and_video() {
     assert_eq!(rep.format_id.as_deref(), Some("root"));
     assert_eq!(rep.category, "scientific");
 
-    // 2. Mascot Generic Format
+    // 2. Mascot Generic Format -> merges into text
     let mgf = b"BEGIN IONS\nPEPMASS=543.21\nCHARGE=2+\n";
     let rep = detect_bytes(mgf, &opts).expect("detect mgf");
-    assert_eq!(rep.format_id.as_deref(), Some("mgf"));
-    assert_eq!(rep.category, "scientific");
+    assert_eq!(rep.format_id.as_deref(), Some("text"));
+    assert_eq!(rep.category, "text");
 
-    // 3. 3D LUT Cube
+    // 3. 3D LUT Cube -> merges into text
     let cube = b"LUT_3D_SIZE 33\n0.0 0.0 0.0\n";
     let rep = detect_bytes(cube, &opts).expect("detect cube");
-    assert_eq!(rep.format_id.as_deref(), Some("cube"));
-    assert_eq!(rep.category, "video");
+    assert_eq!(rep.format_id.as_deref(), Some("text"));
+    assert_eq!(rep.category, "text");
 
     // 4. Adobe After Effects Project (RIFX Egg!)
     let aep = b"RIFX\x00\x00\x00\x10Egg!DATA";
@@ -65,11 +65,11 @@ fn test_detect_batch_800_physics_and_video() {
     assert_eq!(rep.format_id.as_deref(), Some("aep"));
     assert_eq!(rep.category, "video");
 
-    // 5. OpenTimelineIO
+    // 5. OpenTimelineIO -> merges into text
     let otio = b"\"OTIO_SCHEMA\": \"Timeline.1\"\n";
     let rep = detect_bytes(otio, &opts).expect("detect otio");
-    assert_eq!(rep.format_id.as_deref(), Some("otio"));
-    assert_eq!(rep.category, "video");
+    assert_eq!(rep.format_id.as_deref(), Some("text"));
+    assert_eq!(rep.category, "text");
 }
 
 #[test]

@@ -1,4 +1,4 @@
-use crate::detectors::rules::engine::validate_binary_6_from_2;
+use crate::detectors::rules::engine::{validate_binary_16, validate_binary_6_from_2};
 use crate::detectors::rules::types::{MagicPattern, SignatureRule};
 use crate::model::Verification;
 
@@ -63,11 +63,11 @@ pub static PRO_AUDIO_AND_SCIENCE_RULES: &[SignatureRule] = &[
         category: "audio",
         container_id: None,
         patterns: &[MagicPattern::new(0, b"REASON")],
-        min_header_len: 6,
+        min_header_len: 8,
         priority: 50,
         evidence_code: "rule.rfl.magic",
         verification: Verification::Signature,
-        validator: None,
+        validator: Some(validate_binary_16),
     },
     SignatureRule {
         format_id: "pcg",
@@ -103,33 +103,11 @@ pub static PRO_AUDIO_AND_SCIENCE_RULES: &[SignatureRule] = &[
         validator: None,
     },
     SignatureRule {
-        format_id: "e00",
-        category: "gis",
-        container_id: None,
-        patterns: &[MagicPattern::new(0, b"EXP  0")],
-        min_header_len: 6,
-        priority: 50,
-        evidence_code: "rule.e00.magic",
-        verification: Verification::Signature,
-        validator: None,
-    },
-    SignatureRule {
-        format_id: "envi",
-        category: "gis",
-        container_id: None,
-        patterns: &[MagicPattern::new(0, b"ENVI")],
-        min_header_len: 4,
-        priority: 50,
-        evidence_code: "rule.envi.magic",
-        verification: Verification::Signature,
-        validator: None,
-    },
-    SignatureRule {
         format_id: "sg2",
         category: "scientific",
         container_id: None,
         patterns: &[MagicPattern::new(0, b"\x3a\x55")],
-        min_header_len: 2,
+        min_header_len: 6,
         priority: 50,
         evidence_code: "rule.sg2.magic",
         verification: Verification::Signature,

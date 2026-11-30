@@ -21,9 +21,19 @@ fn probe_utf16_bom_text_core(header: &[u8]) -> Option<DetectionCore> {
     }
 
     let payload = &header[2..header.len().min(4098)];
-    let even_len = payload.len() & !1;
+    let mut even_len = payload.len() & !1;
     if even_len == 0 {
         return None;
+    }
+    if even_len >= 4 {
+        let last_unit = if is_le {
+            u16::from_le_bytes([payload[even_len - 2], payload[even_len - 1]])
+        } else {
+            u16::from_be_bytes([payload[even_len - 2], payload[even_len - 1]])
+        };
+        if (0xD800..=0xDBFF).contains(&last_unit) {
+            even_len -= 2;
+        }
     }
     let units = payload[..even_len].as_chunks::<2>().0.iter().map(|c| {
         if is_le {

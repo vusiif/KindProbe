@@ -51,10 +51,10 @@ jobs:
             throw "Unexpected release version $version"
           }
           $json = & $binary --json fixtures/true_docx.docx
-          if ($LASTEXITCODE -ne 0) { throw 'DOCX smoke test failed' }
+          if ($LASTEXITCODE -ne 0) { throw 'ZIP smoke test failed' }
           $report = $json | ConvertFrom-Json
-          if ($report.format_id -ne 'docx' -or $report.inspection -ne 'complete') {
-            throw 'DOCX smoke test returned an unexpected detection result'
+          if ($report.format_id -ne 'zip' -or $report.container_id -ne 'zip' -or $report.inspection -ne 'complete') {
+            throw 'ZIP smoke test returned an unexpected detection result'
           }
 
       - name: Package artifact (Unix)

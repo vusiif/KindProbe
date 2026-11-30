@@ -24,8 +24,8 @@ pub enum DiskMatch {
     None,
 }
 
-/// Probes virtual disk image and container signatures returning zero-allocation DetectionCore.
-pub fn probe_disk_signatures_core(header: &[u8]) -> DiskMatchCore {
+/// Probes offset-0 virtual disk signatures (QCOW2, VMDK, VHD, VHDX) without checking ISO@32768.
+pub fn probe_disk_offset0_core(header: &[u8]) -> DiskMatchCore {
     // 1. QCOW / QCOW2
     if header.len() < 4 && !header.is_empty() && header.starts_with(b"QF") {
         return DiskMatchCore::Truncated("qcow2");
@@ -52,6 +52,16 @@ pub fn probe_disk_signatures_core(header: &[u8]) -> DiskMatchCore {
     }
     if let Some(core) = probe_vhd_core(header) {
         return DiskMatchCore::Confirmed(core);
+    }
+
+    DiskMatchCore::None
+}
+
+/// Probes virtual disk image and container signatures returning zero-allocation DetectionCore.
+pub fn probe_disk_signatures_core(header: &[u8]) -> DiskMatchCore {
+    match probe_disk_offset0_core(header) {
+        DiskMatchCore::None => (),
+        other => return other,
     }
 
     // 4. ISO 9660

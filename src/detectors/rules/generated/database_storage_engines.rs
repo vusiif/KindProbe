@@ -72,17 +72,6 @@ pub static DATABASE_STORAGE_ENGINES_RULES: &[SignatureRule] = &[
         validator: None,
     },
     SignatureRule {
-        format_id: "cassandra_sstable_toc",
-        category: "database",
-        container_id: None,
-        patterns: &[MagicPattern::new(0, b"SSTableTOC:\n")],
-        min_header_len: 12,
-        priority: 50,
-        evidence_code: "rule.cassandra_sstable_toc.magic",
-        verification: Verification::Signature,
-        validator: None,
-    },
-    SignatureRule {
         format_id: "couchdb_couch_file",
         category: "database",
         container_id: None,

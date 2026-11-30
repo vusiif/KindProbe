@@ -29,8 +29,8 @@ pub enum ArchiveMatch {
     None,
 }
 
-/// Probes archive signatures returning zero-allocation DetectionCore.
-pub fn probe_archive_signatures_core(header: &[u8]) -> ArchiveMatchCore {
+/// Probes offset-0 archive signatures (7z, RAR, Gzip, Bzip2, XZ, Zstd) without checking tar@257.
+pub fn probe_archive_offset0_core(header: &[u8]) -> ArchiveMatchCore {
     // 1. 7z
     match probe_sevenz(header) {
         SevenZProbeResult::Confirmed => {
@@ -78,6 +78,16 @@ pub fn probe_archive_signatures_core(header: &[u8]) -> ArchiveMatchCore {
         } else if header.len() < 4 && xz_zstd::ZSTD_MAGIC.starts_with(header) {
             return ArchiveMatchCore::Truncated("zstd");
         }
+    }
+
+    ArchiveMatchCore::None
+}
+
+/// Probes archive signatures returning zero-allocation DetectionCore.
+pub fn probe_archive_signatures_core(header: &[u8]) -> ArchiveMatchCore {
+    match probe_archive_offset0_core(header) {
+        ArchiveMatchCore::None => (),
+        other => return other,
     }
 
     // 6. Tar (POSIX ustar)

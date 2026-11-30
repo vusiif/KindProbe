@@ -1,11 +1,6 @@
-use crate::detectors::rules::engine::validate_binary_not_ascii;
-use crate::detectors::rules::types::{MagicPattern, SignatureRule, ValidationStatus};
+use crate::detectors::rules::engine::validate_binary_16;
+use crate::detectors::rules::types::{MagicPattern, SignatureRule};
 use crate::model::Verification;
-
-fn validate_crn(header: &[u8]) -> ValidationStatus {
-    // Crunch GPU textures start with "Cr" followed by binary header bytes, not plain ASCII prose.
-    validate_binary_not_ascii(header, 4, 2)
-}
 
 pub static TEXTURES_RULES: &[SignatureRule] = &[
     SignatureRule {
@@ -13,11 +8,11 @@ pub static TEXTURES_RULES: &[SignatureRule] = &[
         category: "image",
         container_id: None,
         patterns: &[MagicPattern::new(0, b"DDS ")],
-        min_header_len: 4,
+        min_header_len: 8,
         priority: 50,
         evidence_code: "rule.dds.magic",
         verification: Verification::Signature,
-        validator: None,
+        validator: Some(validate_binary_16),
     },
     SignatureRule {
         format_id: "ktx",
@@ -79,11 +74,11 @@ pub static TEXTURES_RULES: &[SignatureRule] = &[
         category: "image",
         container_id: None,
         patterns: &[MagicPattern::new(0, b"PKM ")],
-        min_header_len: 6,
+        min_header_len: 8,
         priority: 50,
         evidence_code: "rule.pkm.magic",
         verification: Verification::Signature,
-        validator: None,
+        validator: Some(validate_binary_16),
     },
     SignatureRule {
         format_id: "tm2",
@@ -156,10 +151,10 @@ pub static TEXTURES_RULES: &[SignatureRule] = &[
         category: "texture",
         container_id: None,
         patterns: &[MagicPattern::new(0, b"Cr")],
-        min_header_len: 2,
+        min_header_len: 4,
         priority: 50,
         evidence_code: "rule.crn.magic",
         verification: Verification::Signature,
-        validator: Some(validate_crn),
+        validator: Some(validate_binary_16),
     },
 ];

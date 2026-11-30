@@ -18,36 +18,36 @@ fn test_detect_astronomy_and_space() {
     assert_eq!(rep.format_id.as_deref(), Some("asdf"));
     assert_eq!(rep.category, "scientific");
 
-    // 3. VOTable XML (votable / vot)
+    // 3. VOTable XML (votable / vot) -> merges into text
     let vot_data = b"<VOTABLE version=\"1.4\"><RESOURCE></RESOURCE></VOTABLE>";
     let rep = detect_bytes(vot_data, &opts).expect("detect votable");
-    assert_eq!(rep.format_id.as_deref(), Some("votable"));
-    assert_eq!(rep.category, "scientific");
+    assert_eq!(rep.format_id.as_deref(), Some("text"));
+    assert_eq!(rep.category, "text");
 
-    // 4. Two-Line Element (tle)
+    // 4. Two-Line Element (tle) -> merges into text
     let tle_data = b"1 25544U 98067A   08264.51782528 -.00002182  00000-0 -11606-4 0  2927\n";
     let rep = detect_bytes(tle_data, &opts).expect("detect tle");
-    assert_eq!(rep.format_id.as_deref(), Some("tle"));
-    assert_eq!(rep.category, "scientific");
+    assert_eq!(rep.format_id.as_deref(), Some("text"));
+    assert_eq!(rep.category, "text");
 
-    // 5. Orbit Ephemeris Message (oem)
+    // 5. Orbit Ephemeris Message (oem) -> merges into text
     let oem_data = b"CCSDS_OEM_VERS = 2.0\nCREATION_DATE = 2026-11-23\n";
     let rep = detect_bytes(oem_data, &opts).expect("detect oem");
-    assert_eq!(rep.format_id.as_deref(), Some("oem"));
-    assert_eq!(rep.category, "scientific");
+    assert_eq!(rep.format_id.as_deref(), Some("text"));
+    assert_eq!(rep.category, "text");
 
-    // 6. Attitude Ephemeris Message (aem)
+    // 6. Attitude Ephemeris Message (aem) -> merges into text
     let aem_data = b"CCSDS_AEM_VERS = 1.0\nCREATION_DATE = 2026-11-23\n";
     let rep = detect_bytes(aem_data, &opts).expect("detect aem");
-    assert_eq!(rep.format_id.as_deref(), Some("aem"));
-    assert_eq!(rep.category, "scientific");
+    assert_eq!(rep.format_id.as_deref(), Some("text"));
+    assert_eq!(rep.category, "text");
 
-    // 7. RINEX Observation (rnx)
+    // 7. RINEX Observation (rnx) -> merges into text
     let mut rnx_data = vec![b' '; 80];
     rnx_data[20..36].copy_from_slice(b"OBSERVATION DATA");
     let rep = detect_bytes(&rnx_data, &opts).expect("detect rinex_obs");
-    assert_eq!(rep.format_id.as_deref(), Some("rinex_obs"));
-    assert_eq!(rep.category, "scientific");
+    assert_eq!(rep.format_id.as_deref(), Some("text"));
+    assert_eq!(rep.category, "text");
 }
 
 #[test]
@@ -95,12 +95,12 @@ fn test_detect_video_streams_and_rf() {
 fn test_detect_geospatial_vector_cad() {
     let opts = DetectOptions::default();
 
-    // 1. OGC GML (gml)
+    // 1. OGC GML (gml) -> merges into text
     let gml_data =
         b"<gml:FeatureCollection xmlns:gml=\"http://www.opengis.net/gml\"></gml:FeatureCollection>";
     let rep = detect_bytes(gml_data, &opts).expect("detect gml");
-    assert_eq!(rep.format_id.as_deref(), Some("gml"));
-    assert_eq!(rep.category, "gis");
+    assert_eq!(rep.format_id.as_deref(), Some("text"));
+    assert_eq!(rep.category, "text");
 
     // 2. OpenStreetMap PBF (pbf)
     let pbf_data = b"\x00\x00\x00\x0dOSMHeader\x08\x00\x00\x00\x00";
@@ -108,11 +108,11 @@ fn test_detect_geospatial_vector_cad() {
     assert_eq!(rep.format_id.as_deref(), Some("pbf"));
     assert_eq!(rep.category, "gis");
 
-    // 3. MapInfo Workspace (wor)
+    // 3. MapInfo Workspace (wor) -> merges into text
     let wor_data = b"!workspace\n!version 300\n";
     let rep = detect_bytes(wor_data, &opts).expect("detect wor");
-    assert_eq!(rep.format_id.as_deref(), Some("wor"));
-    assert_eq!(rep.category, "gis");
+    assert_eq!(rep.format_id.as_deref(), Some("text"));
+    assert_eq!(rep.category, "text");
 
     // 4. Bentley MicroStation DGN (dgn)
     let dgn_data = b"\x08\x05\x19\x00\x00\x00\x00\x00";
@@ -120,22 +120,22 @@ fn test_detect_geospatial_vector_cad() {
     assert_eq!(rep.format_id.as_deref(), Some("dgn"));
     assert_eq!(rep.category, "cad");
 
-    // 5. LandXML (landxml)
+    // 5. LandXML (landxml) -> merges into text
     let land_data = b"<LandXML date=\"2026-11-23\"></LandXML>";
     let rep = detect_bytes(land_data, &opts).expect("detect landxml");
-    assert_eq!(rep.format_id.as_deref(), Some("landxml"));
-    assert_eq!(rep.category, "cad");
+    assert_eq!(rep.format_id.as_deref(), Some("text"));
+    assert_eq!(rep.category, "text");
 }
 
 #[test]
 fn test_detect_fonts_and_embedded_rtos() {
     let opts = DetectOptions::default();
 
-    // 1. FontForge SplineFontDB (sfd)
+    // 1. FontForge SplineFontDB (sfd) -> merges into text
     let sfd_data = b"SplineFontDB: 3.2\nFontName: Test\n";
     let rep = detect_bytes(sfd_data, &opts).expect("detect sfd");
-    assert_eq!(rep.format_id.as_deref(), Some("sfd"));
-    assert_eq!(rep.category, "font");
+    assert_eq!(rep.format_id.as_deref(), Some("text"));
+    assert_eq!(rep.category, "text");
 
     // 2. Microsoft UF2 (uf2)
     let uf2_data = b"\x55\x46\x32\x0a\x57\x51\x5d\x9e\x00\x00\x00\x00";
@@ -149,11 +149,11 @@ fn test_detect_fonts_and_embedded_rtos() {
     assert_eq!(rep.format_id.as_deref(), Some("esp32_img"));
     assert_eq!(rep.category, "firmware");
 
-    // 4. TI-TXT MSP430 Firmware (titxt)
+    // 4. TI-TXT MSP430 Firmware (titxt) -> merges into text
     let ti_data = b"@F000\r\n31 40 00 03\r\nq\r\n";
     let rep = detect_bytes(ti_data, &opts).expect("detect ti_txt");
-    assert_eq!(rep.format_id.as_deref(), Some("ti_txt"));
-    assert_eq!(rep.category, "firmware");
+    assert_eq!(rep.format_id.as_deref(), Some("text"));
+    assert_eq!(rep.category, "text");
 
     // 5. Allwinner eGON Bootloader (egon)
     let egon_data = b"\x00\x00\x00\x00eGON.BT0\x00\x00\x00\x00";

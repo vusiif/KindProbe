@@ -1,4 +1,4 @@
-//! Aggregated static rule slices across all 59 declarative rule partitions.
+//! Aggregated static rule slices across all 57 declarative rule partitions.
 
 use super::*;
 use crate::detectors::rules::types::SignatureRule;
@@ -12,7 +12,6 @@ pub static GENERATED_RULES: &[&[SignatureRule]] = &[
     automotive_and_eda::AUTOMOTIVE_AND_EDA_RULES,
     bio_and_creative_design::BIO_AND_CREATIVE_DESIGN_RULES,
     bytecode::BYTECODE_RULES,
-    cad_and_gnss::CAD_AND_GNSS_RULES,
     compiler_ir_and_assemblies::COMPILER_IR_AND_ASSEMBLIES_RULES,
     computational_biology_and_genetics::COMPUTATIONAL_BIOLOGY_AND_GENETICS_RULES,
     crypto::CRYPTO_RULES,
@@ -25,7 +24,6 @@ pub static GENERATED_RULES: &[&[SignatureRule]] = &[
     eda_and_hardware_layout::EDA_AND_HARDWARE_LAYOUT_RULES,
     embedded_automotive_buses::EMBEDDED_AUTOMOTIVE_BUSES_RULES,
     embedded_rtos_images::EMBEDDED_RTOS_IMAGES_RULES,
-    finance_and_fintech::FINANCE_AND_FINTECH_RULES,
     firmware_and_forensics::FIRMWARE_AND_FORENSICS_RULES,
     fonts::FONTS_RULES,
     fonts_and_typography::FONTS_AND_TYPOGRAPHY_RULES,
@@ -48,7 +46,6 @@ pub static GENERATED_RULES: &[&[SignatureRule]] = &[
     optical_disc_mastering::OPTICAL_DISC_MASTERING_RULES,
     packages::PACKAGES_RULES,
     physics_and_spectroscopy::PHYSICS_AND_SPECTROSCOPY_RULES,
-    playlists::PLAYLISTS_RULES,
     pro_audio_and_science::PRO_AUDIO_AND_SCIENCE_RULES,
     retro_and_virtualization::RETRO_AND_VIRTUALIZATION_RULES,
     retro_gaming_and_emulators::RETRO_GAMING_AND_EMULATORS_RULES,

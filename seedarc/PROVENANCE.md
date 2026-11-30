@@ -27,21 +27,21 @@ Canonicalization (`RFC 8785` JCS in `src/export/jcs.rs`) and `ruleset_id` hashin
 
 ## 3. Provenance of Retained Rules and Data for `seedarc/rules.json`
 
-All format identification rules retained on the `seedarc` branch (audited at `a11af89`) total **806 unique `format_id`s** across three non-overlapping layers (see `research/signature_sources.md` for the full source matrix):
+All format identification rules retained on the `seedarc` branch total **563 unique `format_id`s** (`624` exported rules) across three non-overlapping layers (see `research/signature_sources.md` for the full source matrix):
 
 1. **Hand-Written Structural & Signature Detectors (`src/detectors/`, `71` unique `format_id`s):**
    - Authored in safe Rust directly from public open standards and vendor format specifications (ISO/IEC 15948 PNG, ISO/IEC 10918-1 JPEG, GIF87a/89a, ISO 32000-1 PDF, PKWARE `APPNOTE.TXT` ZIP/ZIP64, Microsoft `[MS-CFB]`, Microsoft PE/COFF, TIS ELF, Apple Mach-O, WebAssembly Core, JVM Class, ISO/IEC 14496-12 ISO-BMFF, RIFF/WAVE/WebP/AVI, EBML/Matroska/WebM, ISO/IEC 11172-3 MP3/ID3v2, POSIX `ustar` tar, RFC 1952 gzip, bzip2/xz/zstd/7z/RAR, OpenType/TrueType/WOFF/WOFF2, SQLite3/GeoPackage/Parquet/Avro/PCAP/PCAPNG, ISO 9660/QCOW2/VHD/VHDX/VMDK/DMG, Mobipocket/PalmDOC, RFC 3629 UTF-8/UTF-16 `text`, and 19 specialized binary formats in `modern_binary.rs`).
-   - In `seedarc` S1 (`50a0bcb`, `e03d94e`), format-specific container/text subtypes were collapsed into canonical targets (`zip`, `cfb`, `gzip`, `text`) per `seedarc/BRIEF.md` §3.2.
+   - In `seedarc` S1 (`50a0bcb`, `e03d94e`) and `seedarc-r2`, format-specific container/text subtypes (including text `# Disk DescriptorFile` VMDK descriptors) were collapsed into canonical targets (`zip`, `cfb`, `gzip`, `text`) per `seedarc/BRIEF.md` §3.2.
 
 2. **Hand-Authored Declarative Rules (`src/detectors/rules/registry.rs`, `18` rules / `13` unique `format_id`s):**
    - Covers `deb`, `rpm`, `crx`, `flac`, `ogg`, `psd`, `tiff`, `ico`, `cur`, `aac`, `aiff`, `mid`, `chm`.
    - Authored from public format specifications (Debian `deb(5)`, RPM, CRX2/3, Xiph FLAC/Ogg, Adobe PSD/TIFF 6.0, Windows ICO/CUR, MPEG-2/4 ADTS, IFF/AIFF, SMF MIDI, Microsoft ITSF CHM), with maskable validators converted to declarative `MagicPattern::with_mask` (`crx`, `flac`, `ogg`) and integer structural validators retained (`tiff`, `ico`, `cur`). Seven rules (`deb`, `crx`, `flac`, `ogg`, `tiff` x2, `ico`) also match magic patterns present in Apache Tika's `tika-mimetypes.xml` (see §4).
 
-3. **Modular Declarative Rule Tables (`src/detectors/rules/generated/*.rs`, `743` rules / `722` unique `format_id`s across `60` modules):**
-   - Indexed with `registry.rs` in `src/detectors/rules/static_index.rs` (`761` rules / `735` unique `format_id`s).
-   - **Bootstrapped / Tika-derived subset:** Initial declarative rule partitions (`media.rs`, `images.rs`, `documents.rs`, `archives.rs`) were bootstrapped in `867f8de` via `tools/codegen.py` from `tools/data/tika-mimetypes.xml` (`Apache-2.0`), then curated in `codegen.py`'s `SELECTED_FORMATS` (`93` retained formats out of `94`, after `xbm` was pruned in `3b15c86`; `43` of those `93` have matching `<mime-type>` + `<magic>` definitions in `tika-mimetypes.xml`). Across all 60 `generated/*.rs` modules, **64 rules (`58` unique `format_id`s)** match exact magic byte sequences in `tools/data/tika-mimetypes.xml`.
-   - **Directly-authored vertical-domain modules:** `46` additional modules (`00c7283`..`d48e749`) were authored directly in Rust from public format specifications and open community documentation.
-   - **S1 pruning (`3b15c86`):** 15 pure-text generated rules (`ableton_preset_adv`, `bib`, `gbr`, `har`, `ihex`, `kml`, `nmea`, `php`, `proto`, `renoise_song_xml`, `sigmf_meta`, `sp3`, `sql`, `srec`, `xbm`) were collapsed into `text`, and 6 duplicate/shadowed rules (`canon_cr3`, `geopackage`, `mobipocket`, `pcapng`, `pkf`, `sigmf`) were removed.
+3. **Modular Declarative Rule Tables (`src/detectors/rules/generated/*.rs`, `496` rules / `479` unique `format_id`s across `57` modules):**
+   - Indexed with `registry.rs` in `src/detectors/rules/static_index.rs` (`514` rules / `492` unique `format_id`s).
+   - **Bootstrapped / Tika-derived subset:** Initial declarative rule partitions (`media.rs`, `images.rs`, `documents.rs`, `archives.rs`) were bootstrapped in `867f8de` via `tools/codegen.py` from `tools/data/tika-mimetypes.xml` (`Apache-2.0`), then curated in `codegen.py`'s `SELECTED_FORMATS` (`41` retained formats with matching `<mime-type>` + `<magic>` definitions in `tika-mimetypes.xml` after text-format consolidation). Across all `57` `generated/*.rs` modules, **64 unique `format_id`s** share magic byte sequences or container prefixes with `tools/data/tika-mimetypes.xml`.
+   - **Directly-authored vertical-domain modules:** Additional binary domain modules (`00c7283`..`d48e749`) were authored directly in Rust from public format specifications and open community documentation.
+   - **S1 & `seedarc-r2` pruning:** Pure-text, XML, JSON, YAML, INI, PEM, playlist, subtitle, compiler-IR, and ASCII exchange rules (`15` formats in `3b15c86` plus `240` formats and ASCII CAD `stl` `"solid "` in `seedarc-r2`) were collapsed into `text`, and exact duplicate/shadowed rules (`canon_cr3`, `geopackage`, `mobipocket`, `pcapng`, `pkf`, `sigmf` in `3b15c86`; `msx_rom_cas`, `qnx_ifs`, `unreal_uasset` in `seedarc-r2`) were removed.
 
 4. **Non-Imported External Databases:**
    - **PRONOM (`V125`, `container-signature-20260119.xml`, `OGL-v2.0`):** `reference_only` during P0-R baseline verification; no PRONOM XML tables are embedded in KindProbe or `seedarc/rules.json`.
@@ -79,10 +79,10 @@ sources like Apache Nutch, Apache HTTP Server, the file(1) command, etc."
 
 ### Tika-Matched Formats in Retained Declarative Rules
 
-- **From `tools/codegen.py` `SELECTED_FORMATS` with `<magic>` in `tika-mimetypes.xml` (`43` formats):**  
-  `ac3`, `amr`, `arj`, `au`, `bpg`, `cab`, `caf`, `cpio`, `dicom`, `djvu`, `drc`, `dwf`, `dwg`, `exr`, `fits`, `flv`, `grib`, `hdf4`, `icns`, `jp2`, `lz`, `mat5`, `mdi`, `mng`, `mod`, `netcdf`, `nitf`, `pbm`, `pfb`, `pgm`, `postscript`, `ppm`, `rtf`, `shp`, `sid`, `sit`, `snappy`, `torrent`, `wri`, `xar`, `xcf`, `z`, `zoo`.
-- **Additional exact magic-byte overlaps in `src/detectors/rules/generated/*.rs` (`28` formats outside the `43` above; `71` total union):**  
-  - Format-specific magic matches (`22`): `afm`, `ar`, `bplist`, `cbor`, `cdx`, `cgm`, `der`, `dpx`, `dvi`, `eac3`, `emf`, `eps_bin`, `ics`, `internet_archive_arc`, `lotus_123_wk4`, `lz4`, `m3u`, `pfa`, `rm`, `swf`, `vcf`, `wpg`.
+- **From `tools/codegen.py` `SELECTED_FORMATS` with `<magic>` in `tika-mimetypes.xml` (`41` formats):**  
+  `ac3`, `amr`, `arj`, `au`, `bpg`, `cab`, `caf`, `cpio`, `dicom`, `djvu`, `drc`, `dwf`, `dwg`, `exr`, `fits`, `flv`, `grib`, `hdf4`, `icns`, `jp2`, `lz`, `mat5`, `mdi`, `mng`, `mod`, `netcdf`, `nitf`, `pbm`, `pfb`, `pgm`, `ppm`, `shp`, `sid`, `sit`, `snappy`, `torrent`, `wri`, `xar`, `xcf`, `z`, `zoo`.
+- **Additional exact magic-byte overlaps in `src/detectors/rules/generated/*.rs` (`23` formats outside the `41` above; `64` total union):**  
+  - Format-specific magic matches (`17`): `ar`, `bplist`, `cbor`, `cdx`, `cgm`, `der`, `dpx`, `dvi`, `eac3`, `emf`, `eps_bin`, `internet_archive_arc`, `lotus_123_wk4`, `lz4`, `rm`, `swf`, `wpg`.
   - Prefix/container-only overlaps (`6`): `dls`, `gig`, `sf2`, `veg` (share generic `RIFF` container prefix), `fnt` (shares `\x00\x00` prefix), `it` (`audio/x-mod` grouping).
 - **Exact magic-byte overlaps in `src/detectors/rules/registry.rs` (`6` formats):**  
   `crx`, `deb`, `flac`, `ico`, `ogg`, `tiff` (plus `aiff`, `chm`, `mid`, `psd`, `rpm` whose standard magic constants also appear in `tika-mimetypes.xml`).

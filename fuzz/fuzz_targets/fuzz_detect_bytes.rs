@@ -39,4 +39,7 @@ fuzz_target!(|data: &[u8]| {
 
     let mut seek_cfb = SeekableSource::new(Cursor::new(data)).expect("SeekableSource::new");
     let _ = check_cfb_cab_streams(&mut seek_cfb);
+
+    let _ = probe_overlay_format(data);
+    let _ = seek_res.to_jcs_bytes().expect("SeedArcResult JCS serialization");
 });

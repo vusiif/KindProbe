@@ -1,3 +1,4 @@
+use crate::detectors::rules::engine::validate_binary_16;
 use crate::detectors::rules::types::{MagicPattern, SignatureRule};
 use crate::model::Verification;
 
@@ -40,11 +41,11 @@ pub static FIRMWARE_AND_FORENSICS_RULES: &[SignatureRule] = &[
         category: "firmware",
         container_id: None,
         patterns: &[MagicPattern::new(0, b"OPEN")],
-        min_header_len: 4,
+        min_header_len: 8,
         priority: 50,
         evidence_code: "rule.ubnt.magic",
         verification: Verification::Signature,
-        validator: None,
+        validator: Some(validate_binary_16),
     },
     SignatureRule {
         format_id: "qnxifs",
@@ -128,11 +129,11 @@ pub static FIRMWARE_AND_FORENSICS_RULES: &[SignatureRule] = &[
         category: "security",
         container_id: None,
         patterns: &[MagicPattern::new(0, b"YARA")],
-        min_header_len: 4,
+        min_header_len: 8,
         priority: 50,
         evidence_code: "rule.yac.magic",
         verification: Verification::Signature,
-        validator: None,
+        validator: Some(validate_binary_16),
     },
     SignatureRule {
         format_id: "xnb",

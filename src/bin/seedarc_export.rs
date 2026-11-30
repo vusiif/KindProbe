@@ -10,21 +10,30 @@ use kindprobe::export::rules::{build_ruleset, resolve_git_commit};
 use kindprobe::export::vectors::export_vectors_jsonl_bytes;
 
 fn print_usage() {
-    eprintln!("Usage: seedarc-export <OUTPUT_DIR>");
+    eprintln!("Usage: seedarc-export [--commit <SHA>] <OUTPUT_DIR>");
 }
 
 fn run() -> Result<(), String> {
     let args: Vec<String> = env::args().skip(1).collect();
-    if args.len() != 1 || args[0] == "-h" || args[0] == "--help" {
+    if args.is_empty() || args.iter().any(|a| a == "-h" || a == "--help") {
         print_usage();
-        return if args.len() == 1 {
-            Ok(())
+        return if args.is_empty() {
+            Err("expected <OUTPUT_DIR>".to_string())
         } else {
-            Err("expected exactly 1 argument: <OUTPUT_DIR>".to_string())
+            Ok(())
         };
     }
 
-    let out_dir = PathBuf::from(&args[0]);
+    let (commit, out_arg) = match args.as_slice() {
+        [dir] => (resolve_git_commit(), dir.as_str()),
+        [flag, sha, dir] if flag == "--commit" => (sha.clone(), dir.as_str()),
+        _ => {
+            print_usage();
+            return Err("invalid arguments".to_string());
+        }
+    };
+
+    let out_dir = PathBuf::from(out_arg);
     fs::create_dir_all(&out_dir).map_err(|e| {
         format!(
             "failed to create output directory {}: {e}",
@@ -32,7 +41,6 @@ fn run() -> Result<(), String> {
         )
     })?;
 
-    let commit = resolve_git_commit();
     let ruleset = build_ruleset(&commit).map_err(|e| format!("failed to build ruleset: {e}"))?;
     let rules_bytes =
         to_jcs_bytes(&ruleset.to_jcs_value()).map_err(|e| format!("JCS rules error: {e}"))?;

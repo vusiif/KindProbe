@@ -44,17 +44,14 @@ fn test_detect_vmdk() {
         .iter()
         .any(|e| e.code == "sig.vmdk.version"));
 
-    // 2. Monolithic Flat descriptor VMDK
+    // 2. Monolithic Flat descriptor VMDK -> collapses into text
     let desc_vmdk = b"# Disk DescriptorFile\nversion=1\nCID=fffffffe\nparentCID=ffffffff\n";
     let rep_desc = detect_bytes(desc_vmdk, &opts).expect("detect desc vmdk");
     assert_eq!(rep_desc.identification, Identification::Format);
-    assert_eq!(rep_desc.format_id.as_deref(), Some("vmdk"));
-    assert_eq!(rep_desc.category, "disk");
+    assert_eq!(rep_desc.format_id.as_deref(), Some("text"));
+    assert_eq!(rep_desc.category, "text");
     assert_eq!(rep_desc.verification, Verification::Structure);
-    assert!(rep_desc
-        .evidence
-        .iter()
-        .any(|e| e.code == "sig.vmdk.desc_magic"));
+    assert!(rep_desc.evidence.iter().any(|e| e.code == "sig.text.plain"));
 }
 
 #[test]

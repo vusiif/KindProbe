@@ -14,17 +14,6 @@ pub static ADVANCED_CODECS_AND_CONTAINERS_RULES: &[SignatureRule] = &[
         validator: None,
     },
     SignatureRule {
-        format_id: "nvidia_ptx",
-        category: "code",
-        container_id: None,
-        patterns: &[MagicPattern::new(0, b".version 7.")],
-        min_header_len: 11,
-        priority: 50,
-        evidence_code: "rule.nvidia_ptx.magic",
-        verification: Verification::Signature,
-        validator: None,
-    },
-    SignatureRule {
         format_id: "spirv_shader",
         category: "code",
         container_id: None,

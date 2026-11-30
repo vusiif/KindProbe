@@ -1,3 +1,4 @@
+use crate::detectors::rules::engine::has_non_ascii_text_byte;
 use crate::model::{DetectionCore, Identification, Inspection, Verification};
 
 const fn make_modern_core(
@@ -21,7 +22,7 @@ const fn make_modern_core(
     }
 }
 
-pub(super) fn probe_modern_binary_core(header: &[u8]) -> Option<DetectionCore> {
+pub(super) fn probe_gguf_core(header: &[u8]) -> Option<DetectionCore> {
     if header.len() >= 8 && header.starts_with(b"GGUF") {
         let ver = u32::from_le_bytes([header[4], header[5], header[6], header[7]]);
         if (1..=3).contains(&ver) {
@@ -33,6 +34,26 @@ pub(super) fn probe_modern_binary_core(header: &[u8]) -> Option<DetectionCore> {
                 "sig.gguf.header",
             ));
         }
+    }
+    None
+}
+
+pub(super) fn probe_appimage_core(header: &[u8]) -> Option<DetectionCore> {
+    if header.len() >= 12 && header.starts_with(b"\x7FELF") && &header[8..11] == b"AI\x02" {
+        return Some(make_modern_core(
+            "appimage",
+            "package",
+            Some("elf"),
+            Verification::Structure,
+            "sig.appimage.elf",
+        ));
+    }
+    None
+}
+
+pub(super) fn probe_modern_binary_core(header: &[u8]) -> Option<DetectionCore> {
+    if let Some(core) = probe_gguf_core(header) {
+        return Some(core);
     }
 
     if header.len() >= 12 && header.starts_with(b"!BDN") {
@@ -73,7 +94,11 @@ pub(super) fn probe_modern_binary_core(header: &[u8]) -> Option<DetectionCore> {
         ));
     }
 
-    if header.len() >= 8 && (header.starts_with(b"MAM\x04") || &header[4..8] == b"SCCA") {
+    if header.len() >= 8
+        && (header.starts_with(b"MAM\x04")
+            || (&header[4..8] == b"SCCA"
+                && has_non_ascii_text_byte(&header[..header.len().min(16)])))
+    {
         return Some(make_modern_core(
             "pf",
             "system",
@@ -83,7 +108,10 @@ pub(super) fn probe_modern_binary_core(header: &[u8]) -> Option<DetectionCore> {
         ));
     }
 
-    if header.len() >= 8 && &header[4..8] == b"TFL3" {
+    if header.len() >= 8
+        && &header[4..8] == b"TFL3"
+        && has_non_ascii_text_byte(&header[..header.len().min(16)])
+    {
         return Some(make_modern_core(
             "tflite",
             "model",
@@ -141,14 +169,8 @@ pub(super) fn probe_modern_binary_core(header: &[u8]) -> Option<DetectionCore> {
         ));
     }
 
-    if header.len() >= 12 && header.starts_with(b"\x7FELF") && &header[8..11] == b"AI\x02" {
-        return Some(make_modern_core(
-            "appimage",
-            "package",
-            Some("elf"),
-            Verification::Structure,
-            "sig.appimage.elf",
-        ));
+    if let Some(core) = probe_appimage_core(header) {
+        return Some(core);
     }
 
     if header.len() >= 16 && header.starts_with(b"FUJIFILMCCD-RAW ") {

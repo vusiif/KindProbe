@@ -133,17 +133,6 @@ pub static VIDEO_STREAMS_AND_RF_RULES: &[SignatureRule] = &[
         validator: None,
     },
     SignatureRule {
-        format_id: "sdp",
-        category: "network",
-        container_id: None,
-        patterns: &[MagicPattern::new(0, b"v=0\r\no=")],
-        min_header_len: 6,
-        priority: 50,
-        evidence_code: "rule.sdp.magic",
-        verification: Verification::Signature,
-        validator: None,
-    },
-    SignatureRule {
         format_id: "cfile",
         category: "scientific",
         container_id: None,

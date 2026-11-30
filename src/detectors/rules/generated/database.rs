@@ -1,4 +1,4 @@
-use crate::detectors::rules::engine::validate_binary_6_from_3;
+use crate::detectors::rules::engine::{validate_binary_16, validate_binary_6_from_3};
 use crate::detectors::rules::types::{MagicPattern, SignatureRule};
 use crate::model::Verification;
 
@@ -100,7 +100,7 @@ pub static DATABASE_RULES: &[SignatureRule] = &[
         priority: 50,
         evidence_code: "rule.duckdb.magic",
         verification: Verification::Signature,
-        validator: None,
+        validator: Some(validate_binary_16),
     },
     SignatureRule {
         format_id: "cbor",
@@ -118,7 +118,7 @@ pub static DATABASE_RULES: &[SignatureRule] = &[
         category: "database",
         container_id: None,
         patterns: &[MagicPattern::new(0, b"ORC")],
-        min_header_len: 3,
+        min_header_len: 6,
         priority: 50,
         evidence_code: "rule.orc.magic",
         verification: Verification::Signature,

@@ -133,13 +133,13 @@ fn test_content_priority_over_embedded_markers() {
     let rep_png = detect_bytes(&png_with_pdf, &opts).unwrap();
     assert_eq!(rep_png.format_id.as_deref(), Some("png"));
 
-    // 2. RTF must be detected as rtf, not text
+    // 2. RTF collapses into text
     let rtf_bytes = br"{\rtf1\ansi\deff0{\fonttbl{\f0 Arial;}}hello}";
     let rep_rtf = detect_bytes(rtf_bytes, &opts).unwrap();
-    assert_eq!(rep_rtf.format_id.as_deref(), Some("rtf"));
+    assert_eq!(rep_rtf.format_id.as_deref(), Some("text"));
 
-    // 3. VMDK text descriptor must be detected as vmdk, not text
+    // 3. VMDK text descriptor collapses into text
     let vmdk_desc = b"# Disk DescriptorFile\nversion=1\n";
     let rep_vmdk = detect_bytes(vmdk_desc, &opts).unwrap();
-    assert_eq!(rep_vmdk.format_id.as_deref(), Some("vmdk"));
+    assert_eq!(rep_vmdk.format_id.as_deref(), Some("text"));
 }

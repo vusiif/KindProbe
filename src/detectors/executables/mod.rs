@@ -34,7 +34,12 @@ pub fn probe_executable_signatures_core(header: &[u8]) -> ExecutableMatchCore {
     }
 
     // 2. PE / MZ
-    if header.len() < 2 && !header.is_empty() && header[0] == b'M' {
+    if header.len() < 4
+        && ((header.len() == 1 && header[0] == b'M')
+            || (header.len() == 3
+                && header.starts_with(b"MZ")
+                && !crate::detectors::rules::engine::is_ascii_text_byte(header[2])))
+    {
         return ExecutableMatchCore::Truncated("pe");
     }
     if let Some(core) = probe_pe_core(header) {

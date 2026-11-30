@@ -1,3 +1,4 @@
+use crate::detectors::rules::engine::validate_binary_16;
 use crate::detectors::rules::types::{MagicPattern, SignatureRule};
 use crate::model::Verification;
 
@@ -62,11 +63,11 @@ pub static ROBOTICS_FIRMWARE_RULES: &[SignatureRule] = &[
         category: "scientific",
         container_id: None,
         patterns: &[MagicPattern::new(0, b"CRAM")],
-        min_header_len: 4,
+        min_header_len: 6,
         priority: 50,
         evidence_code: "rule.cram.magic",
         verification: Verification::Signature,
-        validator: None,
+        validator: Some(validate_binary_16),
     },
     SignatureRule {
         format_id: "bcf",
@@ -84,11 +85,11 @@ pub static ROBOTICS_FIRMWARE_RULES: &[SignatureRule] = &[
         category: "system",
         container_id: None,
         patterns: &[MagicPattern::new(0, b"LOGG")],
-        min_header_len: 4,
+        min_header_len: 8,
         priority: 50,
         evidence_code: "rule.blf.magic",
         verification: Verification::Signature,
-        validator: None,
+        validator: Some(validate_binary_16),
     },
     SignatureRule {
         format_id: "dfu",
@@ -98,28 +99,6 @@ pub static ROBOTICS_FIRMWARE_RULES: &[SignatureRule] = &[
         min_header_len: 6,
         priority: 50,
         evidence_code: "rule.dfu.magic",
-        verification: Verification::Signature,
-        validator: None,
-    },
-    SignatureRule {
-        format_id: "urdf",
-        category: "robotics",
-        container_id: None,
-        patterns: &[MagicPattern::new(0, b"<robot")],
-        min_header_len: 6,
-        priority: 50,
-        evidence_code: "rule.urdf.magic",
-        verification: Verification::Signature,
-        validator: None,
-    },
-    SignatureRule {
-        format_id: "sdf",
-        category: "robotics",
-        container_id: None,
-        patterns: &[MagicPattern::new(0, b"<sdf ")],
-        min_header_len: 5,
-        priority: 50,
-        evidence_code: "rule.sdf.magic",
         verification: Verification::Signature,
         validator: None,
     },

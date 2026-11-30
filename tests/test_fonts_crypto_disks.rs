@@ -12,16 +12,16 @@ fn test_detect_typography_fonts_and_disks() {
     assert_eq!(rep_pcf.format_id.as_deref(), Some("pcf"));
     assert_eq!(rep_pcf.category, "font");
 
-    // 2. X11 BDF Font
+    // 2. X11 BDF Font -> merges into text
     let bdf_bytes =
         b"STARTFONT 2.1\nFONT -Misc-Fixed-Medium-R-Normal--14-130-75-75-C-70-ISO8859-1\n";
     let rep_bdf = detect_bytes(bdf_bytes, &opts).expect("detect bdf");
-    assert_eq!(rep_bdf.format_id.as_deref(), Some("bdf"));
+    assert_eq!(rep_bdf.format_id.as_deref(), Some("text"));
 
-    // 3. Adobe Font Metrics (AFM)
+    // 3. Adobe Font Metrics (AFM) -> merges into text
     let afm_bytes = b"StartFontMetrics 4.1\nFontName Helvetica\n";
     let rep_afm = detect_bytes(afm_bytes, &opts).expect("detect afm");
-    assert_eq!(rep_afm.format_id.as_deref(), Some("afm"));
+    assert_eq!(rep_afm.format_id.as_deref(), Some("text"));
 
     // 4. VirtualBox Disk Image (VDI)
     let mut vdi_bytes = vec![0u8; 100];
@@ -47,11 +47,11 @@ fn test_detect_crypto_and_scientific_lidar() {
     assert_eq!(rep_jks.format_id.as_deref(), Some("jks"));
     assert_eq!(rep_jks.category, "security");
 
-    // 2. PEM Certificate / Key
+    // 2. PEM Certificate / Key -> merges into text
     let pem_bytes = b"-----BEGIN CERTIFICATE-----\nMIIB...test...\n-----END CERTIFICATE-----\n";
     let rep_pem = detect_bytes(pem_bytes, &opts).expect("detect pem");
-    assert_eq!(rep_pem.format_id.as_deref(), Some("pem"));
-    assert_eq!(rep_pem.category, "security");
+    assert_eq!(rep_pem.format_id.as_deref(), Some("text"));
+    assert_eq!(rep_pem.category, "text");
 
     // 3. ASPRS LIDAR Point Cloud (LAS)
     let las_bytes = b"LASF\x00\x00\x00\x00\x00\x00\x00\x00\x01\x04";

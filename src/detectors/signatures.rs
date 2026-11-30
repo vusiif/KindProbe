@@ -1,8 +1,9 @@
 use super::archives::{
-    probe_archive_signatures, probe_archive_signatures_core, ArchiveMatch, ArchiveMatchCore,
+    probe_archive_offset0_core, probe_archive_signatures, probe_archive_signatures_core,
+    ArchiveMatch, ArchiveMatchCore,
 };
 use super::databases::{probe_database_signatures_core, DatabaseMatchCore};
-use super::disks::{probe_disk_signatures_core, DiskMatchCore};
+use super::disks::{probe_disk_offset0_core, probe_iso_buffer_core, DiskMatchCore};
 use super::ebooks::{probe_ebook_signatures_core, EbookMatchCore};
 use super::executables::{
     probe_executable_signatures, probe_executable_signatures_core, ExecutableMatch,
@@ -11,7 +12,7 @@ use super::executables::{
 use super::fonts::{probe_font_signatures_core, FontMatchCore};
 use super::images::{probe_image_signatures_core, ImageMatchCore};
 use super::media::{probe_media_signatures_core, MediaMatchCore};
-use super::modern_binary::probe_modern_binary_core;
+use super::modern_binary::{probe_appimage_core, probe_gguf_core, probe_modern_binary_core};
 use super::rules::{evaluate_indexed_rules_core, RuleMatchCore};
 use crate::model::{DetectionCore, DetectionReport, Identification, Inspection, Verification};
 use std::borrow::Cow;
@@ -36,6 +37,13 @@ pub fn probe_signatures_core(header: &[u8]) -> SignatureMatchCore {
         return SignatureMatchCore::None;
     }
 
+    let mut truncated_cand: Option<&'static str> = None;
+    let mut record_trunc = |fmt: &'static str| {
+        if truncated_cand.is_none() {
+            truncated_cand = Some(fmt);
+        }
+    };
+
     let b0 = header[0];
 
     // 1. First-byte O(1) jump table for offset-0 signatures
@@ -44,9 +52,7 @@ pub fn probe_signatures_core(header: &[u8]) -> SignatureMatchCore {
             // PNG
             match probe_image_signatures_core(header) {
                 ImageMatchCore::Confirmed(c) => return SignatureMatchCore::Confirmed(c),
-                ImageMatchCore::Truncated(fmt) => {
-                    return SignatureMatchCore::Truncated(Cow::Borrowed(fmt))
-                }
+                ImageMatchCore::Truncated(fmt) => record_trunc(fmt),
                 ImageMatchCore::None => (),
             }
         }
@@ -54,72 +60,52 @@ pub fn probe_signatures_core(header: &[u8]) -> SignatureMatchCore {
             // JPEG or MP3 frame sync
             match probe_image_signatures_core(header) {
                 ImageMatchCore::Confirmed(c) => return SignatureMatchCore::Confirmed(c),
-                ImageMatchCore::Truncated(fmt) => {
-                    return SignatureMatchCore::Truncated(Cow::Borrowed(fmt))
-                }
+                ImageMatchCore::Truncated(fmt) => record_trunc(fmt),
                 ImageMatchCore::None => (),
             }
             match probe_media_signatures_core(header) {
                 MediaMatchCore::Confirmed(c) => return SignatureMatchCore::Confirmed(c),
-                MediaMatchCore::Truncated(fmt) => {
-                    return SignatureMatchCore::Truncated(Cow::Borrowed(fmt))
-                }
+                MediaMatchCore::Truncated(fmt) => record_trunc(fmt),
                 MediaMatchCore::None => (),
             }
         }
         b'G' => {
-            // GIF or GGUF
-            if let Some(c) = probe_modern_binary_core(header) {
+            // GGUF (v1..=v3), then GIF87a / GIF89a
+            if let Some(c) = probe_gguf_core(header) {
                 return SignatureMatchCore::Confirmed(c);
             }
             match probe_image_signatures_core(header) {
                 ImageMatchCore::Confirmed(c) => return SignatureMatchCore::Confirmed(c),
-                ImageMatchCore::Truncated(fmt) => {
-                    return SignatureMatchCore::Truncated(Cow::Borrowed(fmt))
-                }
+                ImageMatchCore::Truncated(fmt) => record_trunc(fmt),
                 ImageMatchCore::None => (),
-            }
-        }
-        b'!' => {
-            // Outlook PST/OST (!BDN)
-            if let Some(c) = probe_modern_binary_core(header) {
-                return SignatureMatchCore::Confirmed(c);
             }
         }
         b'7' => {
             // 7z
-            match probe_archive_signatures_core(header) {
+            match probe_archive_offset0_core(header) {
                 ArchiveMatchCore::Confirmed(c) => return SignatureMatchCore::Confirmed(c),
-                ArchiveMatchCore::Truncated(fmt) => {
-                    return SignatureMatchCore::Truncated(Cow::Borrowed(fmt))
-                }
+                ArchiveMatchCore::Truncated(fmt) => record_trunc(fmt),
                 ArchiveMatchCore::None => (),
             }
         }
         b'R' => {
             // RAR or RIFF (WAV, WebP, AVI)
-            match probe_archive_signatures_core(header) {
+            match probe_archive_offset0_core(header) {
                 ArchiveMatchCore::Confirmed(c) => return SignatureMatchCore::Confirmed(c),
-                ArchiveMatchCore::Truncated(fmt) => {
-                    return SignatureMatchCore::Truncated(Cow::Borrowed(fmt))
-                }
+                ArchiveMatchCore::Truncated(fmt) => record_trunc(fmt),
                 ArchiveMatchCore::None => (),
             }
             match probe_media_signatures_core(header) {
                 MediaMatchCore::Confirmed(c) => return SignatureMatchCore::Confirmed(c),
-                MediaMatchCore::Truncated(fmt) => {
-                    return SignatureMatchCore::Truncated(Cow::Borrowed(fmt))
-                }
+                MediaMatchCore::Truncated(fmt) => record_trunc(fmt),
                 MediaMatchCore::None => (),
             }
         }
         0x1F | b'B' | 0xFD | 0x28 => {
             // Gzip (0x1F), Bzip2 ('B'), XZ (0xFD), Zstd (0x28)
-            match probe_archive_signatures_core(header) {
+            match probe_archive_offset0_core(header) {
                 ArchiveMatchCore::Confirmed(c) => return SignatureMatchCore::Confirmed(c),
-                ArchiveMatchCore::Truncated(fmt) => {
-                    return SignatureMatchCore::Truncated(Cow::Borrowed(fmt))
-                }
+                ArchiveMatchCore::Truncated(fmt) => record_trunc(fmt),
                 ArchiveMatchCore::None => (),
             }
         }
@@ -127,89 +113,62 @@ pub fn probe_signatures_core(header: &[u8]) -> SignatureMatchCore {
             // WebM / MKV (0x1A) or MP3 ID3 ('I')
             match probe_media_signatures_core(header) {
                 MediaMatchCore::Confirmed(c) => return SignatureMatchCore::Confirmed(c),
-                MediaMatchCore::Truncated(fmt) => {
-                    return SignatureMatchCore::Truncated(Cow::Borrowed(fmt))
-                }
+                MediaMatchCore::Truncated(fmt) => record_trunc(fmt),
                 MediaMatchCore::None => (),
             }
         }
         0x7F | b'M' | 0xFE | 0xCE | 0xCF | 0xCA | 0xBE | 0xED => {
             // AppImage (ELF + AI\x02)
             if b0 == 0x7F {
-                if let Some(c) = probe_modern_binary_core(header) {
+                if let Some(c) = probe_appimage_core(header) {
                     return SignatureMatchCore::Confirmed(c);
                 }
             }
             // ELF (0x7F), PE ('M'), Mach-O / Class (0xFE, 0xCE, 0xCF, 0xCA, 0xBE, 0xED)
             match probe_executable_signatures_core(header) {
                 ExecutableMatchCore::Confirmed(c) => return SignatureMatchCore::Confirmed(c),
-                ExecutableMatchCore::Truncated(fmt) => {
-                    return SignatureMatchCore::Truncated(Cow::Borrowed(fmt))
-                }
+                ExecutableMatchCore::Truncated(fmt) => record_trunc(fmt),
                 ExecutableMatchCore::None => (),
             }
             if b0 == b'M' {
                 // 0x4D is also the first byte of modified PCAP (0x4D, 0x3C, 0xB2, 0xA1)
                 match probe_database_signatures_core(header) {
                     DatabaseMatchCore::Confirmed(c) => return SignatureMatchCore::Confirmed(c),
-                    DatabaseMatchCore::Truncated(fmt) => {
-                        return SignatureMatchCore::Truncated(Cow::Borrowed(fmt))
-                    }
+                    DatabaseMatchCore::Truncated(fmt) => record_trunc(fmt),
                     DatabaseMatchCore::None => (),
                 }
             }
         }
         0x00 => {
-            // WASM (0x00), TTF (0x00), or MP4 box size prefix (\0\0\0)
+            // WASM (0x00), MDB/ACCDB (0x00 0x01 0x00 0x00 Standard...), TTF (0x00), or MP4 box size prefix (\0\0\0)
             if header.starts_with(&[0, 0, 0]) {
                 match probe_media_signatures_core(header) {
                     MediaMatchCore::Confirmed(c) => return SignatureMatchCore::Confirmed(c),
-                    MediaMatchCore::Truncated(fmt) => {
-                        return SignatureMatchCore::Truncated(Cow::Borrowed(fmt))
-                    }
+                    MediaMatchCore::Truncated(fmt) => record_trunc(fmt),
                     MediaMatchCore::None => (),
                 }
             }
             match probe_executable_signatures_core(header) {
                 ExecutableMatchCore::Confirmed(c) => return SignatureMatchCore::Confirmed(c),
-                ExecutableMatchCore::Truncated(fmt) => {
-                    return SignatureMatchCore::Truncated(Cow::Borrowed(fmt))
-                }
+                ExecutableMatchCore::Truncated(fmt) => record_trunc(fmt),
                 ExecutableMatchCore::None => (),
             }
             match probe_font_signatures_core(header) {
                 FontMatchCore::Confirmed(c) => return SignatureMatchCore::Confirmed(c),
-                FontMatchCore::Truncated(fmt) => {
-                    return SignatureMatchCore::Truncated(Cow::Borrowed(fmt))
-                }
+                FontMatchCore::Truncated(fmt) => record_trunc(fmt),
                 FontMatchCore::None => (),
-            }
-        }
-        b'f' => {
-            if header.starts_with(b"ftyp") {
-                match probe_media_signatures_core(header) {
-                    MediaMatchCore::Confirmed(c) => return SignatureMatchCore::Confirmed(c),
-                    MediaMatchCore::Truncated(fmt) => {
-                        return SignatureMatchCore::Truncated(Cow::Borrowed(fmt))
-                    }
-                    MediaMatchCore::None => (),
-                }
             }
         }
         b'O' => {
             // OTF ('O') or Avro ('O')
             match probe_font_signatures_core(header) {
                 FontMatchCore::Confirmed(c) => return SignatureMatchCore::Confirmed(c),
-                FontMatchCore::Truncated(fmt) => {
-                    return SignatureMatchCore::Truncated(Cow::Borrowed(fmt))
-                }
+                FontMatchCore::Truncated(fmt) => record_trunc(fmt),
                 FontMatchCore::None => (),
             }
             match probe_database_signatures_core(header) {
                 DatabaseMatchCore::Confirmed(c) => return SignatureMatchCore::Confirmed(c),
-                DatabaseMatchCore::Truncated(fmt) => {
-                    return SignatureMatchCore::Truncated(Cow::Borrowed(fmt))
-                }
+                DatabaseMatchCore::Truncated(fmt) => record_trunc(fmt),
                 DatabaseMatchCore::None => (),
             }
         }
@@ -217,9 +176,7 @@ pub fn probe_signatures_core(header: &[u8]) -> SignatureMatchCore {
             // WOFF / WOFF2 ('w')
             match probe_font_signatures_core(header) {
                 FontMatchCore::Confirmed(c) => return SignatureMatchCore::Confirmed(c),
-                FontMatchCore::Truncated(fmt) => {
-                    return SignatureMatchCore::Truncated(Cow::Borrowed(fmt))
-                }
+                FontMatchCore::Truncated(fmt) => record_trunc(fmt),
                 FontMatchCore::None => (),
             }
         }
@@ -227,19 +184,15 @@ pub fn probe_signatures_core(header: &[u8]) -> SignatureMatchCore {
             // SQLite3 ('S'), PCAP (0xD4, 0xA1), PCAPNG (0x0A), Parquet ('P')
             match probe_database_signatures_core(header) {
                 DatabaseMatchCore::Confirmed(c) => return SignatureMatchCore::Confirmed(c),
-                DatabaseMatchCore::Truncated(fmt) => {
-                    return SignatureMatchCore::Truncated(Cow::Borrowed(fmt))
-                }
+                DatabaseMatchCore::Truncated(fmt) => record_trunc(fmt),
                 DatabaseMatchCore::None => (),
             }
         }
-        b'Q' | b'K' | b'#' | b'c' | b'v' => {
-            // QCOW ('Q'), VMDK ('K', '#'), VHD ('c'), VHDX ('v')
-            match probe_disk_signatures_core(header) {
+        b'Q' | b'K' | b'c' | b'v' => {
+            // QCOW ('Q'), VMDK ('K'), VHD ('c'), VHDX ('v')
+            match probe_disk_offset0_core(header) {
                 DiskMatchCore::Confirmed(c) => return SignatureMatchCore::Confirmed(c),
-                DiskMatchCore::Truncated(fmt) => {
-                    return SignatureMatchCore::Truncated(Cow::Borrowed(fmt))
-                }
+                DiskMatchCore::Truncated(fmt) => record_trunc(fmt),
                 DiskMatchCore::None => (),
             }
         }
@@ -251,48 +204,40 @@ pub fn probe_signatures_core(header: &[u8]) -> SignatureMatchCore {
         return SignatureMatchCore::Confirmed(c);
     }
     if header.len() >= 8 && &header[4..8] == b"ftyp" {
-        match probe_media_signatures_core(header) {
-            MediaMatchCore::Confirmed(c) => return SignatureMatchCore::Confirmed(c),
-            MediaMatchCore::Truncated(fmt) => {
-                return SignatureMatchCore::Truncated(Cow::Borrowed(fmt))
+        match super::media::mp4::probe_mp4_core(header) {
+            super::media::mp4::Mp4MatchCore::Confirmed(c) => {
+                return SignatureMatchCore::Confirmed(c)
             }
-            MediaMatchCore::None => (),
+            super::media::mp4::Mp4MatchCore::Truncated(fmt) => record_trunc(fmt),
+            super::media::mp4::Mp4MatchCore::None => (),
         }
     }
     if header.len() >= 262 && &header[257..262] == b"ustar" {
         match probe_archive_signatures_core(header) {
             ArchiveMatchCore::Confirmed(c) => return SignatureMatchCore::Confirmed(c),
-            ArchiveMatchCore::Truncated(fmt) => {
-                return SignatureMatchCore::Truncated(Cow::Borrowed(fmt))
-            }
+            ArchiveMatchCore::Truncated(fmt) => record_trunc(fmt),
             ArchiveMatchCore::None => (),
         }
     }
     if header.len() >= 64 && (&header[60..64] == b"BOOK" || &header[60..64] == b"TEXt") {
         match probe_ebook_signatures_core(header) {
             EbookMatchCore::Confirmed(c) => return SignatureMatchCore::Confirmed(c),
-            EbookMatchCore::Truncated(fmt) => {
-                return SignatureMatchCore::Truncated(Cow::Borrowed(fmt))
-            }
+            EbookMatchCore::Truncated(fmt) => record_trunc(fmt),
             EbookMatchCore::None => (),
         }
     }
     if header.len() >= 32774
         && (&header[32768..32774] == b"\x01CD001" || &header[32768..32774] == b"\x02CD001")
     {
-        match probe_disk_signatures_core(header) {
-            DiskMatchCore::Confirmed(c) => return SignatureMatchCore::Confirmed(c),
-            DiskMatchCore::Truncated(fmt) => {
-                return SignatureMatchCore::Truncated(Cow::Borrowed(fmt))
-            }
-            DiskMatchCore::None => (),
+        if let Some(c) = probe_iso_buffer_core(header) {
+            return SignatureMatchCore::Confirmed(c);
         }
     }
 
     // 3. Probe all declarative and generated rules via 256-bucket indexed dispatch
     match evaluate_indexed_rules_core(header) {
         RuleMatchCore::Confirmed(core) => return SignatureMatchCore::Confirmed(core),
-        RuleMatchCore::Truncated(fmt) => return SignatureMatchCore::Truncated(Cow::Borrowed(fmt)),
+        RuleMatchCore::Truncated(fmt) => record_trunc(fmt),
         RuleMatchCore::None => (),
     }
 
@@ -319,12 +264,16 @@ pub fn probe_signatures_core(header: &[u8]) -> SignatureMatchCore {
     }
 
     if header.len() >= 2 && header.len() < 5 && PDF_SIGNATURE.starts_with(header) {
-        return SignatureMatchCore::Truncated(Cow::Borrowed("pdf"));
+        record_trunc("pdf");
     }
 
     // 12. Fallback for generic RIFF container when no subtype matched
     if header.len() >= 12 && header.starts_with(b"RIFF") {
         return SignatureMatchCore::Confirmed(make_riff_container_core());
+    }
+
+    if let Some(fmt) = truncated_cand {
+        return SignatureMatchCore::Truncated(Cow::Borrowed(fmt));
     }
 
     SignatureMatchCore::None
@@ -335,12 +284,12 @@ pub fn probe_signatures(header: &[u8]) -> SignatureMatch {
         match header[0] {
             0x1F => match probe_archive_signatures(header) {
                 ArchiveMatch::Confirmed(rep) => return SignatureMatch::Confirmed(rep),
-                ArchiveMatch::Truncated(fmt) => return SignatureMatch::Truncated(fmt),
+                ArchiveMatch::Truncated(_) => (),
                 ArchiveMatch::None => (),
             },
             0x7F | b'M' | 0xFE | 0xCE | 0xCF | 0xCA | 0xBE | 0xED | 0x00 => {
                 if header[0] == 0x7F {
-                    if let Some(c) = probe_modern_binary_core(header) {
+                    if let Some(c) = probe_appimage_core(header) {
                         return SignatureMatch::Confirmed(Box::new(
                             c.to_report(Default::default()),
                         ));
@@ -349,7 +298,7 @@ pub fn probe_signatures(header: &[u8]) -> SignatureMatch {
                 if !(header[0] == 0x00 && header.starts_with(&[0, 0, 0])) {
                     match probe_executable_signatures(header) {
                         ExecutableMatch::Confirmed(rep) => return SignatureMatch::Confirmed(rep),
-                        ExecutableMatch::Truncated(fmt) => return SignatureMatch::Truncated(fmt),
+                        ExecutableMatch::Truncated(_) => (),
                         ExecutableMatch::None => (),
                     }
                 }

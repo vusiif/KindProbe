@@ -119,7 +119,7 @@ fn extract_ftyp_major_brand(header: &[u8]) -> Result<&[u8], bool> {
 
 pub fn probe_mp4_core(header: &[u8]) -> Mp4MatchCore {
     if header.len() < 8 {
-        if header.len() >= 4 && (header.starts_with(&[0, 0, 0]) || header.starts_with(b"ftyp")) {
+        if header.len() >= 4 && header.starts_with(&[0, 0, 0]) {
             return Mp4MatchCore::Truncated("mp4");
         }
         return Mp4MatchCore::None;
@@ -227,7 +227,9 @@ pub fn probe_mp4_core(header: &[u8]) -> Mp4MatchCore {
         return Mp4MatchCore::Confirmed(make_mp4_core());
     }
 
-    if box_type == b"moov" || box_type == b"wide" || box_type == b"free" {
+    if header.starts_with(&[0, 0, 0])
+        && (box_type == b"moov" || box_type == b"wide" || box_type == b"free")
+    {
         return Mp4MatchCore::Confirmed(make_mov_legacy_core());
     }
 

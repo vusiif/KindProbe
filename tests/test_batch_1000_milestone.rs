@@ -5,24 +5,27 @@ use kindprobe::{detect_bytes, Verification};
 fn test_detect_batch_1000_finance_network_and_virtualization() {
     let opts = DetectOptions::default();
 
-    // 1. FIX Protocol
-    let fix = b"8=FIX.4.4\x019=123\x0135=D\x01";
-    let rep = detect_bytes(fix, &opts).expect("detect fix");
-    assert_eq!(rep.format_id.as_deref(), Some("fix_protocol"));
-    assert_eq!(rep.category, "finance");
-    assert_eq!(rep.verification, Verification::Signature);
+    // 1. FIX Protocol (SOH-delimited wire frame exceeds 1% control-byte cap; pipe log merges into text)
+    let fix_wire = b"8=FIX.4.4\x019=123\x0135=D\x01";
+    let rep_wire = detect_bytes(fix_wire, &opts).expect("detect fix wire");
+    assert_eq!(rep_wire.format_id, None);
+    let fix_log = b"8=FIX.4.4|9=123|35=D|\n";
+    let rep = detect_bytes(fix_log, &opts).expect("detect fix log");
+    assert_eq!(rep.format_id.as_deref(), Some("text"));
+    assert_eq!(rep.category, "text");
+    assert_eq!(rep.verification, Verification::Structure);
 
-    // 2. SWIFT MT Message
+    // 2. SWIFT MT Message -> merges into text
     let swift = b"{1:F01BANKBEBBAXXX0000000000}{2:I103...";
     let rep = detect_bytes(swift, &opts).expect("detect swift");
-    assert_eq!(rep.format_id.as_deref(), Some("swift_mt_msg"));
-    assert_eq!(rep.category, "finance");
+    assert_eq!(rep.format_id.as_deref(), Some("text"));
+    assert_eq!(rep.category, "text");
 
-    // 3. GnuCash XML
+    // 3. GnuCash XML -> merges into text
     let gnc = b"<gnc-v2\n  xmlns:gnc=\"http://www.gnucash.org/XML/gnc\"";
     let rep = detect_bytes(gnc, &opts).expect("detect gnucash");
-    assert_eq!(rep.format_id.as_deref(), Some("gnucash_xml"));
-    assert_eq!(rep.category, "finance");
+    assert_eq!(rep.format_id.as_deref(), Some("text"));
+    assert_eq!(rep.category, "text");
 
     // 4. sFlow v5
     let sflow = b"\x00\x00\x00\x05\x00\x00\x00\x01\x00\x00\x00\x00";
@@ -30,11 +33,11 @@ fn test_detect_batch_1000_finance_network_and_virtualization() {
     assert_eq!(rep.format_id.as_deref(), Some("sflow_v5_dump"));
     assert_eq!(rep.category, "network");
 
-    // 5. Cisco Running Config
+    // 5. Cisco Running Config -> merges into text
     let cisco = b"!\n! Last configuration change at 12:00:00 UTC\nversion 15.1\n";
     let rep = detect_bytes(cisco, &opts).expect("detect cisco cfg");
-    assert_eq!(rep.format_id.as_deref(), Some("cisco_running_config"));
-    assert_eq!(rep.category, "network");
+    assert_eq!(rep.format_id.as_deref(), Some("text"));
+    assert_eq!(rep.category, "text");
 
     // 6. Singularity SIF Container
     let sif = b"SIFIMAGE\x00\x00\x00\x00\x01\x00\x00\x00";
@@ -83,11 +86,11 @@ fn test_detect_batch_1000_crypto_compilers_and_bio() {
     assert_eq!(rep.format_id.as_deref(), Some("plink_bed_binary"));
     assert_eq!(rep.category, "bioinformatics");
 
-    // 6. GFF3 Annotation
+    // 6. GFF3 Annotation -> merges into text
     let gff3 = b"##gff-version 3\nchr1\t.\tgene\t1000\t2000";
     let rep = detect_bytes(gff3, &opts).expect("detect gff3");
-    assert_eq!(rep.format_id.as_deref(), Some("gff3_annotation"));
-    assert_eq!(rep.category, "bioinformatics");
+    assert_eq!(rep.format_id.as_deref(), Some("text"));
+    assert_eq!(rep.category, "text");
 }
 
 #[test]
@@ -100,11 +103,11 @@ fn test_detect_batch_1000_geo_audio_and_office() {
     assert_eq!(rep.format_id.as_deref(), Some("dted_elevation"));
     assert_eq!(rep.category, "geospatial");
 
-    // 2. Surfer ASCII Grid
+    // 2. Surfer ASCII Grid -> merges into text
     let dsaa = b"DSAA\n10 10\n0 1\n0 1\n";
     let rep = detect_bytes(dsaa, &opts).expect("detect surfer grid");
-    assert_eq!(rep.format_id.as_deref(), Some("surfer_grid_ascii"));
-    assert_eq!(rep.category, "geospatial");
+    assert_eq!(rep.format_id.as_deref(), Some("text"));
+    assert_eq!(rep.category, "text");
 
     // 3. SoundFont 3
     let sf3 = b"SF3_PACKED_AUDIO\x00\x01\x00\x00";
@@ -135,17 +138,17 @@ fn test_detect_batch_1000_geo_audio_and_office() {
 fn test_detect_batch_1000_dumps_optics_db_auto_math_and_retro() {
     let opts = DetectOptions::default();
 
-    // 1. Linux Vmcoreinfo
+    // 1. Linux Vmcoreinfo -> merges into text
     let vmcore = b"VMCOREINFO\nOSRELEASE=5.15.0\nPAGESIZE=4096\n";
     let rep = detect_bytes(vmcore, &opts).expect("detect vmcoreinfo");
-    assert_eq!(rep.format_id.as_deref(), Some("linux_vmcore_elf_note"));
-    assert_eq!(rep.category, "forensics");
+    assert_eq!(rep.format_id.as_deref(), Some("text"));
+    assert_eq!(rep.category, "text");
 
-    // 2. CloneCD CCD
+    // 2. CloneCD CCD -> merges into text
     let ccd = b"[CloneCD]\nVersion=3\n[Disc]\n";
     let rep = detect_bytes(ccd, &opts).expect("detect ccd");
-    assert_eq!(rep.format_id.as_deref(), Some("clonecd_ccd"));
-    assert_eq!(rep.category, "disk_image");
+    assert_eq!(rep.format_id.as_deref(), Some("text"));
+    assert_eq!(rep.category, "text");
 
     // 3. MySQL InnoDB IBD
     let ibd = b"\xd4\x75\x5a\x6e\x00\x00\x00\x00";
@@ -165,11 +168,11 @@ fn test_detect_batch_1000_dumps_optics_db_auto_math_and_retro() {
     assert_eq!(rep.format_id.as_deref(), Some("asam_mdf3"));
     assert_eq!(rep.category, "automotive");
 
-    // 6. Wolfram Mathematica Notebook
+    // 6. Wolfram Mathematica Notebook -> merges into text
     let nb = b"(* Wolfram Notebook File *)\nNotebook[{\nCell[\"test\"]\n}]";
     let rep = detect_bytes(nb, &opts).expect("detect mathematica nb");
-    assert_eq!(rep.format_id.as_deref(), Some("mathematica_notebook"));
-    assert_eq!(rep.category, "scientific");
+    assert_eq!(rep.format_id.as_deref(), Some("text"));
+    assert_eq!(rep.category, "text");
 
     // 7. Amiga HDF Hardfile
     let hdf = b"DOS\x03\x00\x00\x00\x00\x00\x00";

@@ -69,17 +69,6 @@ pub static SENSORS_AND_METEOROLOGY_RULES: &[SignatureRule] = &[
         validator: None,
     },
     SignatureRule {
-        format_id: "cwls_las",
-        category: "scientific",
-        container_id: None,
-        patterns: &[MagicPattern::new(0, b"~VERSION")],
-        min_header_len: 8,
-        priority: 50,
-        evidence_code: "rule.cwls_las.magic",
-        verification: Verification::Signature,
-        validator: None,
-    },
-    SignatureRule {
         format_id: "mseed",
         category: "scientific",
         container_id: None,

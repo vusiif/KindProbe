@@ -48,17 +48,6 @@ pub static NETPBM_RULES: &[SignatureRule] = &[
         validator: None,
     },
     SignatureRule {
-        format_id: "xpm",
-        category: "image",
-        container_id: None,
-        patterns: &[MagicPattern::new(0, b"/* XPM */")],
-        min_header_len: 9,
-        priority: 50,
-        evidence_code: "rule.xpm.magic",
-        verification: Verification::Signature,
-        validator: None,
-    },
-    SignatureRule {
         format_id: "sgi",
         category: "image",
         container_id: None,

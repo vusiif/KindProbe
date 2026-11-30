@@ -238,10 +238,10 @@ pub fn probe_overlay_format(overlay: &[u8]) -> Option<String> {
         return None;
     }
 
-    match probe_signatures_core(head) {
-        SignatureMatchCore::Confirmed(core) => return core.format_id.map(str::to_string),
-        SignatureMatchCore::Truncated(_) => return None,
-        SignatureMatchCore::None => (),
+    if let SignatureMatchCore::Confirmed(core) = probe_signatures_core(head) {
+        if let Some(fmt) = core.format_id {
+            return Some(fmt.to_string());
+        }
     }
 
     if head.len() >= 4 && (head.starts_with(b"PK\x03\x04") || head.starts_with(b"PK\x05\x06")) {
@@ -250,6 +250,12 @@ pub fn probe_overlay_format(overlay: &[u8]) -> Option<String> {
 
     if head.len() >= 8 && head.starts_with(CFB_MAGIC) {
         return Some("cfb".to_string());
+    }
+
+    if let Some(iso_core) = disks::probe_iso_buffer_core(head) {
+        if let Some(fmt) = iso_core.format_id {
+            return Some(fmt.to_string());
+        }
     }
 
     if let Some(text_core) = text::probe_text_core(head) {
@@ -264,10 +270,10 @@ fn detect_seedarc_window_base(window: &InputWindow<'_>) -> SeedArcResult {
         return SeedArcResult::unknown();
     }
 
-    match probe_signatures_core(window.head) {
-        SignatureMatchCore::Confirmed(core) => return SeedArcResult::from_core(&core),
-        SignatureMatchCore::Truncated(_) => return SeedArcResult::unknown(),
-        SignatureMatchCore::None => (),
+    if let SignatureMatchCore::Confirmed(core) = probe_signatures_core(window.head) {
+        if core.format_id.is_some() {
+            return SeedArcResult::from_core(&core);
+        }
     }
 
     if window.head.len() >= 4
@@ -280,8 +286,6 @@ fn detect_seedarc_window_base(window: &InputWindow<'_>) -> SeedArcResult {
             limited: false,
             facts: BTreeMap::new(),
         };
-    } else if window.head.len() >= 2 && window.head.starts_with(b"PK") && window.head.len() < 4 {
-        return SeedArcResult::unknown();
     }
 
     if window.head.len() >= 8 && window.head.starts_with(CFB_MAGIC) {
@@ -292,11 +296,6 @@ fn detect_seedarc_window_base(window: &InputWindow<'_>) -> SeedArcResult {
             limited: false,
             facts: BTreeMap::new(),
         };
-    } else if window.head.len() >= 2
-        && window.head.starts_with(&[0xD0, 0xCF])
-        && window.head.len() < 8
-    {
-        return SeedArcResult::unknown();
     }
 
     if let Some(iso_core) = disks::probe_iso_buffer_core(window.head) {

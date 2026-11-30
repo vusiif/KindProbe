@@ -85,7 +85,7 @@ pub static RETRO_AND_VIRTUALIZATION_RULES: &[SignatureRule] = &[
         category: "disk",
         container_id: None,
         patterns: &[MagicPattern::new(0, b"\x42\x44")],
-        min_header_len: 2,
+        min_header_len: 6,
         priority: 50,
         evidence_code: "rule.hfv.magic",
         verification: Verification::Signature,

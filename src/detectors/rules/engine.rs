@@ -29,7 +29,7 @@ pub fn evaluate_single_rule_core(header: &[u8], rule: &SignatureRule) -> RuleMat
 
         let available = &header[pat.offset..];
         if available.len() < pat.bytes.len() {
-            if available.len() >= 2 || (pat.offset > 0 && !available.is_empty()) {
+            if pat.offset == 0 && available.len() >= 2 {
                 let is_trunc = match pat.mask {
                     Some(m) => available
                         .iter()
@@ -173,39 +173,78 @@ pub fn evaluate_rules(header: &[u8], rules: &[SignatureRule]) -> RuleMatch {
         .unwrap_or(RuleMatch::None)
 }
 
-pub(crate) fn validate_binary_not_ascii(
+#[inline]
+pub(crate) fn is_ascii_text_byte(b: u8) -> bool {
+    b.is_ascii_graphic() || matches!(b, b' ' | b'\t' | b'\r' | b'\n')
+}
+
+#[inline]
+pub(crate) fn has_non_ascii_text_byte(slice: &[u8]) -> bool {
+    slice.iter().any(|&b| !is_ascii_text_byte(b))
+}
+
+pub(crate) fn validate_binary_not_ascii_window(
     header: &[u8],
     min_len: usize,
-    ascii_check_from: usize,
+    max_scan: usize,
 ) -> ValidationStatus {
     if header.len() < min_len {
         return ValidationStatus::Truncated;
     }
-    let slice = &header[ascii_check_from..header.len().min(16)];
-    if slice
-        .iter()
-        .all(|b| b.is_ascii_graphic() || matches!(b, b' ' | b'\t' | b'\r' | b'\n'))
-    {
-        ValidationStatus::Invalid
-    } else {
+    let slice = &header[..header.len().min(max_scan)];
+    if has_non_ascii_text_byte(slice) {
         ValidationStatus::Valid
+    } else {
+        ValidationStatus::Invalid
     }
 }
 
+pub(crate) fn validate_binary_16(header: &[u8]) -> ValidationStatus {
+    validate_binary_not_ascii_window(header, 1, 16)
+}
+
 pub(crate) fn validate_binary_6_from_2(header: &[u8]) -> ValidationStatus {
-    validate_binary_not_ascii(header, 6, 2)
+    validate_binary_not_ascii_window(header, 6, 16)
 }
 
 pub(crate) fn validate_binary_6_from_3(header: &[u8]) -> ValidationStatus {
-    validate_binary_not_ascii(header, 6, 3)
+    validate_binary_not_ascii_window(header, 6, 16)
 }
 
 pub(crate) fn validate_binary_6_from_4(header: &[u8]) -> ValidationStatus {
-    validate_binary_not_ascii(header, 6, 4)
+    validate_binary_not_ascii_window(header, 6, 16)
 }
 
 pub(crate) fn validate_eot(header: &[u8]) -> ValidationStatus {
-    validate_binary_not_ascii(header, 16, 0)
+    validate_binary_not_ascii_window(header, 16, 16)
+}
+
+pub(crate) fn validate_binary_48(header: &[u8]) -> ValidationStatus {
+    validate_binary_not_ascii_window(header, 48, 48)
+}
+
+pub(crate) fn validate_binary_132(header: &[u8]) -> ValidationStatus {
+    validate_binary_not_ascii_window(header, 132, 132)
+}
+
+pub(crate) fn validate_binary_212(header: &[u8]) -> ValidationStatus {
+    validate_binary_not_ascii_window(header, 212, 212)
+}
+
+pub(crate) fn validate_binary_260(header: &[u8]) -> ValidationStatus {
+    validate_binary_not_ascii_window(header, 260, 260)
+}
+
+pub(crate) fn validate_binary_565(header: &[u8]) -> ValidationStatus {
+    validate_binary_not_ascii_window(header, 565, 565)
+}
+
+pub(crate) fn validate_binary_581(header: &[u8]) -> ValidationStatus {
+    validate_binary_not_ascii_window(header, 581, 581)
+}
+
+pub(crate) fn validate_binary_1084(header: &[u8]) -> ValidationStatus {
+    validate_binary_not_ascii_window(header, 1084, 1084)
 }
 
 pub(crate) fn validate_der(header: &[u8]) -> ValidationStatus {

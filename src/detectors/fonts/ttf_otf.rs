@@ -36,7 +36,7 @@ pub fn probe_ttf_otf_core(header: &[u8]) -> Option<DetectionCore> {
     }
 
     let magic = &header[0..4];
-    let is_ttf = magic == [0x00, 0x01, 0x00, 0x00] || magic == b"true";
+    let is_ttf = magic == [0x00, 0x01, 0x00, 0x00];
     let is_otf = magic == b"OTTO";
 
     if !is_ttf && !is_otf {

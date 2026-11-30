@@ -14,7 +14,7 @@ pub struct PayloadEntry {
     pub rationale: &'static str,
 }
 
-/// Strictly sorted payload taxonomy table covering all 806 retained formats.
+/// Strictly sorted payload taxonomy table covering all 563 retained formats.
 pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
     PayloadEntry {
         format_id: "3ds",
@@ -39,12 +39,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         default_payload: PayloadState::Compressed,
         payload_from: None,
         rationale: "7z archive using LZMA/LZMA2/BCJ2 entropy compression",
-    },
-    PayloadEntry {
-        format_id: "a2l",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII EDA/automotive hardware description or simulation text",
     },
     PayloadEntry {
         format_id: "aac",
@@ -95,28 +89,10 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Uncompressed retro disk/tape image, ROM, tracker module, or executable",
     },
     PayloadEntry {
-        format_id: "adobe_framemaker_fm",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text JSON/XML/MIF office or desktop publishing document",
-    },
-    PayloadEntry {
         format_id: "adobe_indesign_idml_manifest",
         default_payload: PayloadState::None,
         payload_from: None,
         rationale: "Uncompressed legacy spreadsheet/word-processor binary or manifest",
-    },
-    PayloadEntry {
-        format_id: "adobe_xd_manifest",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text JSON/XML/MIF office or desktop publishing document",
-    },
-    PayloadEntry {
-        format_id: "aem",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Uncompressed astronomy/geodesy ASCII table or ephemeris record",
     },
     PayloadEntry {
         format_id: "aep",
@@ -137,40 +113,16 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Firmware, forensic, or game binary container with optional or mixed compression",
     },
     PayloadEntry {
-        format_id: "afm",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII font metric or outline definition",
-    },
-    PayloadEntry {
-        format_id: "afni_head",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII neuroimaging/EEG header or marker metadata",
-    },
-    PayloadEntry {
         format_id: "age",
         default_payload: PayloadState::Compressed,
         payload_from: None,
         rationale: "age encrypted file containing ChaCha20-Poly1305 ciphertext near entropy limit",
     },
     PayloadEntry {
-        format_id: "age_identity",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text PEM, INI, XML, JSON, or key-profile security artifact",
-    },
-    PayloadEntry {
         format_id: "aiff",
         default_payload: PayloadState::None,
         payload_from: None,
         rationale: "Apple/EA IFF-85 AIFF uncompressed PCM audio interchange file",
-    },
-    PayloadEntry {
-        format_id: "aimppl",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text, XML, or JSON media playlist",
     },
     PayloadEntry {
         format_id: "airodump_ivs",
@@ -189,12 +141,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         default_payload: PayloadState::None,
         payload_from: None,
         rationale: "Uncompressed optical disc descriptor or raw sector mastering image",
-    },
-    PayloadEntry {
-        format_id: "ale",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML/JSON LUT, edit decision list, or timeline project",
     },
     PayloadEntry {
         format_id: "allwinner_egon",
@@ -227,18 +173,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "ADB backup header followed by optionally zlib-compressed and optionally encrypted tar stream",
     },
     PayloadEntry {
-        format_id: "android_tombstone",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text OS crash report, panic log, or core metadata",
-    },
-    PayloadEntry {
-        format_id: "antex",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Uncompressed astronomy/geodesy ASCII table or ephemeris record",
-    },
-    PayloadEntry {
         format_id: "apa",
         default_payload: PayloadState::Unknown,
         payload_from: None,
@@ -255,24 +189,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         default_payload: PayloadState::Mixed,
         payload_from: None,
         rationale: "AppImage Type 2 combines an uncompressed ELF runtime stub with a compressed SquashFS payload",
-    },
-    PayloadEntry {
-        format_id: "apple_spin_dump",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text OS crash report, panic log, or core metadata",
-    },
-    PayloadEntry {
-        format_id: "apr",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML GIS vector project or interchange file",
-    },
-    PayloadEntry {
-        format_id: "aprs_packet",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text APRS, Kismet log, or GNU Radio YAML flowgraph",
     },
     PayloadEntry {
         format_id: "ar",
@@ -353,22 +269,10 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Microsoft ASF container for WMV/WMA compressed media",
     },
     PayloadEntry {
-        format_id: "ass",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text or XML subtitle/index file",
-    },
-    PayloadEntry {
         format_id: "astc",
         default_payload: PayloadState::Compressed,
         payload_from: None,
         rationale: "Compressed GPU texture or Smacker video format",
-    },
-    PayloadEntry {
-        format_id: "asx",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text, XML, or JSON media playlist",
     },
     PayloadEntry {
         format_id: "atr",
@@ -383,22 +287,10 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Sun/NeXT .au audio normally storing uncompressed PCM/mu-law samples",
     },
     PayloadEntry {
-        format_id: "audacity_aup_classic",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text/XML audio production script or project definition",
-    },
-    PayloadEntry {
         format_id: "audiomulch_document",
         default_payload: PayloadState::Unknown,
         payload_from: None,
         rationale: "Proprietary audio DAW/plugin binary format; internal compression unknown",
-    },
-    PayloadEntry {
-        format_id: "autosar_arxml",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML/INI automotive bus description or CAN log",
     },
     PayloadEntry {
         format_id: "avi",
@@ -429,12 +321,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         default_payload: PayloadState::Compressed,
         payload_from: None,
         rationale: "Compressed elementary video or audio bitstream",
-    },
-    PayloadEntry {
-        format_id: "b4s",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text, XML, or JSON media playlist",
     },
     PayloadEntry {
         format_id: "baf",
@@ -479,12 +365,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Embedded firmware container wrapping uncompressed headers with optionally compressed kernel/rootfs",
     },
     PayloadEntry {
-        format_id: "bdf",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII font metric or outline definition",
-    },
-    PayloadEntry {
         format_id: "bdf_biosemi",
         default_payload: PayloadState::None,
         payload_from: None,
@@ -527,12 +407,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "RAD Game Tools Bink compressed video/audio stream",
     },
     PayloadEntry {
-        format_id: "bip39_seed_backup",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text JSON wallet or BIP39 mnemonic backup",
-    },
-    PayloadEntry {
         format_id: "bip_binary_raster",
         default_payload: PayloadState::None,
         payload_from: None,
@@ -555,12 +429,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         default_payload: PayloadState::None,
         payload_from: None,
         rationale: "Uncompressed binary blockchain block/ledger/device dump",
-    },
-    PayloadEntry {
-        format_id: "bitwarden_export",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text PEM, INI, XML, JSON, or key-profile security artifact",
     },
     PayloadEntry {
         format_id: "bitwig_preset_bw",
@@ -599,12 +467,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Uncompressed optical disc descriptor or raw sector mastering image",
     },
     PayloadEntry {
-        format_id: "bloomberg_data",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML financial messaging or market data exchange text",
-    },
-    PayloadEntry {
         format_id: "bnk",
         default_payload: PayloadState::Unknown,
         payload_from: None,
@@ -635,24 +497,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Uncompressed console ROM image, tape snapshot, or binary ROM patch",
     },
     PayloadEntry {
-        format_id: "brainvision_vhdr",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII neuroimaging/EEG header or marker metadata",
-    },
-    PayloadEntry {
-        format_id: "brainvision_vmrk",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII neuroimaging/EEG header or marker metadata",
-    },
-    PayloadEntry {
-        format_id: "bsdl",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII EDA/automotive hardware description or simulation text",
-    },
-    PayloadEntry {
         format_id: "bsp",
         default_payload: PayloadState::Unknown,
         payload_from: None,
@@ -669,12 +513,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         default_payload: PayloadState::None,
         payload_from: None,
         rationale: "WMO BUFR bit-packed meteorological tables without entropy compression",
-    },
-    PayloadEntry {
-        format_id: "bvh",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/uncompressed 3D mesh, CAD, or motion-capture format",
     },
     PayloadEntry {
         format_id: "bzip2",
@@ -707,42 +545,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Apple Core Audio Format can wrap raw PCM or compressed AAC/ALAC/Opus audio",
     },
     PayloadEntry {
-        format_id: "cals",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "CALS raster metadata ASCII header",
-    },
-    PayloadEntry {
-        format_id: "can_candbc_v2",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML/INI automotive bus description or CAN log",
-    },
-    PayloadEntry {
-        format_id: "can_open_dcf",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML/INI automotive bus description or CAN log",
-    },
-    PayloadEntry {
-        format_id: "can_open_eds",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML/INI automotive bus description or CAN log",
-    },
-    PayloadEntry {
-        format_id: "candump_log",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML/INI automotive bus description or CAN log",
-    },
-    PayloadEntry {
-        format_id: "canmatrix_sym",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML/INI automotive bus description or CAN log",
-    },
-    PayloadEntry {
         format_id: "cardano_chunk",
         default_payload: PayloadState::None,
         payload_from: None,
@@ -755,12 +557,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Uncompressed retro disk/tape image, ROM, tracker module, or executable",
     },
     PayloadEntry {
-        format_id: "cassandra_sstable_toc",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Cassandra SSTable TOC plain-text component list",
-    },
-    PayloadEntry {
         format_id: "cbfs",
         default_payload: PayloadState::Unknown,
         payload_from: None,
@@ -771,24 +567,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         default_payload: PayloadState::None,
         payload_from: None,
         rationale: "CBOR self-describing binary data, uncompressed",
-    },
-    PayloadEntry {
-        format_id: "cdl",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML/JSON LUT, edit decision list, or timeline project",
-    },
-    PayloadEntry {
-        format_id: "cdrdao_toc",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII optical disc CUE/TOC/CCD control file",
-    },
-    PayloadEntry {
-        format_id: "cdrwin_cue",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII optical disc CUE/TOC/CCD control file",
     },
     PayloadEntry {
         format_id: "cdx",
@@ -851,12 +629,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Uncompressed legacy font metric, bitmap font, or BGI resource",
     },
     PayloadEntry {
-        format_id: "cif",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII macromolecular or crystallographic text",
-    },
-    PayloadEntry {
         format_id: "cin",
         default_payload: PayloadState::None,
         payload_from: None,
@@ -867,18 +639,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         default_payload: PayloadState::None,
         payload_from: None,
         rationale: "CINRAD radar uncompressed base data binary",
-    },
-    PayloadEntry {
-        format_id: "cisco_running_config",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII network configuration, MIB, or text capture",
-    },
-    PayloadEntry {
-        format_id: "citygml",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML GIS vector project or interchange file",
     },
     PayloadEntry {
         format_id: "clamav_cvd",
@@ -905,30 +665,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "ClickHouse .bin column file using LZ4/ZSTD block compression by default",
     },
     PayloadEntry {
-        format_id: "clk",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Uncompressed astronomy/geodesy ASCII table or ephemeris record",
-    },
-    PayloadEntry {
-        format_id: "clonecd_ccd",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII optical disc CUE/TOC/CCD control file",
-    },
-    PayloadEntry {
-        format_id: "cloud_init_userdata",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text XML/JSON/YAML/INI virtualization manifest or configuration",
-    },
-    PayloadEntry {
-        format_id: "clustal_alignment",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML/JSON bioinformatics sequence, annotation, or alignment text",
-    },
-    PayloadEntry {
         format_id: "cnt_neuroscan",
         default_payload: PayloadState::None,
         payload_from: None,
@@ -941,12 +677,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Uncompressed binary network telemetry or packet capture",
     },
     PayloadEntry {
-        format_id: "coq_proof_v",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML computer algebra notebook, worksheet, or proof script",
-    },
-    PayloadEntry {
         format_id: "corel_presentations_shw",
         default_payload: PayloadState::Unknown,
         payload_from: None,
@@ -957,12 +687,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         default_payload: PayloadState::Unknown,
         payload_from: None,
         rationale: "Database storage engine format with optional/configurable block or string compression",
-    },
-    PayloadEntry {
-        format_id: "cpg",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML GIS vector project or interchange file",
     },
     PayloadEntry {
         format_id: "cpio",
@@ -1007,18 +731,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Linux CramFS filesystem with zlib-compressed read-only pages",
     },
     PayloadEntry {
-        format_id: "cranelift_clif",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII compiler IR, assembly, or disassembly text",
-    },
-    PayloadEntry {
-        format_id: "crl",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "ASCII-armored Base64 or plain-text cryptographic key/certificate/signature",
-    },
-    PayloadEntry {
         format_id: "crn",
         default_payload: PayloadState::Compressed,
         payload_from: None,
@@ -1049,24 +761,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Compressed ISO (CISO) zlib/LZ4 disc image",
     },
     PayloadEntry {
-        format_id: "csr",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "ASCII-armored Base64 or plain-text cryptographic key/certificate/signature",
-    },
-    PayloadEntry {
-        format_id: "cube",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML/JSON LUT, edit decision list, or timeline project",
-    },
-    PayloadEntry {
-        format_id: "cue",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text, XML, or JSON media playlist",
-    },
-    PayloadEntry {
         format_id: "cuneiform_fed",
         default_payload: PayloadState::Unknown,
         payload_from: None,
@@ -1077,12 +771,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         default_payload: PayloadState::Unknown,
         payload_from: None,
         rationale: "Windows CUR cursor resource can embed uncompressed BMP/DIB bitmaps or compressed PNG frames",
-    },
-    PayloadEntry {
-        format_id: "cwls_las",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "CWLS LAS well-log ASCII text",
     },
     PayloadEntry {
         format_id: "cxd",
@@ -1127,12 +815,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "DAR archive supports per-file compression or uncompressed storage",
     },
     PayloadEntry {
-        format_id: "dbc",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII EDA/automotive hardware description or simulation text",
-    },
-    PayloadEntry {
         format_id: "dds",
         default_payload: PayloadState::Unknown,
         payload_from: None,
@@ -1143,12 +825,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         default_payload: PayloadState::Compressed,
         payload_from: None,
         rationale: "Debian ar package whose payload is dominated by compressed control.tar and data.tar members",
-    },
-    PayloadEntry {
-        format_id: "def_layout",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML EDA hardware layout or timing specification",
     },
     PayloadEntry {
         format_id: "der",
@@ -1235,12 +911,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Adobe DNG TIFF-based RAW supports uncompressed and lossless JPEG-compressed tiles",
     },
     PayloadEntry {
-        format_id: "docker_image_manifest_v2",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text XML/JSON/YAML/INI virtualization manifest or configuration",
-    },
-    PayloadEntry {
         format_id: "dogecoin_blk_dat",
         default_payload: PayloadState::None,
         payload_from: None,
@@ -1253,12 +923,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Sensor/radar/seismic format supporting raw or Steim/RLE/proprietary compression",
     },
     PayloadEntry {
-        format_id: "dotnet_cil_text",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII compiler IR, assembly, or disassembly text",
-    },
-    PayloadEntry {
         format_id: "dpx",
         default_payload: PayloadState::None,
         payload_from: None,
@@ -1269,12 +933,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         default_payload: PayloadState::Compressed,
         payload_from: None,
         rationale: "Dirac wavelet-compressed video bitstream",
-    },
-    PayloadEntry {
-        format_id: "dreamcast_gdi",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII disc track layout sheet",
     },
     PayloadEntry {
         format_id: "dsk",
@@ -1349,18 +1007,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "AutoCAD Binary DXF uncompressed tagged records",
     },
     PayloadEntry {
-        format_id: "e00",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Esri ARC/INFO Export ASCII interchange text",
-    },
-    PayloadEntry {
-        format_id: "e00_cov",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML GIS vector project or interchange file",
-    },
-    PayloadEntry {
         format_id: "e57",
         default_payload: PayloadState::None,
         payload_from: None,
@@ -1371,12 +1017,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         default_payload: PayloadState::Compressed,
         payload_from: None,
         rationale: "Compressed elementary video or audio bitstream",
-    },
-    PayloadEntry {
-        format_id: "ebics_request",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML financial messaging or market data exchange text",
     },
     PayloadEntry {
         format_id: "ecm",
@@ -1397,42 +1037,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "European Data Format uncompressed 16-bit biosignal binary",
     },
     PayloadEntry {
-        format_id: "edif",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII EDA/automotive hardware description or simulation text",
-    },
-    PayloadEntry {
-        format_id: "edifact",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/MIME contact, calendar, financial, or interchange text",
-    },
-    PayloadEntry {
-        format_id: "edl",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML/JSON LUT, edit decision list, or timeline project",
-    },
-    PayloadEntry {
-        format_id: "eds",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML industrial device or CNC specification",
-    },
-    PayloadEntry {
-        format_id: "eeglab_set",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII neuroimaging/EEG header or marker metadata",
-    },
-    PayloadEntry {
-        format_id: "electrum_wallet_v1",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text JSON wallet or BIP39 mnemonic backup",
-    },
-    PayloadEntry {
         format_id: "elf",
         default_payload: PayloadState::None,
         payload_from: None,
@@ -1445,22 +1049,10 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Uncompressed serialized compiler module, bytecode cache, or AOT binary",
     },
     PayloadEntry {
-        format_id: "embl_flat_file",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML/JSON bioinformatics sequence, annotation, or alignment text",
-    },
-    PayloadEntry {
         format_id: "emf",
         default_payload: PayloadState::None,
         payload_from: None,
         rationale: "Uncompressed binary vector graphics metafile or slide",
-    },
-    PayloadEntry {
-        format_id: "envi",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "ENVI remote sensing ASCII header",
     },
     PayloadEntry {
         format_id: "eot",
@@ -1487,22 +1079,10 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Uncompressed embedded bootloader or flash firmware image",
     },
     PayloadEntry {
-        format_id: "esri_ascii_grid",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML geospatial raster grid or metadata",
-    },
-    PayloadEntry {
         format_id: "etcd_wal_segment",
         default_payload: PayloadState::None,
         payload_from: None,
         rationale: "Uncompressed database engine page store or write-ahead log",
-    },
-    PayloadEntry {
-        format_id: "ethereum_keystore_v3",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text JSON wallet or BIP39 mnemonic backup",
     },
     PayloadEntry {
         format_id: "etherpeek_v7",
@@ -1523,28 +1103,10 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "EnCase Expert Witness Format EWF storing zlib-compressed disk chunks",
     },
     PayloadEntry {
-        format_id: "excellon_drl",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML EDA hardware layout or timing specification",
-    },
-    PayloadEntry {
         format_id: "exr",
         default_payload: PayloadState::Unknown,
         payload_from: None,
         rationale: "Image container supporting both uncompressed and compressed pixel representations",
-    },
-    PayloadEntry {
-        format_id: "facturx_invoice",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML financial messaging or market data exchange text",
-    },
-    PayloadEntry {
-        format_id: "fb2",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "FictionBook 2.0 XML e-book text",
     },
     PayloadEntry {
         format_id: "fbx",
@@ -1559,12 +1121,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Proprietary video/3D binary project; internal compression unknown",
     },
     PayloadEntry {
-        format_id: "fcpxml",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML/JSON LUT, edit decision list, or timeline project",
-    },
-    PayloadEntry {
         format_id: "fcs",
         default_payload: PayloadState::None,
         payload_from: None,
@@ -1577,34 +1133,10 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Creative design binary format supporting optional RLE or internal compression",
     },
     PayloadEntry {
-        format_id: "fibex_xml",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML/INI automotive bus description or CAN log",
-    },
-    PayloadEntry {
-        format_id: "fig",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII vector drawing or IGES CAD text",
-    },
-    PayloadEntry {
         format_id: "figma",
         default_payload: PayloadState::Compressed,
         payload_from: None,
         rationale: "Figma .fig binary wraps zlib/zstd-compressed kiwi scene data",
-    },
-    PayloadEntry {
-        format_id: "fints_message",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML financial messaging or market data exchange text",
-    },
-    PayloadEntry {
-        format_id: "finvoice_xml",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML financial messaging or market data exchange text",
     },
     PayloadEntry {
         format_id: "firebird_fdb",
@@ -1617,12 +1149,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         default_payload: PayloadState::None,
         payload_from: None,
         rationale: "FITS astronomical image with ASCII headers and uncompressed raster array",
-    },
-    PayloadEntry {
-        format_id: "fix_protocol",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML financial messaging or market data exchange text",
     },
     PayloadEntry {
         format_id: "flac",
@@ -1665,12 +1191,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         default_payload: PayloadState::Unknown,
         payload_from: None,
         rationale: "Sensor/radar/seismic format supporting raw or Steim/RLE/proprietary compression",
-    },
-    PayloadEntry {
-        format_id: "fpml_financial",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML financial messaging or market data exchange text",
     },
     PayloadEntry {
         format_id: "freebsd_minidump",
@@ -1721,24 +1241,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Uncompressed optical disc descriptor or raw sector mastering image",
     },
     PayloadEntry {
-        format_id: "gamess",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML physics, chemistry, or spectroscopy file",
-    },
-    PayloadEntry {
-        format_id: "gap_groups_script",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML computer algebra notebook, worksheet, or proof script",
-    },
-    PayloadEntry {
-        format_id: "gaussian",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML physics, chemistry, or spectroscopy file",
-    },
-    PayloadEntry {
         format_id: "gb",
         default_payload: PayloadState::None,
         payload_from: None,
@@ -1757,12 +1259,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Game Boy Sound uncompressed Z80 chiptune program",
     },
     PayloadEntry {
-        format_id: "gdal_vrt_xml",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML geospatial raster grid or metadata",
-    },
-    PayloadEntry {
         format_id: "gdsii",
         default_payload: PayloadState::None,
         payload_from: None,
@@ -1775,46 +1271,16 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Uncompressed optical disc descriptor or raw sector mastering image",
     },
     PayloadEntry {
-        format_id: "gedcom",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/MIME contact, calendar, financial, or interchange text",
-    },
-    PayloadEntry {
         format_id: "gen",
         default_payload: PayloadState::None,
         payload_from: None,
         rationale: "Uncompressed game resource pack, ROM, or raw PCM voice file",
     },
     PayloadEntry {
-        format_id: "genbank_xml",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML/JSON bioinformatics sequence, annotation, or alignment text",
-    },
-    PayloadEntry {
-        format_id: "geogebra_ggb_xml",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML computer algebra notebook, worksheet, or proof script",
-    },
-    PayloadEntry {
-        format_id: "gerber_x2",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML EDA hardware layout or timing specification",
-    },
-    PayloadEntry {
         format_id: "gf",
         default_payload: PayloadState::None,
         payload_from: None,
         rationale: "Uncompressed legacy font metric, bitmap font, or BGI resource",
-    },
-    PayloadEntry {
-        format_id: "gff3_annotation",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML/JSON bioinformatics sequence, annotation, or alignment text",
     },
     PayloadEntry {
         format_id: "gguf",
@@ -1841,58 +1307,16 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "GigaSampler RIFF bank storing uncompressed PCM samples",
     },
     PayloadEntry {
-        format_id: "gimple_dump",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII compiler IR, assembly, or disassembly text",
-    },
-    PayloadEntry {
         format_id: "glb",
         default_payload: PayloadState::Unknown,
         payload_from: None,
         rationale: "Binary glTF 2.0 container may mix raw vertex buffers with compressed textures or Draco meshes",
     },
     PayloadEntry {
-        format_id: "gml",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML GIS vector project or interchange file",
-    },
-    PayloadEntry {
-        format_id: "gnucash_xml",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML financial messaging or market data exchange text",
-    },
-    PayloadEntry {
-        format_id: "gnuradio_grc",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text APRS, Kismet log, or GNU Radio YAML flowgraph",
-    },
-    PayloadEntry {
-        format_id: "godot_resource",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text YAML/INI/VMT game engine scene or material definition",
-    },
-    PayloadEntry {
-        format_id: "godot_scene",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text YAML/INI/VMT game engine scene or material definition",
-    },
-    PayloadEntry {
         format_id: "gpkg",
         default_payload: PayloadState::Unknown,
         payload_from: None,
         rationale: "OGC GeoPackage over SQLite3; may store uncompressed vector tables or compressed raster tiles",
-    },
-    PayloadEntry {
-        format_id: "gpx_trk",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML GIS vector project or interchange file",
     },
     PayloadEntry {
         format_id: "graal_truffle_cache",
@@ -1917,18 +1341,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         default_payload: PayloadState::None,
         payload_from: None,
         rationale: "Uncompressed game resource pack, ROM, or raw PCM voice file",
-    },
-    PayloadEntry {
-        format_id: "gsd",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML industrial device or CNC specification",
-    },
-    PayloadEntry {
-        format_id: "gtf2_annotation",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML/JSON bioinformatics sequence, annotation, or alignment text",
     },
     PayloadEntry {
         format_id: "gxt",
@@ -2039,30 +1451,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Windows ICO resource can embed uncompressed BMP/DIB bitmaps or compressed PNG frames",
     },
     PayloadEntry {
-        format_id: "ics",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/MIME contact, calendar, financial, or interchange text",
-    },
-    PayloadEntry {
-        format_id: "idrisi_raster_doc",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML geospatial raster grid or metadata",
-    },
-    PayloadEntry {
-        format_id: "idx",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text or XML subtitle/index file",
-    },
-    PayloadEntry {
-        format_id: "iges",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII vector drawing or IGES CAD text",
-    },
-    PayloadEntry {
         format_id: "ilbm",
         default_payload: PayloadState::Unknown,
         payload_from: None,
@@ -2085,12 +1473,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         default_payload: PayloadState::Unknown,
         payload_from: None,
         rationale: "Internet Archive ARC container records may be uncompressed or gzip-compressed",
-    },
-    PayloadEntry {
-        format_id: "ipc2581",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML EDA hardware layout or timing specification",
     },
     PayloadEntry {
         format_id: "ipf",
@@ -2129,18 +1511,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "ISO 9660 disc image mixing uncompressed directory structures with arbitrary member payloads",
     },
     PayloadEntry {
-        format_id: "iso20022_camt053",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML financial messaging or market data exchange text",
-    },
-    PayloadEntry {
-        format_id: "iso20022_pain001",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML financial messaging or market data exchange text",
-    },
-    PayloadEntry {
         format_id: "isz",
         default_payload: PayloadState::Compressed,
         payload_from: None,
@@ -2165,12 +1535,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "IVF frame wrapper for VP8/VP9/AV1 compressed video bitstreams",
     },
     PayloadEntry {
-        format_id: "jcamp",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML physics, chemistry, or spectroscopy file",
-    },
-    PayloadEntry {
         format_id: "jed",
         default_payload: PayloadState::None,
         payload_from: None,
@@ -2181,12 +1545,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         default_payload: PayloadState::Unknown,
         payload_from: None,
         rationale: "Java KeyStore mixing encrypted private keys with unencrypted certificate entries",
-    },
-    PayloadEntry {
-        format_id: "jlink_hex",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII hexadecimal or flasher script firmware format",
     },
     PayloadEntry {
         format_id: "jmod",
@@ -2205,18 +1563,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         default_payload: PayloadState::Compressed,
         payload_from: None,
         rationale: "ISO/IEC 10918-1 JPEG DCT + Huffman/arithmetic entropy-coded image",
-    },
-    PayloadEntry {
-        format_id: "jspf",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text, XML, or JSON media playlist",
-    },
-    PayloadEntry {
-        format_id: "juniper_set_config",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII network configuration, MIB, or text capture",
     },
     PayloadEntry {
         format_id: "jxl",
@@ -2243,24 +1589,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "KeePass 2.x encrypted and gzip-compressed database",
     },
     PayloadEntry {
-        format_id: "keepassx_xml",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text PEM, INI, XML, JSON, or key-profile security artifact",
-    },
-    PayloadEntry {
-        format_id: "kismet_log",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text APRS, Kismet log, or GNU Radio YAML flowgraph",
-    },
-    PayloadEntry {
-        format_id: "korg_ksc_script",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text/XML audio production script or project definition",
-    },
-    PayloadEntry {
         format_id: "ksd",
         default_payload: PayloadState::Unknown,
         payload_from: None,
@@ -2285,40 +1613,16 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Uncompressed binary automotive CAN log or ASAM MDF 2/3 measurement file",
     },
     PayloadEntry {
-        format_id: "landxml",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML GIS vector project or interchange file",
-    },
-    PayloadEntry {
         format_id: "las",
         default_payload: PayloadState::None,
         payload_from: None,
         rationale: "ASPRS LAS uncompressed binary LiDAR point cloud",
     },
     PayloadEntry {
-        format_id: "ldf",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII EDA/automotive hardware description or simulation text",
-    },
-    PayloadEntry {
-        format_id: "ldif",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/MIME contact, calendar, financial, or interchange text",
-    },
-    PayloadEntry {
         format_id: "ledger_backup_apdu",
         default_payload: PayloadState::None,
         payload_from: None,
         rationale: "Uncompressed binary blockchain block/ledger/device dump",
-    },
-    PayloadEntry {
-        format_id: "lef",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML EDA hardware layout or timing specification",
     },
     PayloadEntry {
         format_id: "leveldb_log",
@@ -2333,24 +1637,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Compressed archive or framing stream",
     },
     PayloadEntry {
-        format_id: "liberty_timing",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML EDA hardware layout or timing specification",
-    },
-    PayloadEntry {
-        format_id: "lin_protocol_cfg",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML/INI automotive bus description or CAN log",
-    },
-    PayloadEntry {
-        format_id: "linux_vmcore_elf_note",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text OS crash report, panic log, or core metadata",
-    },
-    PayloadEntry {
         format_id: "lit",
         default_payload: PayloadState::Compressed,
         payload_from: None,
@@ -2361,12 +1647,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         default_payload: PayloadState::None,
         payload_from: None,
         rationale: "Uncompressed binary blockchain block/ledger/device dump",
-    },
-    PayloadEntry {
-        format_id: "llvm_mir_yaml",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII compiler IR, assembly, or disassembly text",
     },
     PayloadEntry {
         format_id: "lmdb_data_mdb",
@@ -2387,22 +1667,10 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Uncompressed retro disk/tape image, ROM, tracker module, or executable",
     },
     PayloadEntry {
-        format_id: "loc",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML/JSON CAD, WebAssembly text, or GNSS/GIS exchange format",
-    },
-    PayloadEntry {
         format_id: "logic_pro_project_legacy",
         default_payload: PayloadState::Unknown,
         payload_from: None,
         rationale: "Proprietary audio DAW/plugin binary format; internal compression unknown",
-    },
-    PayloadEntry {
-        format_id: "look",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML/JSON LUT, edit decision list, or timeline project",
     },
     PayloadEntry {
         format_id: "lotus_123_wk1",
@@ -2421,12 +1689,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         default_payload: PayloadState::Unknown,
         payload_from: None,
         rationale: "Proprietary legacy office/DTP binary; internal compression unknown",
-    },
-    PayloadEntry {
-        format_id: "lrc",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text or XML subtitle/index file",
     },
     PayloadEntry {
         format_id: "luac",
@@ -2465,12 +1727,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "BDAV MPEG-2 Transport Stream carrying compressed Blu-ray A/V",
     },
     PayloadEntry {
-        format_id: "m3u",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text, XML, or JSON media playlist",
-    },
-    PayloadEntry {
         format_id: "m4a",
         default_payload: PayloadState::Compressed,
         payload_from: None,
@@ -2489,52 +1745,16 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Mach-O / Universal binary with uncompressed code and data segments",
     },
     PayloadEntry {
-        format_id: "macos_panic_report",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text OS crash report, panic log, or core metadata",
-    },
-    PayloadEntry {
-        format_id: "manifest",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Java JAR MANIFEST.MF plain ASCII metadata",
-    },
-    PayloadEntry {
-        format_id: "maple_worksheet_mw",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML computer algebra notebook, worksheet, or proof script",
-    },
-    PayloadEntry {
         format_id: "mat5",
         default_payload: PayloadState::Unknown,
         payload_from: None,
         rationale: "Scientific container supporting both uncompressed arrays and deflate/szip/JPEG2000 filters",
     },
     PayloadEntry {
-        format_id: "mathcad_xmcd",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML computer algebra notebook, worksheet, or proof script",
-    },
-    PayloadEntry {
-        format_id: "mathematica_notebook",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML computer algebra notebook, worksheet, or proof script",
-    },
-    PayloadEntry {
         format_id: "maxima_wxmx_manifest",
         default_payload: PayloadState::None,
         payload_from: None,
         rationale: "Plain ASCII/XML computer algebra notebook, worksheet, or proof script",
-    },
-    PayloadEntry {
-        format_id: "mca",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML physics, chemistry, or spectroscopy file",
     },
     PayloadEntry {
         format_id: "mcap",
@@ -2579,18 +1799,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Proprietary industrial PLC/SCADA binary project; internal compression unknown",
     },
     PayloadEntry {
-        format_id: "mgf",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML physics, chemistry, or spectroscopy file",
-    },
-    PayloadEntry {
-        format_id: "mhtml",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/MIME contact, calendar, financial, or interchange text",
-    },
-    PayloadEntry {
         format_id: "micromed_trc",
         default_payload: PayloadState::None,
         payload_from: None,
@@ -2609,28 +1817,10 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Standard MIDI File uncompressed event tracks",
     },
     PayloadEntry {
-        format_id: "mif",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML/JSON CAD, WebAssembly text, or GNSS/GIS exchange format",
-    },
-    PayloadEntry {
-        format_id: "minisig",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "ASCII-armored Base64 or plain-text cryptographic key/certificate/signature",
-    },
-    PayloadEntry {
         format_id: "minitab_mtw",
         default_payload: PayloadState::Unknown,
         payload_from: None,
         rationale: "Statistical/math binary serialization supporting optional compression",
-    },
-    PayloadEntry {
-        format_id: "mir_rust_dump",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII compiler IR, assembly, or disassembly text",
     },
     PayloadEntry {
         format_id: "mkv",
@@ -2667,12 +1857,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         default_payload: PayloadState::None,
         payload_from: None,
         rationale: "ProTracker MOD module with uncompressed 8-bit PCM samples",
-    },
-    PayloadEntry {
-        format_id: "mol2",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Tripos MOL2 molecular structure ASCII text",
     },
     PayloadEntry {
         format_id: "monero_block_cache",
@@ -2717,18 +1901,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Sensor/radar/seismic format supporting raw or Steim/RLE/proprietary compression",
     },
     PayloadEntry {
-        format_id: "msx_rom_cas",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Uncompressed retro console ROM, memory card, or raw/scrubbed disc image",
-    },
-    PayloadEntry {
-        format_id: "mt940_statement",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML financial messaging or market data exchange text",
-    },
-    PayloadEntry {
         format_id: "mus",
         default_payload: PayloadState::None,
         payload_from: None,
@@ -2751,18 +1923,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         default_payload: PayloadState::Unknown,
         payload_from: None,
         rationale: "Database storage engine format with optional/configurable block or string compression",
-    },
-    PayloadEntry {
-        format_id: "mzml",
-        default_payload: PayloadState::Unknown,
-        payload_from: None,
-        rationale: "mzML XML may contain zlib-compressed Base64 binary spectral peak arrays",
-    },
-    PayloadEntry {
-        format_id: "mzxml",
-        default_payload: PayloadState::Unknown,
-        payload_from: None,
-        rationale: "mzXML may contain zlib-compressed Base64 peak arrays",
     },
     PayloadEntry {
         format_id: "n64",
@@ -2831,28 +1991,10 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Uncompressed binary network telemetry or packet capture",
     },
     PayloadEntry {
-        format_id: "newick_tree_file",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML/JSON bioinformatics sequence, annotation, or alignment text",
-    },
-    PayloadEntry {
         format_id: "nexrad",
         default_payload: PayloadState::Compressed,
         payload_from: None,
         rationale: "NEXRAD Level II archive containing bzip2-compressed radial blocks",
-    },
-    PayloadEntry {
-        format_id: "nexus",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML physics, chemistry, or spectroscopy file",
-    },
-    PayloadEntry {
-        format_id: "nexus_phylogenetic",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML/JSON bioinformatics sequence, annotation, or alignment text",
     },
     PayloadEntry {
         format_id: "nfd",
@@ -2897,12 +2039,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Pro-audio/scientific container supporting both raw and compressed chunks",
     },
     PayloadEntry {
-        format_id: "nmredata",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML physics, chemistry, or spectroscopy file",
-    },
-    PayloadEntry {
         format_id: "novatel_gps",
         default_payload: PayloadState::None,
         payload_from: None,
@@ -2939,46 +2075,10 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "NUT multimedia container can hold raw PCM/YUV or compressed streams",
     },
     PayloadEntry {
-        format_id: "nvidia_ptx",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "NVIDIA PTX plain ASCII GPU assembly source",
-    },
-    PayloadEntry {
         format_id: "oasis",
         default_payload: PayloadState::Unknown,
         payload_from: None,
         rationale: "SEMI P39 OASIS IC layout supports uncompressed records and CBLOCK compression",
-    },
-    PayloadEntry {
-        format_id: "oci_image_manifest",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text XML/JSON/YAML/INI virtualization manifest or configuration",
-    },
-    PayloadEntry {
-        format_id: "odb_step",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML EDA hardware layout or timing specification",
-    },
-    PayloadEntry {
-        format_id: "oem",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Uncompressed astronomy/geodesy ASCII table or ephemeris record",
-    },
-    PayloadEntry {
-        format_id: "off",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/uncompressed 3D mesh, CAD, or motion-capture format",
-    },
-    PayloadEntry {
-        format_id: "ofx",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/MIME contact, calendar, financial, or interchange text",
     },
     PayloadEntry {
         format_id: "ogg",
@@ -3011,12 +2111,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Uncompressed OS kernel or process crash dump",
     },
     PayloadEntry {
-        format_id: "openvpn_conf",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text PEM, INI, XML, JSON, or key-profile security artifact",
-    },
-    PayloadEntry {
         format_id: "openwrt_trx",
         default_payload: PayloadState::Unknown,
         payload_from: None,
@@ -3029,40 +2123,16 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Apache ORC columnar file supports NONE, ZLIB, SNAPPY, LZO, LZ4, and ZSTD",
     },
     PayloadEntry {
-        format_id: "orca",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML physics, chemistry, or spectroscopy file",
-    },
-    PayloadEntry {
-        format_id: "osm",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML/JSON CAD, WebAssembly text, or GNSS/GIS exchange format",
-    },
-    PayloadEntry {
         format_id: "otf",
         default_payload: PayloadState::None,
         payload_from: None,
         rationale: "OpenType SFNT font with uncompressed CFF or TrueType tables",
     },
     PayloadEntry {
-        format_id: "otio",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML/JSON LUT, edit decision list, or timeline project",
-    },
-    PayloadEntry {
         format_id: "ova",
         default_payload: PayloadState::Mixed,
         payload_from: None,
         rationale: "DMTF OVA tar archive bundling OVF XML descriptors and virtual disk images",
-    },
-    PayloadEntry {
-        format_id: "ovf_envelope",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text XML/JSON/YAML/INI virtualization manifest or configuration",
     },
     PayloadEntry {
         format_id: "pack200",
@@ -3093,18 +2163,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         default_payload: PayloadState::Unknown,
         payload_from: None,
         rationale: "Panasonic RW2 camera RAW; compression depends on camera model",
-    },
-    PayloadEntry {
-        format_id: "parallels_pvs_config",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text XML/JSON/YAML/INI virtualization manifest or configuration",
-    },
-    PayloadEntry {
-        format_id: "pari_gp_script",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML computer algebra notebook, worksheet, or proof script",
     },
     PayloadEntry {
         format_id: "parquet",
@@ -3173,22 +2231,10 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Uncompressed game resource pack, ROM, or raw PCM voice file",
     },
     PayloadEntry {
-        format_id: "pcu",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML industrial device or CNC specification",
-    },
-    PayloadEntry {
         format_id: "pcx",
         default_payload: PayloadState::Compressed,
         payload_from: None,
         rationale: "PCX RLE-encoded raster image",
-    },
-    PayloadEntry {
-        format_id: "pdb",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII macromolecular or crystallographic text",
     },
     PayloadEntry {
         format_id: "pdf",
@@ -3209,28 +2255,10 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Compressed archive or framing stream",
     },
     PayloadEntry {
-        format_id: "peak_can_trc",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML/INI automotive bus description or CAN log",
-    },
-    PayloadEntry {
-        format_id: "pem",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "ASCII-armored Base64 or plain-text cryptographic key/certificate/signature",
-    },
-    PayloadEntry {
         format_id: "pf",
         default_payload: PayloadState::Unknown,
         payload_from: None,
         rationale: "Windows Prefetch covers both Xpress-Huffman compressed (MAM\\x04) and uncompressed (SCCA) variants",
-    },
-    PayloadEntry {
-        format_id: "pfa",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII font metric or outline definition",
     },
     PayloadEntry {
         format_id: "pfb",
@@ -3257,34 +2285,10 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Netpbm/XPM uncompressed bitmap or ASCII pixmap",
     },
     PayloadEntry {
-        format_id: "pgp",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "ASCII-armored Base64 or plain-text cryptographic key/certificate/signature",
-    },
-    PayloadEntry {
-        format_id: "pizzly_fusion_json",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML/JSON bioinformatics sequence, annotation, or alignment text",
-    },
-    PayloadEntry {
         format_id: "pk",
         default_payload: PayloadState::None,
         payload_from: None,
         rationale: "Uncompressed or lightweight bitmap/outline font or TeX DVI stream",
-    },
-    PayloadEntry {
-        format_id: "pkcs15_profile",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text PEM, INI, XML, JSON, or key-profile security artifact",
-    },
-    PayloadEntry {
-        format_id: "pkcs7_pem",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text PEM, INI, XML, JSON, or key-profile security artifact",
     },
     PayloadEntry {
         format_id: "pkm",
@@ -3305,12 +2309,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "PLINK uncompressed 2-bit packed binary genotype matrix",
     },
     PayloadEntry {
-        format_id: "pls",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text, XML, or JSON media playlist",
-    },
-    PayloadEntry {
         format_id: "ply",
         default_payload: PayloadState::None,
         payload_from: None,
@@ -3329,28 +2327,10 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Uncompressed database engine page store or write-ahead log",
     },
     PayloadEntry {
-        format_id: "postscript",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Adobe PostScript ASCII page-description program",
-    },
-    PayloadEntry {
-        format_id: "ppk",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "ASCII-armored Base64 or plain-text cryptographic key/certificate/signature",
-    },
-    PayloadEntry {
         format_id: "ppm",
         default_payload: PayloadState::None,
         payload_from: None,
         rationale: "Netpbm/XPM uncompressed bitmap or ASCII pixmap",
-    },
-    PayloadEntry {
-        format_id: "prj",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML GIS vector project or interchange file",
     },
     PayloadEntry {
         format_id: "pro_codesys",
@@ -3419,28 +2399,10 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "QEMU COW v1 virtual disk; optional compression/sparse layout",
     },
     PayloadEntry {
-        format_id: "qgs",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML GIS vector project or interchange file",
-    },
-    PayloadEntry {
-        format_id: "qif",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/MIME contact, calendar, financial, or interchange text",
-    },
-    PayloadEntry {
         format_id: "qnx_core_dump",
         default_payload: PayloadState::None,
         payload_from: None,
         rationale: "Uncompressed OS kernel or process crash dump",
-    },
-    PayloadEntry {
-        format_id: "qnx_ifs",
-        default_payload: PayloadState::Unknown,
-        payload_from: None,
-        rationale: "Embedded firmware container wrapping uncompressed headers with optionally compressed kernel/rootfs",
     },
     PayloadEntry {
         format_id: "qnxifs",
@@ -3453,12 +2415,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         default_payload: PayloadState::Compressed,
         payload_from: None,
         rationale: "Compressed raster or document image format",
-    },
-    PayloadEntry {
-        format_id: "qso",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Uncompressed astronomy/geodesy ASCII table or ephemeris record",
     },
     PayloadEntry {
         format_id: "quark_xpress_qxd",
@@ -3485,22 +2441,10 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Uncompressed retro disk/tape image, ROM, tracker module, or executable",
     },
     PayloadEntry {
-        format_id: "radius_dictionary",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII network configuration, MIB, or text capture",
-    },
-    PayloadEntry {
         format_id: "raf",
         default_payload: PayloadState::Unknown,
         payload_from: None,
         rationale: "Fujifilm RAF camera RAW supports uncompressed and lossless-compressed sensor data",
-    },
-    PayloadEntry {
-        format_id: "ram",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text, XML, or JSON media playlist",
     },
     PayloadEntry {
         format_id: "rar",
@@ -3539,12 +2483,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Database storage engine format with optional/configurable block or string compression",
     },
     PayloadEntry {
-        format_id: "reuters_data",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML financial messaging or market data exchange text",
-    },
-    PayloadEntry {
         format_id: "rfcat_capture",
         default_payload: PayloadState::None,
         payload_from: None,
@@ -3555,18 +2493,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         default_payload: PayloadState::Compressed,
         payload_from: None,
         rationale: "Reason ReFill packed archive using zlib/audio compression",
-    },
-    PayloadEntry {
-        format_id: "rinex_nav",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Uncompressed astronomy/geodesy ASCII table or ephemeris record",
-    },
-    PayloadEntry {
-        format_id: "rinex_obs",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Uncompressed astronomy/geodesy ASCII table or ephemeris record",
     },
     PayloadEntry {
         format_id: "rkfw",
@@ -3611,12 +2537,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "RPM package header followed by gzip/xz/zstd-compressed cpio payload",
     },
     PayloadEntry {
-        format_id: "rtf",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Rich Text Format ASCII document markup",
-    },
-    PayloadEntry {
         format_id: "s3m",
         default_payload: PayloadState::None,
         payload_from: None,
@@ -3659,40 +2579,10 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Pro-audio/scientific container supporting both raw and compressed chunks",
     },
     PayloadEntry {
-        format_id: "sbv",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text or XML subtitle/index file",
-    },
-    PayloadEntry {
-        format_id: "scribus_document",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text JSON/XML/MIF office or desktop publishing document",
-    },
-    PayloadEntry {
         format_id: "scylladb_sstable",
         default_payload: PayloadState::Unknown,
         payload_from: None,
         rationale: "Database storage engine format with optional/configurable block or string compression",
-    },
-    PayloadEntry {
-        format_id: "sdf",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain XML robotics kinematics or simulation description",
-    },
-    PayloadEntry {
-        format_id: "sdp",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "RFC 4566 Session Description Protocol ASCII text",
-    },
-    PayloadEntry {
-        format_id: "sega_saturn_cue",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII disc track layout sheet",
     },
     PayloadEntry {
         format_id: "segy",
@@ -3705,12 +2595,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         default_payload: PayloadState::None,
         payload_from: None,
         rationale: "SoundFont 2 RIFF bank containing uncompressed 16-bit PCM wavetables",
-    },
-    PayloadEntry {
-        format_id: "sfd",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML font source or property list",
     },
     PayloadEntry {
         format_id: "sflow_v5_dump",
@@ -3737,12 +2621,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Uncompressed retro console ROM, memory card, or raw/scrubbed disc image",
     },
     PayloadEntry {
-        format_id: "shelx",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML physics, chemistry, or spectroscopy file",
-    },
-    PayloadEntry {
         format_id: "shp",
         default_payload: PayloadState::None,
         payload_from: None,
@@ -3759,12 +2637,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         default_payload: PayloadState::None,
         payload_from: None,
         rationale: "Android sparse image storing uncompressed raw/fill blocks",
-    },
-    PayloadEntry {
-        format_id: "sinex",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Uncompressed astronomy/geodesy ASCII table or ephemeris record",
     },
     PayloadEntry {
         format_id: "singularity_sif",
@@ -3791,18 +2663,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Proprietary industrial PLC/SCADA binary project; internal compression unknown",
     },
     PayloadEntry {
-        format_id: "smi",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text or XML subtitle/index file",
-    },
-    PayloadEntry {
-        format_id: "smil",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text, XML, or JSON media playlist",
-    },
-    PayloadEntry {
         format_id: "smk",
         default_payload: PayloadState::Compressed,
         payload_from: None,
@@ -3819,12 +2679,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         default_payload: PayloadState::None,
         payload_from: None,
         rationale: "Uncompressed or lightweight bitmap/outline font or TeX DVI stream",
-    },
-    PayloadEntry {
-        format_id: "snmp_mib_definition",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII network configuration, MIB, or text capture",
     },
     PayloadEntry {
         format_id: "snoop",
@@ -3851,12 +2705,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "SoundFont 3 bank using Ogg Vorbis compressed samples",
     },
     PayloadEntry {
-        format_id: "soundfont_sfz",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text/XML audio production script or project definition",
-    },
-    PayloadEntry {
         format_id: "source_bsp",
         default_payload: PayloadState::Unknown,
         payload_from: None,
@@ -3867,12 +2715,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         default_payload: PayloadState::None,
         payload_from: None,
         rationale: "Uncompressed compiled 3D game mesh binary",
-    },
-    PayloadEntry {
-        format_id: "source_vmt",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text YAML/INI/VMT game engine scene or material definition",
     },
     PayloadEntry {
         format_id: "sparseimage",
@@ -3893,22 +2735,10 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Uncompressed legacy font metric, bitmap font, or BGI resource",
     },
     PayloadEntry {
-        format_id: "spef",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML EDA hardware layout or timing specification",
-    },
-    PayloadEntry {
         format_id: "spike2_smr",
         default_payload: PayloadState::None,
         payload_from: None,
         rationale: "Uncompressed binary biosignal, EEG, or neuroimaging data",
-    },
-    PayloadEntry {
-        format_id: "spirv_assembly",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII compiler IR, assembly, or disassembly text",
     },
     PayloadEntry {
         format_id: "spirv_shader",
@@ -3921,12 +2751,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         default_payload: PayloadState::None,
         payload_from: None,
         rationale: "Uncompressed astronomy/geodesy ASCII table or ephemeris record",
-    },
-    PayloadEntry {
-        format_id: "spkac",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text PEM, INI, XML, JSON, or key-profile security artifact",
     },
     PayloadEntry {
         format_id: "spss_sav_system",
@@ -3953,24 +2777,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "SQX compressed archive",
     },
     PayloadEntry {
-        format_id: "srt",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text or XML subtitle/index file",
-    },
-    PayloadEntry {
-        format_id: "sshkey",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "ASCII-armored Base64 or plain-text cryptographic key/certificate/signature",
-    },
-    PayloadEntry {
-        format_id: "sshpub",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "ASCII-armored Base64 or plain-text cryptographic key/certificate/signature",
-    },
-    PayloadEntry {
         format_id: "sstable",
         default_payload: PayloadState::Unknown,
         payload_from: None,
@@ -3995,40 +2801,16 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Proprietary audio DAW/plugin binary format; internal compression unknown",
     },
     PayloadEntry {
-        format_id: "step",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/uncompressed 3D mesh, CAD, or motion-capture format",
-    },
-    PayloadEntry {
         format_id: "stl",
         default_payload: PayloadState::None,
         payload_from: None,
-        rationale: "ASCII STL 3D mesh or EBU STL binary subtitle blocks, both uncompressed",
-    },
-    PayloadEntry {
-        format_id: "stockholm_alignment",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML/JSON bioinformatics sequence, annotation, or alignment text",
+        rationale: "EBU Tech 3264 binary subtitling data block format",
     },
     PayloadEntry {
         format_id: "stx",
         default_payload: PayloadState::None,
         payload_from: None,
         rationale: "Legacy uncompressed floppy/hard disk sector or cartridge image",
-    },
-    PayloadEntry {
-        format_id: "sub",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text or XML subtitle/index file",
-    },
-    PayloadEntry {
-        format_id: "surfer_grid_ascii",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML geospatial raster grid or metadata",
     },
     PayloadEntry {
         format_id: "surfer_grid_bin6",
@@ -4043,12 +2825,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Uncompressed binary raster elevation or heightfield grid",
     },
     PayloadEntry {
-        format_id: "svf",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII EDA/automotive hardware description or simulation text",
-    },
-    PayloadEntry {
         format_id: "swf",
         default_payload: PayloadState::Unknown,
         payload_from: None,
@@ -4061,34 +2837,10 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Uncompressed serialized compiler module, bytecode cache, or AOT binary",
     },
     PayloadEntry {
-        format_id: "swift_mt_msg",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML financial messaging or market data exchange text",
-    },
-    PayloadEntry {
-        format_id: "systemd_coredump",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text OS crash report, panic log, or core metadata",
-    },
-    PayloadEntry {
-        format_id: "systemd_nspawn_config",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text XML/JSON/YAML/INI virtualization manifest or configuration",
-    },
-    PayloadEntry {
         format_id: "t64",
         default_payload: PayloadState::None,
         payload_from: None,
         rationale: "Uncompressed console ROM image, tape snapshot, or binary ROM patch",
-    },
-    PayloadEntry {
-        format_id: "tab",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML/JSON CAD, WebAssembly text, or GNSS/GIS exchange format",
     },
     PayloadEntry {
         format_id: "tak",
@@ -4107,12 +2859,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         default_payload: PayloadState::None,
         payload_from: None,
         rationale: "POSIX ustar archive with uncompressed headers and member payloads",
-    },
-    PayloadEntry {
-        format_id: "tcx",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML/JSON CAD, WebAssembly text, or GNSS/GIS exchange format",
     },
     PayloadEntry {
         format_id: "terragen_terrain",
@@ -4139,22 +2885,10 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "TensorFlow Lite FlatBuffer model with uncompressed tensor weights",
     },
     PayloadEntry {
-        format_id: "ti_txt",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII hexadecimal or flasher script firmware format",
-    },
-    PayloadEntry {
         format_id: "tiff",
         default_payload: PayloadState::Unknown,
         payload_from: None,
         rationale: "TIFF 6.0 container supports uncompressed strips/tiles as well as LZW/Deflate/JPEG",
-    },
-    PayloadEntry {
-        format_id: "tle",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Uncompressed astronomy/geodesy ASCII table or ephemeris record",
     },
     PayloadEntry {
         format_id: "tm2",
@@ -4173,12 +2907,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         default_payload: PayloadState::None,
         payload_from: None,
         rationale: "Roxio Toast raw optical disc image",
-    },
-    PayloadEntry {
-        format_id: "topojson",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML/JSON CAD, WebAssembly text, or GNSS/GIS exchange format",
     },
     PayloadEntry {
         format_id: "torrent",
@@ -4223,12 +2951,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "MPEG-2 Transport Stream carrying compressed broadcast A/V",
     },
     PayloadEntry {
-        format_id: "tss2_key",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text PEM, INI, XML, JSON, or key-profile security artifact",
-    },
-    PayloadEntry {
         format_id: "tta",
         default_payload: PayloadState::Compressed,
         payload_from: None,
@@ -4239,18 +2961,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         default_payload: PayloadState::None,
         payload_from: None,
         rationale: "TrueType SFNT font with uncompressed glyph tables",
-    },
-    PayloadEntry {
-        format_id: "ttml",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text or XML subtitle/index file",
-    },
-    PayloadEntry {
-        format_id: "ttx",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML font source or property list",
     },
     PayloadEntry {
         format_id: "tvp",
@@ -4307,12 +3017,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Uncompressed embedded bootloader or flash firmware image",
     },
     PayloadEntry {
-        format_id: "ufo",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML font source or property list",
-    },
-    PayloadEntry {
         format_id: "uimage",
         default_payload: PayloadState::Unknown,
         payload_from: None,
@@ -4325,22 +3029,10 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Game engine bundle/map supporting uncompressed and LZ4/LZMA/zlib compressed lumps",
     },
     PayloadEntry {
-        format_id: "unity_scene",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text YAML/INI/VMT game engine scene or material definition",
-    },
-    PayloadEntry {
         format_id: "unityweb",
         default_payload: PayloadState::Unknown,
         payload_from: None,
         rationale: "Pro-audio/scientific container supporting both raw and compressed chunks",
-    },
-    PayloadEntry {
-        format_id: "unreal_uasset",
-        default_payload: PayloadState::Unknown,
-        payload_from: None,
-        rationale: "Game engine asset container supporting optional or per-entry compression",
     },
     PayloadEntry {
         format_id: "unreal_upk",
@@ -4355,22 +3047,10 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Uncompressed console ROM image, tape snapshot, or binary ROM patch",
     },
     PayloadEntry {
-        format_id: "urdf",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain XML robotics kinematics or simulation description",
-    },
-    PayloadEntry {
         format_id: "usdc",
         default_payload: PayloadState::Compressed,
         payload_from: None,
         rationale: "USD Crate binary format using LZ4 compression on path/value arrays",
-    },
-    PayloadEntry {
-        format_id: "usf",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text or XML subtitle/index file",
     },
     PayloadEntry {
         format_id: "v64",
@@ -4385,52 +3065,16 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Uncompressed serialized compiler module, bytecode cache, or AOT binary",
     },
     PayloadEntry {
-        format_id: "vagrant_box_json",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text XML/JSON/YAML/INI virtualization manifest or configuration",
-    },
-    PayloadEntry {
         format_id: "vc1",
         default_payload: PayloadState::Compressed,
         payload_from: None,
         rationale: "Compressed elementary video or audio bitstream",
     },
     PayloadEntry {
-        format_id: "vcd",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII EDA/automotive hardware description or simulation text",
-    },
-    PayloadEntry {
-        format_id: "vcd_waveform",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML EDA hardware layout or timing specification",
-    },
-    PayloadEntry {
-        format_id: "vcf",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/MIME contact, calendar, financial, or interchange text",
-    },
-    PayloadEntry {
-        format_id: "vcf_variant_text",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML/JSON bioinformatics sequence, annotation, or alignment text",
-    },
-    PayloadEntry {
         format_id: "vdi",
         default_payload: PayloadState::None,
         payload_from: None,
         rationale: "VirtualBox VDI disk image allocating uncompressed 1 MiB blocks",
-    },
-    PayloadEntry {
-        format_id: "vector_asc_log",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML/INI automotive bus description or CAN log",
     },
     PayloadEntry {
         format_id: "vectrex_game_rom",
@@ -4481,18 +3125,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Uncompressed optical disc descriptor or raw sector mastering image",
     },
     PayloadEntry {
-        format_id: "virtualbox_vbox_config",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text XML/JSON/YAML/INI virtualization manifest or configuration",
-    },
-    PayloadEntry {
-        format_id: "visual_networks_traffic",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII network configuration, MIB, or text capture",
-    },
-    PayloadEntry {
         format_id: "vmdk",
         default_payload: PayloadState::Unknown,
         payload_from: None,
@@ -4511,46 +3143,16 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Uncompressed game resource pack, ROM, or raw PCM voice file",
     },
     PayloadEntry {
-        format_id: "votable",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Uncompressed astronomy/geodesy ASCII table or ephemeris record",
-    },
-    PayloadEntry {
-        format_id: "vpj",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML/JSON LUT, edit decision list, or timeline project",
-    },
-    PayloadEntry {
         format_id: "vpk",
         default_payload: PayloadState::None,
         payload_from: None,
         rationale: "Uncompressed game resource pack, ROM, or raw PCM voice file",
     },
     PayloadEntry {
-        format_id: "vpl",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML font source or property list",
-    },
-    PayloadEntry {
-        format_id: "vrml",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML/JSON CAD, WebAssembly text, or GNSS/GIS exchange format",
-    },
-    PayloadEntry {
         format_id: "vtf",
         default_payload: PayloadState::Unknown,
         payload_from: None,
         rationale: "GPU texture container supporting both raw pixel formats and BC/ETC/ASTC/Zstd compression",
-    },
-    PayloadEntry {
-        format_id: "vtt",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text or XML subtitle/index file",
     },
     PayloadEntry {
         format_id: "vxworks_core_dump",
@@ -4583,12 +3185,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "WebAssembly binary module with uncompressed sections",
     },
     PayloadEntry {
-        format_id: "wat",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML/JSON CAD, WebAssembly text, or GNSS/GIS exchange format",
-    },
-    PayloadEntry {
         format_id: "wav",
         default_payload: PayloadState::None,
         payload_from: None,
@@ -4607,12 +3203,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "RIFF WebP VP8/VP8L lossy or lossless compressed image",
     },
     PayloadEntry {
-        format_id: "wgl",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML EDA hardware layout or timing specification",
-    },
-    PayloadEntry {
         format_id: "wii_iso_wbfs",
         default_payload: PayloadState::None,
         payload_from: None,
@@ -4629,18 +3219,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         default_payload: PayloadState::Unknown,
         payload_from: None,
         rationale: "Windows WinHelp binary supports optional LZ77 phrase compression",
-    },
-    PayloadEntry {
-        format_id: "wireguard_conf",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text PEM, INI, XML, JSON, or key-profile security artifact",
-    },
-    PayloadEntry {
-        format_id: "wireshark_k12_text",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII network configuration, MIB, or text capture",
     },
     PayloadEntry {
         format_id: "wmf",
@@ -4667,22 +3245,10 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         rationale: "Uncompressed retro console ROM, memory card, or raw/scrubbed disc image",
     },
     PayloadEntry {
-        format_id: "wor",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML GIS vector project or interchange file",
-    },
-    PayloadEntry {
         format_id: "wpg",
         default_payload: PayloadState::Unknown,
         payload_from: None,
         rationale: "Creative design binary format supporting optional RLE or internal compression",
-    },
-    PayloadEntry {
-        format_id: "wpl",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text, XML, or JSON media playlist",
     },
     PayloadEntry {
         format_id: "wri",
@@ -4713,12 +3279,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         default_payload: PayloadState::Unknown,
         payload_from: None,
         rationale: "Image container supporting both uncompressed and compressed pixel representations",
-    },
-    PayloadEntry {
-        format_id: "xcos",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain ASCII/XML industrial device or CNC specification",
     },
     PayloadEntry {
         format_id: "xdf",
@@ -4755,18 +3315,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         default_payload: PayloadState::Unknown,
         payload_from: None,
         rationale: "Firmware, forensic, or game binary container with optional or mixed compression",
-    },
-    PayloadEntry {
-        format_id: "xpm",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Netpbm/XPM uncompressed bitmap or ASCII pixmap",
-    },
-    PayloadEntry {
-        format_id: "xspf",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text, XML, or JSON media playlist",
     },
     PayloadEntry {
         format_id: "xz",
@@ -4827,12 +3375,6 @@ pub static PAYLOAD_TABLE: &[PayloadEntry] = &[
         default_payload: PayloadState::Compressed,
         payload_from: None,
         rationale: "Compressed archive or framing stream",
-    },
-    PayloadEntry {
-        format_id: "zpl",
-        default_payload: PayloadState::None,
-        payload_from: None,
-        rationale: "Plain-text, XML, or JSON media playlist",
     },
     PayloadEntry {
         format_id: "zstd",

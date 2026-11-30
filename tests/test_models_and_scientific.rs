@@ -35,10 +35,10 @@ fn test_detect_3d_models_and_cad() {
     let rep_ply = detect_bytes(ply_bytes, &opts).expect("detect ply");
     assert_eq!(rep_ply.format_id.as_deref(), Some("ply"));
 
-    // 6. STEP CAD
+    // 6. STEP CAD -> merges into text
     let step_bytes = b"ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('Test'),'2;1');\n";
     let rep_step = detect_bytes(step_bytes, &opts).expect("detect step");
-    assert_eq!(rep_step.format_id.as_deref(), Some("step"));
+    assert_eq!(rep_step.format_id.as_deref(), Some("text"));
 
     // 7. LightWave 3D Object (LWO)
     let lwo_bytes = b"FORM\x00\x00\x00\x20LWO2TAGS\x00\x00\x00\x04";

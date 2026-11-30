@@ -1,3 +1,4 @@
+use crate::detectors::rules::engine::validate_binary_132;
 use crate::detectors::rules::types::{MagicPattern, SignatureRule};
 use crate::model::Verification;
 
@@ -11,29 +12,7 @@ pub static DOCUMENTS_RULES: &[SignatureRule] = &[
         priority: 50,
         evidence_code: "rule.dicom.magic",
         verification: Verification::Signature,
-        validator: None,
-    },
-    SignatureRule {
-        format_id: "postscript",
-        category: "document",
-        container_id: None,
-        patterns: &[MagicPattern::new(0, b"%!PS-Adobe-")],
-        min_header_len: 11,
-        priority: 50,
-        evidence_code: "rule.postscript.magic",
-        verification: Verification::Signature,
-        validator: None,
-    },
-    SignatureRule {
-        format_id: "rtf",
-        category: "document",
-        container_id: None,
-        patterns: &[MagicPattern::new(0, b"{\x5crtf")],
-        min_header_len: 5,
-        priority: 50,
-        evidence_code: "rule.rtf.magic",
-        verification: Verification::Signature,
-        validator: None,
+        validator: Some(validate_binary_132),
     },
     SignatureRule {
         format_id: "dwg",
@@ -109,17 +88,6 @@ pub static DOCUMENTS_RULES: &[SignatureRule] = &[
         min_header_len: 8,
         priority: 50,
         evidence_code: "rule.lit.magic",
-        verification: Verification::Signature,
-        validator: None,
-    },
-    SignatureRule {
-        format_id: "fb2",
-        category: "document",
-        container_id: None,
-        patterns: &[MagicPattern::new(0, b"<FictionBook")],
-        min_header_len: 12,
-        priority: 50,
-        evidence_code: "rule.fb2.magic",
         verification: Verification::Signature,
         validator: None,
     },

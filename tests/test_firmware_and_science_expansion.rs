@@ -143,17 +143,17 @@ fn test_detect_pro_audio_and_science_batch() {
     assert_eq!(rep.format_id.as_deref(), Some("unityweb"));
     assert_eq!(rep.category, "game");
 
-    // 10. ESRI Arc/Info Export Coverage (e00)
+    // 10. ESRI Arc/Info Export Coverage (e00) -> merges into text
     let e00_data = b"EXP  0  /archive/coverage/data";
     let rep = detect_bytes(e00_data, &opts).expect("detect e00");
-    assert_eq!(rep.format_id.as_deref(), Some("e00"));
-    assert_eq!(rep.category, "gis");
+    assert_eq!(rep.format_id.as_deref(), Some("text"));
+    assert_eq!(rep.category, "text");
 
-    // 11. ENVI Hyperspectral Header (envi)
+    // 11. ENVI Hyperspectral Header (envi) -> merges into text
     let envi_data = b"ENVI\ndescription = {Sample dataset}\nsamples = 100\n";
     let rep = detect_bytes(envi_data, &opts).expect("detect envi");
-    assert_eq!(rep.format_id.as_deref(), Some("envi"));
-    assert_eq!(rep.category, "gis");
+    assert_eq!(rep.format_id.as_deref(), Some("text"));
+    assert_eq!(rep.category, "text");
 
     // 12. SEG-2 Engineering Seismograph Data (sg2)
     let sg2_data = b"\x3a\x55\x00\x04\x00\x01";

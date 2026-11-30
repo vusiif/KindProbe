@@ -1,18 +1,8 @@
+use crate::detectors::rules::engine::validate_binary_16;
 use crate::detectors::rules::types::{MagicPattern, SignatureRule};
 use crate::model::Verification;
 
 pub static FONTS_AND_TYPOGRAPHY_RULES: &[SignatureRule] = &[
-    SignatureRule {
-        format_id: "sfd",
-        category: "font",
-        container_id: None,
-        patterns: &[MagicPattern::new(0, b"SplineFontDB: ")],
-        min_header_len: 14,
-        priority: 50,
-        evidence_code: "rule.sfd.magic",
-        verification: Verification::Signature,
-        validator: None,
-    },
     SignatureRule {
         format_id: "vfb",
         category: "font",
@@ -25,17 +15,6 @@ pub static FONTS_AND_TYPOGRAPHY_RULES: &[SignatureRule] = &[
         validator: None,
     },
     SignatureRule {
-        format_id: "ufo",
-        category: "font",
-        container_id: None,
-        patterns: &[MagicPattern::new(0, b"<ufo ")],
-        min_header_len: 5,
-        priority: 50,
-        evidence_code: "rule.ufo.magic",
-        verification: Verification::Signature,
-        validator: None,
-    },
-    SignatureRule {
         format_id: "pfm",
         category: "font",
         container_id: None,
@@ -43,17 +22,6 @@ pub static FONTS_AND_TYPOGRAPHY_RULES: &[SignatureRule] = &[
         min_header_len: 5,
         priority: 45,
         evidence_code: "rule.pfm.magic",
-        verification: Verification::Signature,
-        validator: None,
-    },
-    SignatureRule {
-        format_id: "ttx",
-        category: "font",
-        container_id: None,
-        patterns: &[MagicPattern::new(0, b"<ttFont sfntVersion=")],
-        min_header_len: 20,
-        priority: 50,
-        evidence_code: "rule.ttx.magic",
         verification: Verification::Signature,
         validator: None,
     },
@@ -84,11 +52,11 @@ pub static FONTS_AND_TYPOGRAPHY_RULES: &[SignatureRule] = &[
         category: "font",
         container_id: None,
         patterns: &[MagicPattern::new(0, b"Speedo")],
-        min_header_len: 6,
+        min_header_len: 8,
         priority: 50,
         evidence_code: "rule.spd.magic",
         verification: Verification::Signature,
-        validator: None,
+        validator: Some(validate_binary_16),
     },
     SignatureRule {
         format_id: "ch8",
@@ -109,17 +77,6 @@ pub static FONTS_AND_TYPOGRAPHY_RULES: &[SignatureRule] = &[
         min_header_len: 8,
         priority: 50,
         evidence_code: "rule.chr.magic",
-        verification: Verification::Signature,
-        validator: None,
-    },
-    SignatureRule {
-        format_id: "vpl",
-        category: "font",
-        container_id: None,
-        patterns: &[MagicPattern::new(0, b"(VTITLE ")],
-        min_header_len: 8,
-        priority: 50,
-        evidence_code: "rule.vpl.magic",
         verification: Verification::Signature,
         validator: None,
     },

@@ -446,35 +446,25 @@ fn build_positive_for_rule(rule: &ExportedRule) -> Vec<u8> {
 
     match rule.check.as_deref() {
         Some("binary_not_ascii") => {
-            // Ensure at least one non-ASCII byte in [start..min(len, 16)]
-            let non_ascii_pos = match rule.format.as_str() {
-                "eot" => 0,
-                "crn" => 2,
-                "3ds" | "hfv" | "sg2" => 2,
-                "gxt" | "orc" | "stl" => 3,
-                "bik" => 4,
-                _ => buf.len() - 1,
-            };
-            if non_ascii_pos < 16 {
-                // Keep pattern bytes intact; place 0x00 or 0x80 at an unmasked non-pattern byte
-                let mut placed = false;
-                for pos in non_ascii_pos..buf.len().min(16) {
-                    let in_pattern = rule.matches.iter().any(|c| {
-                        c.at == MatchLocation::Head
-                            && c.mask.is_none()
-                            && pos >= c.offset
-                            && pos < c.offset + c.hex.len() / 2
-                    });
-                    if !in_pattern {
-                        buf[pos] = 0x80;
-                        placed = true;
-                        break;
-                    }
+            // Ensure at least one non-ASCII byte in [0..min(len, max(16, match_end))]
+            let scan_end = buf.len().min(head_len.max(16));
+            let mut placed = false;
+            for (pos, byte) in buf.iter_mut().enumerate().take(scan_end) {
+                let in_pattern = rule.matches.iter().any(|c| {
+                    c.at == MatchLocation::Head
+                        && c.mask.as_deref() != Some("00")
+                        && pos >= c.offset
+                        && pos < c.offset + c.hex.len() / 2
+                });
+                if !in_pattern {
+                    *byte = 0x80;
+                    placed = true;
+                    break;
                 }
-                if !placed {
-                    let last = buf.len() - 1;
-                    buf[last] = 0x80;
-                }
+            }
+            if !placed {
+                let last = buf.len() - 1;
+                buf[last] = 0x80;
             }
         }
         Some("der_nonzero_len") => {
@@ -625,12 +615,7 @@ fn collect_fixture_paths(dir: &Path, out: &mut Vec<PathBuf>) {
             collect_fixture_paths(&path, out);
         } else {
             let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-            // Skip manifest JSON and 3-byte ASCII "%PD" fixtures where v0.2.1's Truncated("pdf")
-            // state differs from rules.json's non-truncated text_utf8 fallback.
-            if matches!(
-                name,
-                "verifier_manifest.json" | "truncated_pdf.pdf" | "adv_truncated_pdf_3bytes.pdf"
-            ) {
+            if name == "verifier_manifest.json" {
                 continue;
             }
             out.push(path);
@@ -658,7 +643,7 @@ pub fn build_all_vectors(ruleset: &ExportedRuleset) -> Vec<ExportedVector> {
         assert!(prev.is_none(), "duplicate vector name");
     };
 
-    // 1. Canonical positive & near-miss negative for EVERY one of the 806 retained formats
+    // 1. Canonical positive & near-miss negative for EVERY retained format (zero shadow exemptions)
     let mut first_rule_by_fmt: BTreeMap<&str, &ExportedRule> = BTreeMap::new();
     for rule in &ruleset.rules {
         first_rule_by_fmt
@@ -673,22 +658,12 @@ pub fn build_all_vectors(ruleset: &ExportedRuleset) -> Vec<ExportedVector> {
             .unwrap_or_else(|| panic!("missing exported rule for format {fmt}"));
         let pos = build_positive_for_rule(rule);
         let pos_vec = vector_from_bytes(&format!("fmt-{fmt}-pos"), &pos);
-        if !matches!(
-            fmt,
-            "itb"
-                | "msx_rom_cas"
-                | "openvms_crash_dump"
-                | "qnx_ifs"
-                | "sega_saturn_cue"
-                | "unreal_uasset"
-        ) {
-            assert_eq!(
-                pos_vec.expect.format.as_deref(),
-                Some(fmt),
-                "positive vector for {fmt} detected as {:?}",
-                pos_vec.expect.format
-            );
-        }
+        assert_eq!(
+            pos_vec.expect.format.as_deref(),
+            Some(fmt),
+            "positive vector for {fmt} detected as {:?}",
+            pos_vec.expect.format
+        );
         add(pos_vec);
 
         let neg = build_negative_near_miss(fmt, rule, &pos);
@@ -758,6 +733,33 @@ pub fn build_all_vectors(ruleset: &ExportedRuleset) -> Vec<ExportedVector> {
     mdb[0..19].copy_from_slice(b"\x00\x01\x00\x00Standard Jet DB");
     add(vector_from_bytes("order-mdb-before-ttf", &mdb));
 
+    let mut itb = vec![0u8; 16];
+    itb[0..7].copy_from_slice(b"\xD0\x0D\xFE\xED\x00\x00\x01");
+    add(vector_from_bytes("order-itb-before-dtb", &itb));
+
+    let mut openvms = vec![0u8; 20];
+    openvms[0..16].copy_from_slice(b"OPENVMS_DUMP_V1\0");
+    add(vector_from_bytes("order-openvms-before-ubnt", &openvms));
+
+    add(vector_from_bytes(
+        "order-000000-dar-4b",
+        &[0x00, 0x00, 0x00, 0x7B],
+    ));
+    add(vector_from_bytes(
+        "order-000000-h264-5b",
+        &[0x00, 0x00, 0x00, 0x01, 0x67],
+    ));
+    add(vector_from_bytes(
+        "order-riff-unknown-subtype-text",
+        b"RIFF1234UNKN plain text\n",
+    ));
+    let mut text_129_d = vec![b'a'; 129];
+    text_129_d[128] = b'D';
+    add(vector_from_bytes(
+        "order-offset128-1byte-d-remains-text",
+        &text_129_d,
+    ));
+
     // 4. Exhaustive check vectors (>= 5 per check for all 20 closed checks)
     add_binary_not_ascii_vectors(&mut add);
     add_cfb_vectors(&mut add);
@@ -779,13 +781,13 @@ pub fn build_all_vectors(ruleset: &ExportedRuleset) -> Vec<ExportedVector> {
     add_zip_vectors(&mut add);
 
     // 5. All repository fixtures/ (bounded to head/tail/extra)
-    let fixtures_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures");
+    let fixtures_root = Path::new("fixtures");
     let mut fixture_paths = Vec::new();
-    collect_fixture_paths(&fixtures_root, &mut fixture_paths);
+    collect_fixture_paths(fixtures_root, &mut fixture_paths);
     let mut seen_rel = BTreeSet::new();
     for path in fixture_paths {
         let rel = path
-            .strip_prefix(&fixtures_root)
+            .strip_prefix(fixtures_root)
             .expect("strip fixtures prefix")
             .to_string_lossy()
             .replace('\\', "/");
@@ -838,6 +840,39 @@ fn add_binary_not_ascii_vectors(add: &mut impl FnMut(ExportedVector)) {
     add(vector_from_bytes(
         "chk-binary-not-ascii-boundary-idx16-text",
         b"Crabcdefghijklmn\x00xyz",
+    ));
+    add(vector_from_bytes(
+        "chk-binary-not-ascii-rfl-text-counter",
+        b"REASON: user cancelled operation\n",
+    ));
+    add(vector_from_bytes(
+        "chk-binary-not-ascii-blf-text-counter",
+        b"LOGGING = info\n",
+    ));
+    add(vector_from_bytes(
+        "chk-binary-not-ascii-ape-text-counter",
+        b"MAC address table entry\n",
+    ));
+    add(vector_from_bytes(
+        "chk-binary-not-ascii-ubnt-text-counter",
+        b"OPENSSL_CONF=/etc/ssl/openssl.cnf\n",
+    ));
+    add(vector_from_bytes(
+        "chk-binary-not-ascii-lha-text-counter",
+        b"  -lh   human-readable sizes\n",
+    ));
+    add(vector_from_bytes(
+        "chk-binary-not-ascii-pf-scca-text-counter",
+        b"1234SCCA club standings\n",
+    ));
+    add(vector_from_bytes(
+        "chk-binary-not-ascii-pe-mz-text-counter",
+        b"MZ-1000 service manual\n",
+    ));
+    let dna_g = b"G".repeat(600);
+    add(vector_from_bytes(
+        "chk-binary-not-ascii-ts-dna-text-counter",
+        &dna_g,
     ));
 }
 
@@ -1516,6 +1551,18 @@ fn add_text_vectors(add: &mut impl FnMut(ExportedVector)) {
     add(vector_from_bytes(
         "chk-text-utf8-unpaired-utf16-surrogate-reject",
         b"\xFE\xFF\xD8\x00",
+    ));
+    let mut utf16_split_4098 = Vec::with_capacity(4100);
+    utf16_split_4098.extend_from_slice(b"\xFF\xFE");
+    for _ in 0..2047 {
+        utf16_split_4098.extend_from_slice(&b"a\x00"[..]);
+    }
+    // Place U+1F600 (D83D DE00) across bytes 4096..4100 so high surrogate sits at 4096..4098
+    utf16_split_4098.extend_from_slice(&0xD83Du16.to_le_bytes());
+    utf16_split_4098.extend_from_slice(&0xDE00u16.to_le_bytes());
+    add(vector_from_bytes(
+        "chk-text-utf8-utf16le-surrogate-split-4098",
+        &utf16_split_4098,
     ));
 }
 

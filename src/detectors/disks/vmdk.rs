@@ -1,7 +1,6 @@
 use crate::model::{DetectionCore, DetectionReport, Identification, Inspection, Verification};
 
 pub const VMDK_SPARSE_MAGIC: &[u8] = b"KDMV";
-pub const VMDK_DESC_MAGIC: &[u8] = b"# Disk DescriptorFile";
 
 pub enum VmdkMatch {
     Confirmed(Box<DetectionReport>),
@@ -28,21 +27,6 @@ pub fn make_vmdk_sparse_core(verification: Verification) -> DetectionCore {
     }
 }
 
-pub fn make_vmdk_desc_core() -> DetectionCore {
-    DetectionCore {
-        format_id: Some("vmdk"),
-        category: "disk",
-        container_id: None,
-        identification: Identification::Format,
-        verification: Verification::Structure,
-        inspection: Inspection::Complete,
-        primary_evidence: Some("sig.vmdk.desc_magic"),
-        secondary_evidence: None,
-        warning: None,
-        candidate: None,
-    }
-}
-
 pub fn probe_vmdk_core(header: &[u8]) -> Option<DetectionCore> {
     if header.starts_with(VMDK_SPARSE_MAGIC) {
         let verification = if header.len() >= 8 {
@@ -57,10 +41,6 @@ pub fn probe_vmdk_core(header: &[u8]) -> Option<DetectionCore> {
         };
 
         return Some(make_vmdk_sparse_core(verification));
-    }
-
-    if header.starts_with(VMDK_DESC_MAGIC) {
-        return Some(make_vmdk_desc_core());
     }
 
     None

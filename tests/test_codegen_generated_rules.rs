@@ -160,17 +160,17 @@ fn test_detect_generated_documents_and_archives() {
     assert_eq!(rep_dcm.format_id.as_deref(), Some("dicom"));
     assert_eq!(rep_dcm.category, "document");
 
-    // 2. PostScript
+    // 2. PostScript -> merges into text
     let ps_bytes = b"%!PS-Adobe-3.0\n%%BoundingBox: 0 0 612 792";
     let rep_ps = detect_bytes(ps_bytes, &opts).expect("detect postscript");
-    assert_eq!(rep_ps.format_id.as_deref(), Some("postscript"));
-    assert_eq!(rep_ps.category, "document");
+    assert_eq!(rep_ps.format_id.as_deref(), Some("text"));
+    assert_eq!(rep_ps.category, "text");
 
-    // 3. RTF document
+    // 3. RTF document -> merges into text
     let rtf_bytes = b"{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}Hello World!}";
     let rep_rtf = detect_bytes(rtf_bytes, &opts).expect("detect rtf");
-    assert_eq!(rep_rtf.format_id.as_deref(), Some("rtf"));
-    assert_eq!(rep_rtf.category, "document");
+    assert_eq!(rep_rtf.format_id.as_deref(), Some("text"));
+    assert_eq!(rep_rtf.category, "text");
 
     // 4. CPIO archive
     let cpio_bytes = b"070707000000";
@@ -196,11 +196,11 @@ fn test_detect_generated_documents_and_archives() {
     assert_eq!(rep_toast.format_id.as_deref(), Some("toast"));
     assert_eq!(rep_toast.category, "disk");
 
-    // 8. PostScript Font ASCII (pfa)
+    // 8. PostScript Font ASCII (pfa) -> merges into text
     let pfa_bytes = b"%!PS-AdobeFont-1.0: TestFont 001.001";
     let rep_pfa = detect_bytes(pfa_bytes, &opts).expect("detect pfa");
-    assert_eq!(rep_pfa.format_id.as_deref(), Some("pfa"));
-    assert_eq!(rep_pfa.category, "font");
+    assert_eq!(rep_pfa.format_id.as_deref(), Some("text"));
+    assert_eq!(rep_pfa.category, "text");
 
     // 9. GNU gettext message catalog (mo / gmo)
     let mo_bytes = b"\xde\x12\x04\x95\x00\x00\x00\x00";
@@ -214,17 +214,17 @@ fn test_detect_generated_documents_and_archives() {
     assert_eq!(rep_sql.format_id.as_deref(), Some("text"));
     assert_eq!(rep_sql.category, "text");
 
-    // 11. Geomview Object File Format 3D mesh (off)
+    // 11. Geomview Object File Format 3D mesh (off) -> merges into text
     let off_bytes = b"OFF\n8 6 12\n";
     let rep_off = detect_bytes(off_bytes, &opts).expect("detect off");
-    assert_eq!(rep_off.format_id.as_deref(), Some("off"));
-    assert_eq!(rep_off.category, "model");
+    assert_eq!(rep_off.format_id.as_deref(), Some("text"));
+    assert_eq!(rep_off.category, "text");
 
-    // 12. FictionBook 2 eBook (fb2)
+    // 12. FictionBook 2 eBook (fb2) -> merges into text
     let fb2_bytes = b"<FictionBook xmlns=\"http://www.gribuser.ru/xml/fictionbook/2.0\"><description></description></FictionBook>";
     let rep_fb2 = detect_bytes(fb2_bytes, &opts).expect("detect fb2");
-    assert_eq!(rep_fb2.format_id.as_deref(), Some("fb2"));
-    assert_eq!(rep_fb2.category, "document");
+    assert_eq!(rep_fb2.format_id.as_deref(), Some("text"));
+    assert_eq!(rep_fb2.category, "text");
 
     // 13. PHP Source Script (php / phtml) -> merges into text
     let php_bytes = b"<?php echo 'Hello KindProbe'; ?>";
@@ -244,11 +244,11 @@ fn test_detect_generated_documents_and_archives() {
     assert_eq!(rep_rpa.format_id.as_deref(), Some("rpa"));
     assert_eq!(rep_rpa.category, "archive");
 
-    // 16. Minisign signature (minisig)
+    // 16. Minisign signature (minisig) -> merges into text
     let minisig_bytes = b"untrusted comment: signature from minisign secret key\nRWQ123456789";
     let rep_minisig = detect_bytes(minisig_bytes, &opts).expect("detect minisig");
-    assert_eq!(rep_minisig.format_id.as_deref(), Some("minisig"));
-    assert_eq!(rep_minisig.category, "security");
+    assert_eq!(rep_minisig.format_id.as_deref(), Some("text"));
+    assert_eq!(rep_minisig.category, "text");
 
     // 17. Server Normal Format Font (snf)
     let snf_bytes = b"\x04\x10\x00\x00\x00\x00\x00\x00";
@@ -262,11 +262,11 @@ fn test_detect_generated_documents_and_archives() {
     assert_eq!(rep_ups.format_id.as_deref(), Some("ups"));
     assert_eq!(rep_ups.category, "rom");
 
-    // 19. Crystallographic Information File (cif)
+    // 19. Crystallographic Information File (cif) -> merges into text
     let cif_bytes = b"data_global\n_cell_length_a 10.50\n_cell_length_b 10.50\n";
     let rep_cif = detect_bytes(cif_bytes, &opts).expect("detect cif");
-    assert_eq!(rep_cif.format_id.as_deref(), Some("cif"));
-    assert_eq!(rep_cif.category, "scientific");
+    assert_eq!(rep_cif.format_id.as_deref(), Some("text"));
+    assert_eq!(rep_cif.category, "text");
 }
 
 #[test]

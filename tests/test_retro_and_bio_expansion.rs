@@ -114,11 +114,11 @@ fn test_detect_bio_and_creative_design_batch() {
     assert_eq!(rep.format_id.as_deref(), Some("cdx"));
     assert_eq!(rep.category, "scientific");
 
-    // 5. Tripos Sybyl Mol2 Molecular Structure (mol2)
+    // 5. Tripos Sybyl Mol2 Molecular Structure (mol2) -> merges into text
     let mol2_data = b"@<TRIPOS>MOLECULE\nCompound_001\n";
     let rep = detect_bytes(mol2_data, &opts).expect("detect mol2");
-    assert_eq!(rep.format_id.as_deref(), Some("mol2"));
-    assert_eq!(rep.category, "scientific");
+    assert_eq!(rep.format_id.as_deref(), Some("text"));
+    assert_eq!(rep.category, "text");
 
     // 6. Adobe Swatch Exchange (ase)
     let ase_data = b"ASEF\x00\x01\x00\x00";
@@ -162,9 +162,9 @@ fn test_detect_bio_and_creative_design_batch() {
     assert_eq!(rep.format_id.as_deref(), Some("wpg"));
     assert_eq!(rep.category, "image");
 
-    // 13. CALS Raster Military Image (cals / cal)
+    // 13. CALS Raster Military Image (cals / cal) -> merges into text
     let cals_data = b"srcdocid:MIL-R-28002A-SAMPLE";
     let rep = detect_bytes(cals_data, &opts).expect("detect cals");
-    assert_eq!(rep.format_id.as_deref(), Some("cals"));
-    assert_eq!(rep.category, "image");
+    assert_eq!(rep.format_id.as_deref(), Some("text"));
+    assert_eq!(rep.category, "text");
 }

@@ -74,12 +74,11 @@ fn test_detect_vector_graphics_and_modern_images() {
 fn test_detect_bvh_and_snoop() {
     let opts = DetectOptions::default();
 
-    // 1. Biovision Hierarchy Motion Capture (BVH)
-    let mut bvh = vec![0u8; 32];
-    bvh[0..9].copy_from_slice(b"HIERARCHY");
-    let rep = detect_bytes(&bvh, &opts).expect("detect bvh");
-    assert_eq!(rep.format_id.as_deref(), Some("bvh"));
-    assert_eq!(rep.category, "model");
+    // 1. Biovision Hierarchy Motion Capture (BVH) -> merges into text
+    let bvh = b"HIERARCHY\nROOT Hips\n{\n  OFFSET 0.00 0.00 0.00\n}\n";
+    let rep = detect_bytes(bvh, &opts).expect("detect bvh");
+    assert_eq!(rep.format_id.as_deref(), Some("text"));
+    assert_eq!(rep.category, "text");
 
     // 2. RFC 1761 Snoop Network Packet Capture (Snoop)
     let mut snoop = vec![0u8; 32];

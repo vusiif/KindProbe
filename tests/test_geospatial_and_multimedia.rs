@@ -120,11 +120,11 @@ fn test_detect_bytecode_archives_and_security() {
     assert_eq!(rep_alz.format_id.as_deref(), Some("alz"));
     assert_eq!(rep_alz.category, "archive");
 
-    // 5. OpenSSH Private Key (.key)
+    // 5. OpenSSH Private Key (.key) -> merges into text
     let sshkey = b"-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAA=\n-----END OPENSSH PRIVATE KEY-----";
     let rep_ssh = detect_bytes(sshkey, &opts).expect("detect sshkey");
-    assert_eq!(rep_ssh.format_id.as_deref(), Some("sshkey"));
-    assert_eq!(rep_ssh.category, "security");
+    assert_eq!(rep_ssh.format_id.as_deref(), Some("text"));
+    assert_eq!(rep_ssh.category, "text");
 
     // 6. Direct-Access-Archive (.daa)
     let mut daa = vec![0u8; 32];
