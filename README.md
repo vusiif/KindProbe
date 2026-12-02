@@ -74,17 +74,7 @@ assert_eq!(detect_seedarc_window(&win), res);
 cargo run --release --bin seedarc-export -- seedarc
 ```
 
-### 3.3 CLI JSON / 批量探测
-
-```bash
-# 单文件 JSON 输出
-cargo run --release --bin kindprobe -- --json fixtures/valid_png.png
-
-# 目录并发批量 JSONL 扫描
-cargo run --release --bin kindprobe -- --batch -r --jsonl fixtures/real
-```
-
-### 3.4 验证与独立求值器核对
+### 3.3 验证与独立求值器核对
 
 ```bash
 cargo fmt --check

@@ -1,9 +1,6 @@
 use kindprobe::budget::DetectOptions;
 use kindprobe::detect_bytes;
-use kindprobe::model::{DetectionReport, Identification};
-use std::process::Command;
-
-const BIN_PATH: &str = env!("CARGO_BIN_EXE_kindprobe");
+use kindprobe::model::Identification;
 
 fn make_dummy_pe(machine: u16, opt_magic: u16, subsystem: u16, is_dll: bool) -> Vec<u8> {
     let mut pe = vec![0u8; 512];
@@ -130,53 +127,4 @@ fn test_detect_macho_cpu_architectures() {
         .evidence
         .iter()
         .any(|e| e.code == "sig.macho.arch.x86_64"));
-}
-
-#[test]
-fn test_cli_architecture_display_e2e() {
-    let nonce = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    let pe_arm64_path = std::env::temp_dir().join(format!("test_sample_arm64_{}.exe", nonce));
-    let pe_bytes = make_dummy_pe(0xAA64, 0x020B, 2, false);
-    std::fs::write(&pe_arm64_path, pe_bytes).expect("write sample pe");
-
-    // English text display (with KINDPROBE_TEST_WIN_LANGID=1033 for deterministic Windows CI)
-    let out_en = Command::new(BIN_PATH)
-        .env("LC_ALL", "C")
-        .env("KINDPROBE_TEST_WIN_LANGID", "1033")
-        .arg(&pe_arm64_path)
-        .output()
-        .expect("run cli en");
-    assert_eq!(out_en.status.code(), Some(0));
-    let stdout_en = String::from_utf8_lossy(&out_en.stdout);
-    assert!(stdout_en.contains("Identification: Format (pe)"));
-    assert!(stdout_en.contains("Category: executable"));
-    assert!(stdout_en.contains("Target Architecture: ARM64 (AArch64 / 64-bit)"));
-    assert!(stdout_en.contains("sig.pe.arch.arm64"));
-
-    // JSON output
-    let out_json = Command::new(BIN_PATH)
-        .arg("--json")
-        .arg(&pe_arm64_path)
-        .output()
-        .expect("run cli json");
-    assert_eq!(out_json.status.code(), Some(0));
-    let stdout_json = String::from_utf8_lossy(&out_json.stdout);
-    let report: DetectionReport =
-        serde_json::from_str(stdout_json.trim()).expect("deserialize json");
-    assert_eq!(report.format_id.as_deref(), Some("pe"));
-    let arch_ev = report
-        .evidence
-        .iter()
-        .find(|e| e.code == "sig.pe.arch.arm64")
-        .expect("arm64 evidence");
-    assert_eq!(
-        arch_ev.description.as_deref(),
-        Some("Target Architecture: ARM64 (AArch64 / 64-bit)")
-    );
-
-    // Clean up
-    let _ = std::fs::remove_file(&pe_arm64_path);
 }

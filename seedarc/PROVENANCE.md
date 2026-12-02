@@ -18,7 +18,7 @@ Following `seedarc/BRIEF.md` §2.4 and §3.2, non-essential runtime dependencies
 | Crate | Version | License | Purpose |
 |---|---|---|---|
 | `serde` | `1.0.229` | `MIT OR Apache-2.0` | Data model serialization/deserialization |
-| `serde_json` | `1.0.154` | `MIT OR Apache-2.0` | CLI JSON / JSONL report output |
+| `serde_json` | `1.0.154` | `MIT OR Apache-2.0` | JSON interop for `export::jcs` and test-vector verification |
 
 Transitive crates in `Cargo.lock`: `itoa` (`1.0.18`), `memchr` (`2.8.3`), `proc-macro2` (`1.0.107`), `quote` (`1.0.47`), `serde_core` (`1.0.229`), `serde_derive` (`1.0.229`), `syn` (`3.0.9`), `unicode-ident` (`1.0.27`), `zmij` (`1.0.23`) — all permissive (`MIT` / `Apache-2.0` / `Unicode-3.0`), compatible with `GPL-3.0-or-later`.  
 Canonicalization (`RFC 8785` JCS in `src/export/jcs.rs`) and `ruleset_id` hashing (`SHA-256` in `src/export/sha256.rs`) are implemented in pure safe Rust with zero additional crate dependencies.

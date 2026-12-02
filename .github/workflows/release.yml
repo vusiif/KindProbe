@@ -42,26 +42,20 @@ jobs:
       - name: Build release binary
         run: cargo build --release --locked --target ${{ matrix.target }}
 
-      - name: Smoke test release binary
+      - name: Smoke test exporter binary
         shell: pwsh
         run: |
-          $binary = './target/${{ matrix.target }}/release/kindprobe${{ matrix.ext }}'
-          $version = & $binary --version
-          if ($LASTEXITCODE -ne 0 -or $version -ne "kindprobe $($env:GITHUB_REF_NAME.Substring(1))") {
-            throw "Unexpected release version $version"
-          }
-          $json = & $binary --json fixtures/true_docx.docx
-          if ($LASTEXITCODE -ne 0) { throw 'ZIP smoke test failed' }
-          $report = $json | ConvertFrom-Json
-          if ($report.format_id -ne 'zip' -or $report.container_id -ne 'zip' -or $report.inspection -ne 'complete') {
-            throw 'ZIP smoke test returned an unexpected detection result'
+          $binary = './target/${{ matrix.target }}/release/seedarc-export${{ matrix.ext }}'
+          & $binary --help
+          if ($LASTEXITCODE -ne 0) {
+            throw 'seedarc-export --help smoke test failed'
           }
 
       - name: Package artifact (Unix)
         if: runner.os != 'Windows'
         run: |
           cd target/${{ matrix.target }}/release
-          tar czf ../../../${{ matrix.archive }} kindprobe${{ matrix.ext }}
+          tar czf ../../../${{ matrix.archive }} seedarc-export${{ matrix.ext }}
           cd ../../..
           if [[ "$RUNNER_OS" == 'macOS' ]]; then
             shasum -a 256 ${{ matrix.archive }} > ${{ matrix.archive }}.sha256
@@ -73,7 +67,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          Compress-Archive -Path "target/${{ matrix.target }}/release/kindprobe.exe" -DestinationPath "${{ matrix.archive }}"
+          Compress-Archive -Path "target/${{ matrix.target }}/release/seedarc-export.exe" -DestinationPath "${{ matrix.archive }}"
           $hash = (Get-FileHash "${{ matrix.archive }}" -Algorithm SHA256).Hash.ToLower()
           $checksum = Join-Path $PWD '${{ matrix.archive }}.sha256'
           [IO.File]::WriteAllText($checksum, "$hash  ${{ matrix.archive }}`n")

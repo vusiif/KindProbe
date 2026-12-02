@@ -4,6 +4,24 @@ All notable changes to the `seedarc` branch deliverables (`seedarc/rules.json`, 
 
 ---
 
+## Unreleased (post-`seedarc-r2` CLI Trimming)
+
+- **Scope:** Repository-only trimming on `seedarc` branch (`main` and `v0.2.1` untouched).
+- **`ruleset_id`:** `sha256:4331dcae7434bc3c15b2adaa871f3eccb0d25f516fd868c484cd975381d0b72c` (**unchanged** from `seedarc-r2`)
+- **Test Vector Expectations:** **0 changes** (`vectors.jsonl` SHA-256 `8b2d6459b91fc4866b36da633cd618cddbf8d5864226f9c56d7676fab56d70e2` is byte-for-byte identical to `seedarc-r2`).
+
+### Summary of Changes
+
+1. **Removed Legacy `kindprobe` CLI Binary (`BRIEF.md` §3.2):**
+   - Deleted `src/main.rs`, `src/cli/` (`mod.rs`, `batch/{format.rs, mod.rs, queue.rs, tests.rs, walker.rs}`), and CLI-only integration tests (`tests/test_cli_contract.rs`, `tests/test_phase19_batch_cli.rs`, plus `test_cli_architecture_display_e2e` in `tests/test_executables_arch.rs`).
+   - Removed `[[bin]] name = "kindprobe"` from `Cargo.toml`, retaining only the `kindprobe` library and `seedarc-export` binary (`src/bin/seedarc_export.rs`).
+   - Verified `BRIEF.md` §3.1 safety primitives (`BudgetReader` in `src/budget/`, handle-level regular-file verification in `src/lib.rs::{detect_path, detect_path_core}`, and both fuzz targets in `fuzz/fuzz_targets/`) reside strictly in the library and remain intact.
+   - Updated `README.md`, `.github/workflows/release.yml`, and `seedarc/PROVENANCE.md` to reference only `seedarc-export` and the library API.
+2. **Dependency Posture (`Cargo.toml` / `Cargo.lock`):**
+   - Unchanged: `serde` and `serde_json` remain the only two direct dependencies (`serde_json` is still used by `src/export/jcs.rs` and test-vector verification; the removed CLI had zero dedicated crate dependencies and used only `std`).
+
+---
+
 ## `seedarc-r2`
 
 - **Tag:** `seedarc-r2` (annotated tag on `seedarc` branch)
