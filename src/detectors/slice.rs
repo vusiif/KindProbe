@@ -1,14 +1,20 @@
 use super::cfb::CFB_MAGIC;
+#[cfg(feature = "full-detectors")]
 use super::dmg::probe_dmg_slice_core;
-use super::signatures::{
-    probe_signatures, probe_signatures_core, SignatureMatch, SignatureMatchCore,
-};
-use super::{
-    can_probe_beyond_header, disks, fast_path, text, truncated_candidate_str, truncated_report,
-    truncated_slice_report,
-};
+#[cfg(feature = "report")]
+use super::signatures::{probe_signatures, SignatureMatch};
+use super::signatures::{probe_signatures_core, SignatureMatchCore};
+#[cfg(feature = "report")]
+use super::{truncated_report, truncated_slice_report};
+#[cfg(feature = "full-detectors")]
+use super::{can_probe_beyond_header, disks};
+#[cfg(feature = "full-detectors")]
+use super::text;
+use super::{fast_path, truncated_candidate_str};
 use crate::budget::DetectOptions;
-use crate::model::{DetectError, DetectionCore, DetectionReport, DetectionStats, ExtensionStatus};
+use crate::model::{DetectError, DetectionCore};
+#[cfg(feature = "report")]
+use crate::model::{DetectionReport, DetectionStats, ExtensionStatus};
 
 fn probe_non_container_header_core(
     header: &[u8],
@@ -46,11 +52,13 @@ fn probe_non_container_header_core(
     }
 
     // Reuse bytes already in the initial header window before text or seeks.
+    #[cfg(feature = "full-detectors")]
     if let Some(iso_core) = disks::probe_iso_buffer_core(header) {
         return Ok(Some(iso_core));
     }
 
     // Classify text/structured text from header before attempting out-of-window ISO/DMG seeks.
+    #[cfg(feature = "full-detectors")]
     if let Some(core) = text::probe_text_core(header) {
         return Ok(Some(core));
     }
@@ -63,6 +71,7 @@ fn is_full_container_prefix(header: &[u8]) -> bool {
         || (header.len() >= 8 && header.starts_with(CFB_MAGIC))
 }
 
+#[cfg(feature = "report")]
 fn probe_non_container_header_report(
     header: &[u8],
     options: &DetectOptions,
@@ -120,35 +129,41 @@ pub fn detect_bytes_non_container_core(
     }
 
     if header_is_eof {
+        #[cfg(feature = "full-detectors")]
         if let Some(dmg_core) = probe_dmg_slice_core(header) {
             return Ok(Some(dmg_core));
         }
         return Ok(Some(DetectionCore::unknown()));
     }
 
-    let mut bytes_read = header.len();
-    if header.len() < (disks::iso::ISO_OFFSET as usize) + 6
-        && can_probe_beyond_header(bytes_read, options.max_source_bytes_read, 6)
+    #[cfg(feature = "full-detectors")]
     {
-        if bytes.len() >= (disks::iso::ISO_OFFSET as usize) + 6 {
-            bytes_read = bytes_read.saturating_add(6);
+        let mut bytes_read = header.len();
+        if header.len() < (disks::iso::ISO_OFFSET as usize) + 6
+            && can_probe_beyond_header(bytes_read, options.max_source_bytes_read, 6)
+        {
+            if bytes.len() >= (disks::iso::ISO_OFFSET as usize) + 6 {
+                bytes_read = bytes_read.saturating_add(6);
+            }
+            if let Some(iso_core) = disks::probe_iso_buffer_core(bytes) {
+                return Ok(Some(iso_core));
+            }
         }
-        if let Some(iso_core) = disks::probe_iso_buffer_core(bytes) {
-            return Ok(Some(iso_core));
+
+        if can_probe_beyond_header(bytes_read, options.max_source_bytes_read, 8) {
+            if let Some(dmg_core) = probe_dmg_slice_core(bytes) {
+                return Ok(Some(dmg_core));
+            }
         }
     }
 
-    if can_probe_beyond_header(bytes_read, options.max_source_bytes_read, 8) {
-        if let Some(dmg_core) = probe_dmg_slice_core(bytes) {
-            return Ok(Some(dmg_core));
-        }
-    }
-
+    let _ = bytes;
     Ok(Some(DetectionCore::unknown()))
 }
 
 /// Evaluates an in-memory buffer for non-container formats returning an owned DetectionReport.
 /// Returns Ok(None) only if the input starts with a container signature (ZIP / CFB) and needs stream parsing.
+#[cfg(feature = "report")]
 pub fn detect_bytes_non_container(
     bytes: &[u8],
     options: &DetectOptions,
@@ -168,17 +183,20 @@ pub fn detect_bytes_non_container(
         return Ok(None);
     }
 
+    #[cfg(feature = "full-detectors")]
     if let disks::IsoMatch::Confirmed(mut rep) = disks::probe_iso_buffer(header) {
         rep.stats.source_bytes_read = header.len();
         return Ok(Some(*rep));
     }
 
+    #[cfg(feature = "full-detectors")]
     if let Some(mut rep) = text::probe_text(header) {
         rep.stats.source_bytes_read = header.len();
         return Ok(Some(rep));
     }
 
     if header_is_eof {
+        #[cfg(feature = "full-detectors")]
         if let Some(dmg_core) = probe_dmg_slice_core(header) {
             return Ok(Some(dmg_core.to_report(
                 DetectionStats {
@@ -197,36 +215,41 @@ pub fn detect_bytes_non_container(
         )));
     }
 
+    #[cfg_attr(not(feature = "full-detectors"), allow(unused_mut))]
     let mut bytes_read = header.len();
+    #[cfg_attr(not(feature = "full-detectors"), allow(unused_mut))]
     let mut seek_count = 0usize;
-    if header.len() < (disks::iso::ISO_OFFSET as usize) + 6
-        && can_probe_beyond_header(bytes_read, options.max_source_bytes_read, 6)
+    #[cfg(feature = "full-detectors")]
     {
-        if bytes.len() >= (disks::iso::ISO_OFFSET as usize) + 6 {
-            bytes_read = bytes_read.saturating_add(6);
+        if header.len() < (disks::iso::ISO_OFFSET as usize) + 6
+            && can_probe_beyond_header(bytes_read, options.max_source_bytes_read, 6)
+        {
+            if bytes.len() >= (disks::iso::ISO_OFFSET as usize) + 6 {
+                bytes_read = bytes_read.saturating_add(6);
+            }
+            seek_count = seek_count.saturating_add(1);
+            if let disks::IsoMatch::Confirmed(mut rep) = disks::probe_iso_buffer(bytes) {
+                rep.stats.source_bytes_read = bytes_read;
+                rep.stats.seek_count = seek_count;
+                return Ok(Some(*rep));
+            }
         }
-        seek_count = seek_count.saturating_add(1);
-        if let disks::IsoMatch::Confirmed(mut rep) = disks::probe_iso_buffer(bytes) {
-            rep.stats.source_bytes_read = bytes_read;
-            rep.stats.seek_count = seek_count;
-            return Ok(Some(*rep));
-        }
-    }
 
-    if can_probe_beyond_header(bytes_read, options.max_source_bytes_read, 8) {
-        if bytes.len() >= 512 {
-            bytes_read = bytes_read.saturating_add(8);
-        }
-        seek_count = seek_count.saturating_add(1);
-        if let Some(dmg_core) = probe_dmg_slice_core(bytes) {
-            return Ok(Some(dmg_core.to_report(
-                DetectionStats {
-                    source_bytes_read: bytes_read,
-                    seek_count,
-                    ..Default::default()
-                },
-                ExtensionStatus::Undetermined,
-            )));
+        if can_probe_beyond_header(bytes_read, options.max_source_bytes_read, 8) {
+            if bytes.len() >= 512 {
+                bytes_read = bytes_read.saturating_add(8);
+            }
+            seek_count = seek_count.saturating_add(1);
+            if let Some(dmg_core) = probe_dmg_slice_core(bytes) {
+                return Ok(Some(dmg_core.to_report(
+                    DetectionStats {
+                        source_bytes_read: bytes_read,
+                        seek_count,
+                        ..Default::default()
+                    },
+                    ExtensionStatus::Undetermined,
+                )));
+            }
         }
     }
 
@@ -267,6 +290,7 @@ pub fn detect_slice_non_container_core(
 
 /// Direct in-memory slice detection for non-container formats.
 /// Returns Ok(None) if the slice requires seekable container stream detection (ZIP, CFB, ISO).
+#[cfg(feature = "report")]
 pub fn detect_slice_non_container(
     header: &[u8],
     options: &DetectOptions,
@@ -279,6 +303,7 @@ pub fn detect_slice_non_container(
         return Ok(None);
     }
 
+    #[cfg(feature = "full-detectors")]
     if let Some(mut rep) = text::probe_text(header) {
         rep.stats.source_bytes_read = header.len();
         return Ok(Some(rep));

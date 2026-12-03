@@ -1,21 +1,27 @@
-use super::archives::{
-    probe_archive_signatures, probe_archive_signatures_core, ArchiveMatch, ArchiveMatchCore,
-};
+#[cfg(feature = "report")]
+use super::archives::{probe_archive_signatures, ArchiveMatch};
+use super::archives::{probe_archive_signatures_core, ArchiveMatchCore};
+#[cfg(feature = "full-detectors")]
 use super::databases::{probe_database_signatures_core, DatabaseMatchCore};
+#[cfg(feature = "full-detectors")]
 use super::disks::{probe_disk_signatures_core, DiskMatchCore};
+#[cfg(feature = "full-detectors")]
 use super::ebooks::{probe_ebook_signatures_core, EbookMatchCore};
-use super::executables::{
-    probe_executable_signatures, probe_executable_signatures_core, ExecutableMatch,
-    ExecutableMatchCore,
-};
+#[cfg(all(feature = "report", feature = "full-detectors"))]
+use super::executables::{probe_executable_signatures, ExecutableMatch};
+#[cfg(feature = "full-detectors")]
+use super::executables::{probe_executable_signatures_core, ExecutableMatchCore};
+#[cfg(feature = "full-detectors")]
 use super::fonts::{probe_font_signatures_core, FontMatchCore};
 use super::images::{probe_image_signatures_core, ImageMatchCore};
 use super::media::{probe_media_signatures_core, MediaMatchCore};
+#[cfg(feature = "full-detectors")]
 use super::modern_binary::probe_modern_binary_core;
+#[cfg(feature = "full-detectors")]
 use super::rules::{evaluate_indexed_rules_core, RuleMatchCore};
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+#[cfg(feature = "report")]
+use crate::model::{DetectionReport, ExtensionStatus};
+use crate::model::{DetectionCore, Identification, Inspection, Verification};
 use std::borrow::Cow;
 
 pub const PDF_SIGNATURE: &[u8] = b"%PDF-";
@@ -27,6 +33,7 @@ pub enum SignatureMatchCore {
     None,
 }
 
+#[cfg(feature = "report")]
 pub enum SignatureMatch {
     Confirmed(Box<DetectionReport>),
     Truncated(String),
@@ -71,6 +78,7 @@ pub fn probe_signatures_core(header: &[u8]) -> SignatureMatchCore {
         }
         b'G' => {
             // GIF or GGUF
+            #[cfg(feature = "full-detectors")]
             if let Some(c) = probe_modern_binary_core(header) {
                 return SignatureMatchCore::Confirmed(c);
             }
@@ -82,6 +90,7 @@ pub fn probe_signatures_core(header: &[u8]) -> SignatureMatchCore {
                 ImageMatchCore::None => (),
             }
         }
+        #[cfg(feature = "full-detectors")]
         b'!' => {
             // Outlook PST/OST (!BDN)
             if let Some(c) = probe_modern_binary_core(header) {
@@ -115,6 +124,7 @@ pub fn probe_signatures_core(header: &[u8]) -> SignatureMatchCore {
                 MediaMatchCore::None => (),
             }
         }
+        #[cfg(feature = "full-detectors")]
         0x1F | b'B' | 0xFD | 0x28 => {
             // Gzip (0x1F), Bzip2 ('B'), XZ (0xFD), Zstd (0x28)
             match probe_archive_signatures_core(header) {
@@ -135,6 +145,7 @@ pub fn probe_signatures_core(header: &[u8]) -> SignatureMatchCore {
                 MediaMatchCore::None => (),
             }
         }
+        #[cfg(feature = "full-detectors")]
         0x7F | b'M' | 0xFE | 0xCE | 0xCF | 0xCA | 0xBE | 0xED => {
             // AppImage (ELF + AI\x02)
             if b0 == 0x7F {
@@ -172,32 +183,34 @@ pub fn probe_signatures_core(header: &[u8]) -> SignatureMatchCore {
                     MediaMatchCore::None => (),
                 }
             }
-            match probe_executable_signatures_core(header) {
-                ExecutableMatchCore::Confirmed(c) => return SignatureMatchCore::Confirmed(c),
-                ExecutableMatchCore::Truncated(fmt) => {
-                    return SignatureMatchCore::Truncated(Cow::Borrowed(fmt))
-                }
-                ExecutableMatchCore::None => (),
-            }
-            match probe_font_signatures_core(header) {
-                FontMatchCore::Confirmed(c) => return SignatureMatchCore::Confirmed(c),
-                FontMatchCore::Truncated(fmt) => {
-                    return SignatureMatchCore::Truncated(Cow::Borrowed(fmt))
-                }
-                FontMatchCore::None => (),
-            }
-        }
-        b'f' => {
-            if header.starts_with(b"ftyp") {
-                match probe_media_signatures_core(header) {
-                    MediaMatchCore::Confirmed(c) => return SignatureMatchCore::Confirmed(c),
-                    MediaMatchCore::Truncated(fmt) => {
+            #[cfg(feature = "full-detectors")]
+            {
+                match probe_executable_signatures_core(header) {
+                    ExecutableMatchCore::Confirmed(c) => return SignatureMatchCore::Confirmed(c),
+                    ExecutableMatchCore::Truncated(fmt) => {
                         return SignatureMatchCore::Truncated(Cow::Borrowed(fmt))
                     }
-                    MediaMatchCore::None => (),
+                    ExecutableMatchCore::None => (),
+                }
+                match probe_font_signatures_core(header) {
+                    FontMatchCore::Confirmed(c) => return SignatureMatchCore::Confirmed(c),
+                    FontMatchCore::Truncated(fmt) => {
+                        return SignatureMatchCore::Truncated(Cow::Borrowed(fmt))
+                    }
+                    FontMatchCore::None => (),
                 }
             }
         }
+        b'f' if header.starts_with(b"ftyp") || header.starts_with(b"fLaC") => {
+            match probe_media_signatures_core(header) {
+                MediaMatchCore::Confirmed(c) => return SignatureMatchCore::Confirmed(c),
+                MediaMatchCore::Truncated(fmt) => {
+                    return SignatureMatchCore::Truncated(Cow::Borrowed(fmt))
+                }
+                MediaMatchCore::None => (),
+            }
+        }
+        #[cfg(feature = "full-detectors")]
         b'O' => {
             // OTF ('O') or Avro ('O')
             match probe_font_signatures_core(header) {
@@ -215,6 +228,7 @@ pub fn probe_signatures_core(header: &[u8]) -> SignatureMatchCore {
                 DatabaseMatchCore::None => (),
             }
         }
+        #[cfg(feature = "full-detectors")]
         b'w' => {
             // WOFF / WOFF2 ('w')
             match probe_font_signatures_core(header) {
@@ -225,6 +239,7 @@ pub fn probe_signatures_core(header: &[u8]) -> SignatureMatchCore {
                 FontMatchCore::None => (),
             }
         }
+        #[cfg(feature = "full-detectors")]
         b'S' | 0xD4 | 0xA1 | 0x0A | b'P' => {
             // SQLite3 ('S'), PCAP (0xD4, 0xA1), PCAPNG (0x0A), Parquet ('P')
             match probe_database_signatures_core(header) {
@@ -235,6 +250,7 @@ pub fn probe_signatures_core(header: &[u8]) -> SignatureMatchCore {
                 DatabaseMatchCore::None => (),
             }
         }
+        #[cfg(feature = "full-detectors")]
         b'Q' | b'K' | b'#' | b'c' | b'v' => {
             // QCOW ('Q'), VMDK ('K', '#'), VHD ('c'), VHDX ('v')
             match probe_disk_signatures_core(header) {
@@ -249,6 +265,7 @@ pub fn probe_signatures_core(header: &[u8]) -> SignatureMatchCore {
     }
 
     // 2. Bounded non-zero offset signature probes
+    #[cfg(feature = "full-detectors")]
     if let Some(c) = probe_modern_binary_core(header) {
         return SignatureMatchCore::Confirmed(c);
     }
@@ -261,6 +278,7 @@ pub fn probe_signatures_core(header: &[u8]) -> SignatureMatchCore {
             MediaMatchCore::None => (),
         }
     }
+    #[cfg(feature = "full-detectors")]
     if header.len() >= 262 && &header[257..262] == b"ustar" {
         match probe_archive_signatures_core(header) {
             ArchiveMatchCore::Confirmed(c) => return SignatureMatchCore::Confirmed(c),
@@ -270,6 +288,7 @@ pub fn probe_signatures_core(header: &[u8]) -> SignatureMatchCore {
             ArchiveMatchCore::None => (),
         }
     }
+    #[cfg(feature = "full-detectors")]
     if header.len() >= 64 && (&header[60..64] == b"BOOK" || &header[60..64] == b"TEXt") {
         match probe_ebook_signatures_core(header) {
             EbookMatchCore::Confirmed(c) => return SignatureMatchCore::Confirmed(c),
@@ -279,6 +298,7 @@ pub fn probe_signatures_core(header: &[u8]) -> SignatureMatchCore {
             EbookMatchCore::None => (),
         }
     }
+    #[cfg(feature = "full-detectors")]
     if header.len() >= 32774
         && (&header[32768..32774] == b"\x01CD001" || &header[32768..32774] == b"\x02CD001")
     {
@@ -292,6 +312,7 @@ pub fn probe_signatures_core(header: &[u8]) -> SignatureMatchCore {
     }
 
     // 3. Probe all declarative and generated rules via 256-bucket indexed dispatch
+    #[cfg(feature = "full-detectors")]
     match evaluate_indexed_rules_core(header) {
         RuleMatchCore::Confirmed(core) => return SignatureMatchCore::Confirmed(core),
         RuleMatchCore::Truncated(fmt) => return SignatureMatchCore::Truncated(Cow::Borrowed(fmt)),
@@ -332,7 +353,9 @@ pub fn probe_signatures_core(header: &[u8]) -> SignatureMatchCore {
     SignatureMatchCore::None
 }
 
+#[cfg(feature = "report")]
 pub fn probe_signatures(header: &[u8]) -> SignatureMatch {
+    #[cfg(feature = "full-detectors")]
     if !header.is_empty() {
         match header[0] {
             0x1F => match probe_archive_signatures(header) {
@@ -386,6 +409,7 @@ pub const fn make_riff_container_core() -> DetectionCore {
     }
 }
 
+#[cfg(feature = "report")]
 pub fn make_riff_container_report() -> DetectionReport {
     make_riff_container_core().to_report(Default::default(), ExtensionStatus::Undetermined)
 }
@@ -407,6 +431,7 @@ pub const fn make_pdf_core() -> DetectionCore {
     }
 }
 
+#[cfg(feature = "report")]
 pub fn make_pdf_report() -> DetectionReport {
     make_pdf_core().to_report(Default::default(), ExtensionStatus::Undetermined)
 }

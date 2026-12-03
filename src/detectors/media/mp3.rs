@@ -1,6 +1,6 @@
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, Identification, Inspection, Verification};
+#[cfg(feature = "report")]
+use crate::model::{DetectionReport, ExtensionStatus};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mp3MatchCore {
@@ -9,6 +9,7 @@ pub enum Mp3MatchCore {
     None,
 }
 
+#[cfg(feature = "report")]
 pub enum Mp3Match {
     Confirmed(Box<DetectionReport>),
     Truncated(String),
@@ -127,6 +128,7 @@ fn is_mp3_frame_sync(b0: u8, b1: u8) -> bool {
 }
 
 /// Probes ID3v2 tag and MPEG-1/2 Audio Layer III frame sync.
+#[cfg(feature = "report")]
 pub fn probe_mp3(header: &[u8]) -> Mp3Match {
     match probe_mp3_core(header) {
         Mp3MatchCore::Confirmed(core) => Mp3Match::Confirmed(Box::new(

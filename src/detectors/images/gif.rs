@@ -1,6 +1,6 @@
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, Identification, Inspection, Verification};
+#[cfg(feature = "report")]
+use crate::model::{DetectionReport, ExtensionStatus};
 
 pub enum GifProbeResult {
     Confirmed { has_screen_desc: bool },
@@ -54,6 +54,7 @@ pub fn make_gif_core(has_screen_desc: bool) -> DetectionCore {
     }
 }
 
+#[cfg(feature = "report")]
 pub fn make_gif_report(has_screen_desc: bool) -> DetectionReport {
     make_gif_core(has_screen_desc).to_report(Default::default(), ExtensionStatus::Undetermined)
 }

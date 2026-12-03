@@ -1,32 +1,169 @@
 pub mod archives;
 pub mod cfb;
+#[cfg(feature = "full-detectors")]
 pub mod databases;
+#[cfg(feature = "full-detectors")]
 pub mod disks;
+#[cfg(feature = "full-detectors")]
 mod dmg;
+#[cfg(feature = "full-detectors")]
 pub mod ebooks;
+#[cfg(feature = "full-detectors")]
 pub mod executables;
 pub mod fast_path;
+#[cfg(feature = "full-detectors")]
 pub mod fonts;
 pub mod images;
 pub mod media;
+#[cfg(feature = "full-detectors")]
 mod modern_binary;
+#[cfg(feature = "full-detectors")]
 pub mod rules;
 pub mod signatures;
 mod slice;
 mod stream;
+#[cfg(feature = "full-detectors")]
 pub mod text;
 pub mod zip_ooxml;
 
+#[cfg(feature = "report")]
 use crate::model::{
-    DetectionCore, DetectionReport, DetectionStats, ExtensionStatus, Identification, Inspection,
+    DetectionReport, DetectionStats, EvidenceItem, ExtensionStatus, Identification, Inspection,
     Verification, WarningItem,
 };
+#[cfg(not(feature = "report"))]
+use crate::model::{Identification, Inspection, Verification};
+use crate::model::DetectionCore;
 
-pub use slice::{
-    detect_bytes_non_container, detect_bytes_non_container_core, detect_slice_non_container,
-    detect_slice_non_container_core,
-};
-pub use stream::{detect_stream, detect_stream_core};
+#[cfg(feature = "report")]
+pub use slice::{detect_bytes_non_container, detect_slice_non_container};
+pub use slice::{detect_bytes_non_container_core, detect_slice_non_container_core};
+#[cfg(feature = "report")]
+pub use stream::detect_stream;
+pub use stream::detect_stream_core;
+
+pub(crate) trait DetectionSink {
+    #[allow(clippy::too_many_arguments)]
+    fn set_format_confirmed(
+        &mut self,
+        format_id: &'static str,
+        category: &'static str,
+        container_id: Option<&'static str>,
+        verification: Verification,
+        inspection: Inspection,
+        recommended_extension: &'static str,
+        accepted_extensions: &'static [&'static str],
+    );
+    fn set_container_only(&mut self, inspection: Inspection);
+    fn set_inspection(&mut self, inspection: Inspection);
+    fn set_entries_inspected(&mut self, count: usize);
+    fn add_decompressed_bytes(&mut self, bytes: usize);
+    fn push_evidence(&mut self, code: &'static str);
+    fn push_warning(&mut self, code: &'static str, message: impl FnOnce() -> String);
+}
+
+impl DetectionSink for DetectionCore {
+    fn set_format_confirmed(
+        &mut self,
+        format_id: &'static str,
+        category: &'static str,
+        container_id: Option<&'static str>,
+        verification: Verification,
+        inspection: Inspection,
+        recommended_extension: &'static str,
+        accepted_extensions: &'static [&'static str],
+    ) {
+        self.identification = Identification::Format;
+        self.format_id = Some(format_id);
+        self.category = category;
+        self.container_id = container_id;
+        self.verification = verification;
+        self.inspection = inspection;
+        self.recommended_extension = Some(recommended_extension);
+        self.accepted_extensions = accepted_extensions;
+    }
+
+    fn set_container_only(&mut self, inspection: Inspection) {
+        self.identification = Identification::ContainerOnly;
+        self.format_id = None;
+        self.recommended_extension = None;
+        self.accepted_extensions = &[];
+        self.inspection = inspection;
+    }
+
+    fn set_inspection(&mut self, inspection: Inspection) {
+        self.inspection = inspection;
+    }
+
+    fn set_entries_inspected(&mut self, _count: usize) {}
+
+    fn add_decompressed_bytes(&mut self, _bytes: usize) {}
+
+    fn push_evidence(&mut self, code: &'static str) {
+        if self.primary_evidence.is_none() {
+            self.primary_evidence = Some(code);
+        } else if self.secondary_evidence.is_none() {
+            self.secondary_evidence = Some(code);
+        }
+    }
+
+    fn push_warning(&mut self, code: &'static str, _message: impl FnOnce() -> String) {
+        if self.warning.is_none() {
+            self.warning = crate::model::tables::find_static_warning(code);
+        }
+    }
+}
+
+#[cfg(feature = "report")]
+impl DetectionSink for DetectionReport {
+    fn set_format_confirmed(
+        &mut self,
+        format_id: &'static str,
+        category: &'static str,
+        container_id: Option<&'static str>,
+        verification: Verification,
+        inspection: Inspection,
+        recommended_extension: &'static str,
+        accepted_extensions: &'static [&'static str],
+    ) {
+        self.identification = Identification::Format;
+        self.format_id = Some(format_id.to_string());
+        self.category = category.to_string();
+        self.container_id = container_id.map(|s| s.to_string());
+        self.verification = verification;
+        self.inspection = inspection;
+        self.recommended_extension = Some(recommended_extension.to_string());
+        self.accepted_extensions = accepted_extensions.iter().map(|s| (*s).to_string()).collect();
+    }
+
+    fn set_container_only(&mut self, inspection: Inspection) {
+        self.identification = Identification::ContainerOnly;
+        self.format_id = None;
+        self.recommended_extension = None;
+        self.accepted_extensions.clear();
+        self.inspection = inspection;
+    }
+
+    fn set_inspection(&mut self, inspection: Inspection) {
+        self.inspection = inspection;
+    }
+
+    fn set_entries_inspected(&mut self, count: usize) {
+        self.stats.entries_inspected = count;
+    }
+
+    fn add_decompressed_bytes(&mut self, bytes: usize) {
+        self.stats.decompressed_bytes += bytes;
+    }
+
+    fn push_evidence(&mut self, code: &'static str) {
+        self.evidence.push(EvidenceItem::new(code));
+    }
+
+    fn push_warning(&mut self, code: &'static str, message: impl FnOnce() -> String) {
+        self.warnings.push(WarningItem::new(code, message()));
+    }
+}
 
 pub(super) fn truncated_candidate_str(fmt: std::borrow::Cow<'static, str>) -> &'static str {
     match fmt {
@@ -73,6 +210,7 @@ pub(super) fn truncated_candidate_str(fmt: std::borrow::Cow<'static, str>) -> &'
     }
 }
 
+#[cfg(feature = "full-detectors")]
 pub(super) fn can_probe_beyond_header(
     bytes_read: usize,
     max_source_bytes_read: usize,
@@ -81,6 +219,7 @@ pub(super) fn can_probe_beyond_header(
     max_source_bytes_read.saturating_sub(bytes_read) >= needed
 }
 
+#[cfg(feature = "report")]
 pub(super) fn truncated_report(fmt: String, source_bytes_read: usize) -> DetectionReport {
     DetectionReport {
         schema_version: 1,
@@ -106,6 +245,7 @@ pub(super) fn truncated_report(fmt: String, source_bytes_read: usize) -> Detecti
     }
 }
 
+#[cfg(feature = "report")]
 pub(super) fn truncated_slice_report(
     candidate: &'static str,
     source_bytes_read: usize,

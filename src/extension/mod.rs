@@ -1,9 +1,12 @@
 pub mod registry;
 
+#[cfg(feature = "report")]
 use crate::model::{DetectionCore, DetectionReport, ExtensionStatus, Identification};
 pub use registry::find_registered_format;
+#[cfg(feature = "report")]
 use std::ffi::OsStr;
 
+#[cfg(feature = "report")]
 fn compare_extension_fields(
     identification: Identification,
     format_id: Option<&str>,
@@ -63,6 +66,7 @@ fn compare_extension_fields(
 }
 
 /// Pure function for independent extension diagnosis on zero-allocation DetectionCore.
+#[cfg(feature = "report")]
 pub fn compare_extension_core(core: &DetectionCore, extension: Option<&OsStr>) -> ExtensionStatus {
     compare_extension_fields(
         core.identification,
@@ -74,6 +78,7 @@ pub fn compare_extension_core(core: &DetectionCore, extension: Option<&OsStr>) -
 }
 
 /// Pure function for independent extension diagnosis according to specification §6.3.
+#[cfg(feature = "report")]
 pub fn compare_extension(report: &DetectionReport, extension: Option<&OsStr>) -> ExtensionStatus {
     compare_extension_fields(
         report.identification,

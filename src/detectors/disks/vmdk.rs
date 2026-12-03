@@ -1,10 +1,11 @@
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, Identification, Inspection, Verification};
+#[cfg(feature = "report")]
+use crate::model::{DetectionReport, ExtensionStatus};
 
 pub const VMDK_SPARSE_MAGIC: &[u8] = b"KDMV";
 pub const VMDK_DESC_MAGIC: &[u8] = b"# Disk DescriptorFile";
 
+#[cfg(feature = "report")]
 pub enum VmdkMatch {
     Confirmed(Box<DetectionReport>),
     Truncated(String),
@@ -73,6 +74,7 @@ pub fn probe_vmdk_core(header: &[u8]) -> Option<DetectionCore> {
 }
 
 /// Probes VMware Virtual Disk (VMDK) format.
+#[cfg(feature = "report")]
 pub fn probe_vmdk(header: &[u8]) -> VmdkMatch {
     if header.len() < 4 {
         if header.len() >= 2 && header.starts_with(b"KD") {

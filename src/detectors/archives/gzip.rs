@@ -1,9 +1,10 @@
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, Identification, Inspection, Verification};
+#[cfg(feature = "report")]
+use crate::model::{DetectionReport, ExtensionStatus};
 
 pub const GZIP_MAGIC: &[u8] = &[0x1F, 0x8B];
 
+#[cfg(feature = "report")]
 pub enum GzipMatch {
     Confirmed(Box<DetectionReport>),
     Truncated(String),
@@ -52,6 +53,7 @@ pub fn probe_gzip_core(header: &[u8]) -> Option<DetectionCore> {
 }
 
 /// Probes RFC 1952 Gzip compression container format.
+#[cfg(feature = "report")]
 pub fn probe_gzip(header: &[u8]) -> GzipMatch {
     if header.len() < 2 {
         if !header.is_empty() && header[0] == 0x1F {

@@ -2,10 +2,18 @@ pub mod parquet_avro;
 pub mod pcap;
 pub mod sqlite;
 
-use crate::model::{DetectionCore, DetectionReport};
-use parquet_avro::{probe_parquet_avro, probe_parquet_avro_core, ColumnarMatch};
-use pcap::{probe_pcap, probe_pcap_core, PcapMatch};
-use sqlite::{probe_sqlite, probe_sqlite_core, SqliteMatch};
+use crate::model::DetectionCore;
+#[cfg(feature = "report")]
+use crate::model::DetectionReport;
+#[cfg(feature = "report")]
+use parquet_avro::{probe_parquet_avro, ColumnarMatch};
+use parquet_avro::probe_parquet_avro_core;
+#[cfg(feature = "report")]
+use pcap::{probe_pcap, PcapMatch};
+use pcap::probe_pcap_core;
+#[cfg(feature = "report")]
+use sqlite::{probe_sqlite, SqliteMatch};
+use sqlite::probe_sqlite_core;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DatabaseMatchCore {
@@ -14,6 +22,7 @@ pub enum DatabaseMatchCore {
     None,
 }
 
+#[cfg(feature = "report")]
 pub enum DatabaseMatch {
     Confirmed(Box<DetectionReport>),
     Truncated(String),
@@ -60,6 +69,7 @@ pub fn probe_database_signatures_core(header: &[u8]) -> DatabaseMatchCore {
 }
 
 /// Probes database, columnar and network capture signatures (SQLite3, PCAP, PCAPNG, Parquet, Avro).
+#[cfg(feature = "report")]
 pub fn probe_database_signatures(header: &[u8]) -> DatabaseMatch {
     // 1. SQLite 3
     match probe_sqlite(header) {

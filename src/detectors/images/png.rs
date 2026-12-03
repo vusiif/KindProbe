@@ -1,6 +1,6 @@
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, Identification, Inspection, Verification};
+#[cfg(feature = "report")]
+use crate::model::{DetectionReport, ExtensionStatus};
 
 pub const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 
@@ -49,6 +49,7 @@ pub fn make_png_core(has_ihdr: bool) -> DetectionCore {
     }
 }
 
+#[cfg(feature = "report")]
 pub fn make_png_report(has_ihdr: bool) -> DetectionReport {
     make_png_core(has_ihdr).to_report(Default::default(), ExtensionStatus::Undetermined)
 }

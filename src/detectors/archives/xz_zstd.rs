@@ -1,11 +1,12 @@
 use crate::detectors::archives::crc32::crc32_ieee;
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, Identification, Inspection, Verification};
+#[cfg(feature = "report")]
+use crate::model::{DetectionReport, ExtensionStatus};
 
 pub const XZ_MAGIC: &[u8] = &[0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00];
 pub const ZSTD_MAGIC: &[u8] = &[0x28, 0xB5, 0x2F, 0xFD];
 
+#[cfg(feature = "report")]
 pub enum XzZstdMatch {
     Confirmed(Box<DetectionReport>),
     Truncated(String),
@@ -74,6 +75,7 @@ pub fn probe_xz_zstd_core(header: &[u8]) -> Option<DetectionCore> {
 }
 
 /// Probes XZ and Zstandard compressed archive formats.
+#[cfg(feature = "report")]
 pub fn probe_xz_zstd(header: &[u8]) -> XzZstdMatch {
     if let Some(core) = probe_xz_zstd_core(header) {
         return XzZstdMatch::Confirmed(Box::new(

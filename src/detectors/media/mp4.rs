@@ -1,6 +1,6 @@
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, Identification, Inspection, Verification};
+#[cfg(feature = "report")]
+use crate::model::{DetectionReport, ExtensionStatus};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mp4MatchCore {
@@ -9,6 +9,7 @@ pub enum Mp4MatchCore {
     None,
 }
 
+#[cfg(feature = "report")]
 pub enum Mp4Match {
     Confirmed(Box<DetectionReport>),
     Truncated(String),
@@ -253,6 +254,7 @@ pub fn probe_mp4_core(header: &[u8]) -> Mp4MatchCore {
 }
 
 /// Probes ISO-BMFF box structure for MP4 and QuickTime MOV.
+#[cfg(feature = "report")]
 pub fn probe_mp4(header: &[u8]) -> Mp4Match {
     match probe_mp4_core(header) {
         Mp4MatchCore::Confirmed(core) => Mp4Match::Confirmed(Box::new(

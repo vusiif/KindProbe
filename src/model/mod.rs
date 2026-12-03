@@ -1,37 +1,40 @@
 pub mod core;
 pub mod tables;
 
-use serde::{Deserialize, Serialize};
 use std::fmt;
 
 pub use self::core::DetectionCore;
 pub use self::tables::find_static_evidence;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum Identification {
     Format,
     ContainerOnly,
     Unknown,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum Verification {
     Signature,
     Structure,
     None,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum Inspection {
     Complete,
     Limited,
     Ambiguous,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg(feature = "report")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ExtensionStatus {
     Match,
@@ -41,13 +44,15 @@ pub enum ExtensionStatus {
     Undetermined,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg(feature = "report")]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
 pub struct EvidenceItem {
     pub code: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
 }
 
+#[cfg(feature = "report")]
 impl EvidenceItem {
     pub fn new(code: impl Into<String>) -> Self {
         Self {
@@ -64,12 +69,14 @@ impl EvidenceItem {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg(feature = "report")]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
 pub struct WarningItem {
     pub code: String,
     pub message: String,
 }
 
+#[cfg(feature = "report")]
 impl WarningItem {
     pub fn new(code: impl Into<String>, message: impl Into<String>) -> Self {
         Self {
@@ -79,7 +86,8 @@ impl WarningItem {
     }
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg(feature = "report")]
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
 pub struct DetectionStats {
     pub source_bytes_read: usize,
     pub seek_count: usize,
@@ -88,7 +96,8 @@ pub struct DetectionStats {
     pub duration_micros: u64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg(feature = "report")]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
 pub struct DetectionReport {
     pub schema_version: u32,
     pub format_id: Option<String>,
@@ -140,6 +149,7 @@ pub(crate) fn validate_state_invariants(
     Ok(())
 }
 
+#[cfg(feature = "report")]
 impl DetectionReport {
     /// Validates the legal state invariants according to specification §6.2.
     pub fn validate_invariants(&self) -> Result<(), &'static str> {
@@ -167,13 +177,15 @@ impl DetectionReport {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg(feature = "report")]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct ErrorEnvelope {
     pub schema_version: u32,
     pub error: ErrorDetails,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg(feature = "report")]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct ErrorDetails {
     pub code: String,
     pub message: String,

@@ -1,7 +1,8 @@
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, Identification, Inspection, Verification};
+#[cfg(feature = "report")]
+use crate::model::{DetectionReport, ExtensionStatus};
 
+#[cfg(feature = "report")]
 pub enum PcapMatch {
     Confirmed(Box<DetectionReport>),
     Truncated(String),
@@ -109,6 +110,7 @@ pub fn probe_pcap_core(header: &[u8]) -> Option<DetectionCore> {
 }
 
 /// Probes Packet Capture formats: classic libpcap (PCAP) and PCAP Next Generation (PCAPNG).
+#[cfg(feature = "report")]
 pub fn probe_pcap(header: &[u8]) -> PcapMatch {
     if header.len() < 4 {
         if header.len() >= 2

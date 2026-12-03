@@ -1,6 +1,6 @@
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, Identification, Inspection, Verification};
+#[cfg(feature = "report")]
+use crate::model::{DetectionReport, ExtensionStatus};
 
 /// Probes whether the text represents a YAML or TOML configuration document, returning zero-allocation DetectionCore.
 pub fn probe_config_core(text: &str) -> Option<DetectionCore> {
@@ -147,6 +147,7 @@ pub fn probe_config_core(text: &str) -> Option<DetectionCore> {
 }
 
 /// Probes whether the text represents a YAML or TOML configuration document.
+#[cfg(feature = "report")]
 pub fn probe_config(text: &str) -> Option<DetectionReport> {
     probe_config_core(text)
         .map(|core| core.to_report(Default::default(), ExtensionStatus::Undetermined))

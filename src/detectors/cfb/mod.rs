@@ -7,19 +7,25 @@ use std::collections::HashSet;
 use std::io::{self, Read, Seek, SeekFrom};
 
 use crate::budget::{BudgetReader, DetectOptions};
-use crate::model::{
-    DetectError, DetectionReport, EvidenceItem, ExtensionStatus, Identification, Inspection,
-    Verification, WarningItem,
-};
+use crate::detectors::DetectionSink;
+#[cfg(feature = "report")]
+use crate::model::{DetectionReport, EvidenceItem, ExtensionStatus};
+use crate::model::{DetectError, DetectionCore, Identification, Inspection, Verification};
+#[cfg(feature = "report")]
 pub use doc::verify_cfb_doc;
+use doc::verify_cfb_doc_into;
+#[cfg(feature = "report")]
 pub use ppt::verify_cfb_ppt;
+use ppt::verify_cfb_ppt_into;
+#[cfg(feature = "report")]
 pub use xls::verify_cfb_xls;
+use xls::verify_cfb_xls_into;
 
 pub const CFB_MAGIC: &[u8] = &[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
 const CFB_MAX_REG_SECTOR: u32 = 0xFFFFFFFA;
 
 enum CfbPrecheckOutcome {
-    Proceed,
+    Proceed(usize),
     EntriesExceeded(usize),
     SourceBudgetExceeded,
 }
@@ -129,7 +135,7 @@ fn precheck_cfb_directory_budget<R: Read + Seek>(
         }
         if e.kind() == io::ErrorKind::UnexpectedEof {
             let _ = reader.seek(SeekFrom::Start(0));
-            return Ok(CfbPrecheckOutcome::Proceed);
+            return Ok(CfbPrecheckOutcome::Proceed(512));
         }
         return Err(DetectError::Io(e));
     }
@@ -140,7 +146,7 @@ fn precheck_cfb_directory_budget<R: Read + Seek>(
         12 => (4096usize, 32usize),
         _ => {
             reader.seek(SeekFrom::Start(0)).map_err(DetectError::Io)?;
-            return Ok(CfbPrecheckOutcome::Proceed);
+            return Ok(CfbPrecheckOutcome::Proceed(512));
         }
     };
 
@@ -230,10 +236,34 @@ fn precheck_cfb_directory_budget<R: Read + Seek>(
         return Err(DetectError::Io(e));
     }
 
-    Ok(CfbPrecheckOutcome::Proceed)
+    Ok(CfbPrecheckOutcome::Proceed(sector_size))
+}
+
+/// Detects CFB compound file structure and specific formats (DOC, XLS, PPT) into a DetectionCore.
+pub fn detect_cfb_core<R: Read + Seek>(
+    reader: &mut BudgetReader<R>,
+    options: &DetectOptions,
+) -> Result<DetectionCore, DetectError> {
+    let mut core = DetectionCore {
+        format_id: None,
+        category: "container",
+        container_id: Some("cfb"),
+        identification: Identification::ContainerOnly,
+        verification: Verification::Structure,
+        inspection: Inspection::Complete,
+        recommended_extension: None,
+        accepted_extensions: &[],
+        primary_evidence: Some("cfb.header"),
+        secondary_evidence: None,
+        warning: None,
+        candidate: None,
+    };
+    detect_cfb_into(reader, options, &mut core)?;
+    Ok(core)
 }
 
 /// Detects CFB compound file structure and specific formats (DOC, XLS, PPT).
+#[cfg(feature = "report")]
 pub fn detect_cfb<R: Read + Seek>(
     reader: &mut BudgetReader<R>,
     options: &DetectOptions,
@@ -254,56 +284,61 @@ pub fn detect_cfb<R: Read + Seek>(
         stats: Default::default(),
         candidates: None,
     };
+    detect_cfb_into(reader, options, &mut report)?;
+    Ok(report)
+}
 
-    match precheck_cfb_directory_budget(reader, options.max_entries)? {
-        CfbPrecheckOutcome::Proceed => {}
+fn detect_cfb_into<R: Read + Seek, S: DetectionSink>(
+    reader: &mut BudgetReader<R>,
+    options: &DetectOptions,
+    sink: &mut S,
+) -> Result<(), DetectError> {
+    let sector_size = match precheck_cfb_directory_budget(reader, options.max_entries)? {
+        CfbPrecheckOutcome::Proceed(sz) => sz,
         CfbPrecheckOutcome::EntriesExceeded(entries_count) => {
-            report.stats.entries_inspected = entries_count;
-            report.inspection = Inspection::Limited;
-            report.warnings.push(WarningItem::new(
-                "budget.entries_exceeded",
+            sink.set_entries_inspected(entries_count);
+            sink.set_inspection(Inspection::Limited);
+            sink.push_warning("budget.entries_exceeded", || {
                 format!(
                     "CFB entry count ({}) exceeded budget limit ({})",
                     entries_count, options.max_entries
-                ),
-            ));
-            return Ok(report);
+                )
+            });
+            return Ok(());
         }
         CfbPrecheckOutcome::SourceBudgetExceeded => {
-            report.inspection = Inspection::Limited;
-            report.warnings.push(WarningItem::new(
-                "budget.source_read_exceeded",
-                "Total source read budget exceeded during detection",
-            ));
-            return Ok(report);
+            sink.set_inspection(Inspection::Limited);
+            sink.push_warning("budget.source_read_exceeded", || {
+                "Total source read budget exceeded during detection".to_string()
+            });
+            return Ok(());
         }
-    }
+    };
 
     let budget_handle = reader.budget_exceeded_handle();
-    let mut comp = match CompoundFile::open(&mut *reader) {
+    let buffered_reader = io::BufReader::with_capacity(sector_size, &mut *reader);
+    let mut comp = match CompoundFile::open(buffered_reader) {
         Ok(c) => c,
         Err(e) => {
             if budget_handle.load(std::sync::atomic::Ordering::Relaxed) {
-                report.inspection = Inspection::Limited;
-                report.warnings.push(WarningItem::new(
-                    "budget.source_read_exceeded",
-                    "Total source read budget exceeded during detection",
-                ));
-                return Ok(report);
+                sink.set_inspection(Inspection::Limited);
+                sink.push_warning("budget.source_read_exceeded", || {
+                    "Total source read budget exceeded during detection".to_string()
+                });
+                return Ok(());
             }
             if e.kind() == io::ErrorKind::InvalidData || e.kind() == io::ErrorKind::UnexpectedEof {
-                report.inspection = Inspection::Limited;
-                report.warnings.push(WarningItem::new(
-                    "cfb.corrupted_or_invalid_chain",
-                    format!("Failed to open compound document: {}", e),
-                ));
-                return Ok(report);
+                sink.set_inspection(Inspection::Limited);
+                sink.push_warning("cfb.corrupted_or_invalid_chain", || {
+                    format!("Failed to open compound document: {}", e)
+                });
+                return Ok(());
             }
             return Err(DetectError::Io(e));
         }
     };
 
-    report.evidence.push(EvidenceItem::new("cfb.directory"));
+    sink.push_evidence("cfb.directory");
 
     // Check CFB entries budget and discover root streams in a single walk pass
     let mut entries_count = 0;
@@ -317,16 +352,15 @@ pub fn detect_cfb<R: Read + Seek>(
     for entry in comp.walk() {
         entries_count += 1;
         if entries_count > options.max_entries {
-            report.stats.entries_inspected = entries_count;
-            report.inspection = Inspection::Limited;
-            report.warnings.push(WarningItem::new(
-                "budget.entries_exceeded",
+            sink.set_entries_inspected(entries_count);
+            sink.set_inspection(Inspection::Limited);
+            sink.push_warning("budget.entries_exceeded", || {
                 format!(
                     "CFB entry count ({}) exceeded budget limit ({})",
                     entries_count, options.max_entries
-                ),
-            ));
-            return Ok(report);
+                )
+            });
+            return Ok(());
         }
 
         if entry.is_stream() && entry.path().parent() == Some(std::path::Path::new("/")) {
@@ -379,47 +413,48 @@ pub fn detect_cfb<R: Read + Seek>(
             }
         }
     }
-    report.stats.entries_inspected = entries_count;
+    sink.set_entries_inspected(entries_count);
 
     // 1. Try Word Document verification if WordDocument stream exists
     if let Some((path, len)) = word_doc {
-        if verify_cfb_doc(
+        if verify_cfb_doc_into(
             &mut comp,
             &path,
             len,
             table_0.as_deref(),
             table_1.as_deref(),
             &budget_handle,
-            &mut report,
+            sink,
         )? {
-            return Ok(report);
+            return Ok(());
         }
     }
 
     // 2. Try Excel Workbook verification if Workbook/Book stream exists
     if let Some((path, len)) = xls_doc {
-        if verify_cfb_xls(&mut comp, &path, len, &budget_handle, &mut report)? {
-            return Ok(report);
+        if verify_cfb_xls_into(&mut comp, &path, len, &budget_handle, sink)? {
+            return Ok(());
         }
     }
 
     // 3. Try PowerPoint verification if PowerPoint Document stream exists
     if let Some((path, len)) = ppt_doc {
-        if verify_cfb_ppt(
+        if verify_cfb_ppt_into(
             &mut comp,
             &path,
             len,
             has_current_user,
             &budget_handle,
-            &mut report,
+            sink,
         )? {
-            return Ok(report);
+            return Ok(());
         }
     }
 
-    // If no specific office format confirmed, report remains ContainerOnly (CFB)
-    Ok(report)
+    // If no specific office format confirmed, result remains ContainerOnly (CFB)
+    Ok(())
 }
 
 /// Backwards compatible alias for detect_cfb
+#[cfg(feature = "report")]
 pub use detect_cfb as detect_cfb_doc;

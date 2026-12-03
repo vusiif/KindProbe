@@ -1,7 +1,8 @@
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, Identification, Inspection, Verification};
+#[cfg(feature = "report")]
+use crate::model::{DetectionReport, ExtensionStatus};
 
+#[cfg(feature = "report")]
 pub enum TarMatch {
     Confirmed(Box<DetectionReport>),
     Truncated(String),
@@ -71,6 +72,7 @@ pub fn check_tar_header(header: &[u8]) -> Option<Verification> {
 }
 
 /// Probes POSIX tar (ustar) archive format.
+#[cfg(feature = "report")]
 pub fn probe_tar(header: &[u8]) -> TarMatch {
     if header.len() < 512 {
         if header.len() >= 265

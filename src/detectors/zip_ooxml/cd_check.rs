@@ -1,6 +1,9 @@
 use super::opc::{normalize_opc_path, normalize_opc_path_cow};
 use crate::budget::{BudgetReader, DetectOptions};
-use crate::model::{DetectError, DetectionReport, Identification, Inspection, WarningItem};
+use crate::detectors::DetectionSink;
+#[cfg(feature = "report")]
+use crate::model::DetectionReport;
+use crate::model::{DetectError, Inspection};
 use std::collections::HashSet;
 use std::io::{Read, Seek, SeekFrom};
 
@@ -32,6 +35,7 @@ pub struct ZipCdPreCheckResult {
     pub has_jar_manifest: bool,
     pub has_kmz_kml: bool,
     pub has_mimetype: bool,
+    pub mimetype_entry: Option<ZipEntryMeta>,
     pub has_epub_container: bool,
     pub has_whl_dist_info: bool,
     pub has_vsix_manifest: bool,
@@ -103,20 +107,28 @@ fn find_eocd_in_slice(slice: &[u8]) -> Option<(usize, usize, u64)> {
 
 /// Pre-checks ZIP End of Central Directory and Central Directory Headers
 /// to enforce max_zip_directory_window, max_entries, and detect duplicate/conflicting members.
+#[cfg(feature = "report")]
 pub fn precheck_zip_central_directory<R: Read + Seek>(
     reader: &mut BudgetReader<R>,
     options: &DetectOptions,
     report: &mut DetectionReport,
 ) -> Result<Option<ZipCdPreCheckResult>, DetectError> {
+    precheck_zip_central_directory_into(reader, options, report)
+}
+
+pub(super) fn precheck_zip_central_directory_into<R: Read + Seek, S: DetectionSink>(
+    reader: &mut BudgetReader<R>,
+    options: &DetectOptions,
+    sink: &mut S,
+) -> Result<Option<ZipCdPreCheckResult>, DetectError> {
     let file_len = match reader.seek(SeekFrom::End(0)) {
         Ok(l) => l,
         Err(e) => {
             if reader.is_budget_exceeded() {
-                report.inspection = Inspection::Limited;
-                report.warnings.push(WarningItem::new(
-                    "budget.source_read_exceeded",
-                    "Total source read budget exceeded during detection",
-                ));
+                sink.set_inspection(Inspection::Limited);
+                sink.push_warning("budget.source_read_exceeded", || {
+                    "Total source read budget exceeded during detection".to_string()
+                });
                 return Ok(None);
             }
             return Err(DetectError::Io(e));
@@ -129,14 +141,19 @@ pub fn precheck_zip_central_directory<R: Read + Seek>(
     let mut cd_size = 0usize;
     let mut cd_offset = 0u64;
 
+    let mut fast_buf = [0u8; 1024];
+    let mut fast_tail: Option<(u64, usize)> = None;
+    let mut full_tail_buf: Vec<u8> = Vec::new();
+    let mut full_tail_start: Option<u64> = None;
+
     if file_len >= 22 {
         // Fast probe: check the last 1024 bytes using a stack buffer
         let fast_probe_len = 1024.min(file_len as usize);
         let fast_seek_pos = file_len - fast_probe_len as u64;
-        let mut fast_buf = [0u8; 1024];
         if reader.seek(SeekFrom::Start(fast_seek_pos)).is_ok()
             && reader.read_exact(&mut fast_buf[..fast_probe_len]).is_ok()
         {
+            fast_tail = Some((fast_seek_pos, fast_probe_len));
             if let Some((total_ent, size, offset)) = find_eocd_in_slice(&fast_buf[..fast_probe_len])
             {
                 cd_total_entries = total_ent;
@@ -158,50 +175,48 @@ pub fn precheck_zip_central_directory<R: Read + Seek>(
                         cd_offset = offset;
                         eocd_found = true;
                     }
+                    full_tail_start = Some(seek_pos);
+                    full_tail_buf = tail_buf;
                 }
             }
         }
     }
 
     if !eocd_found {
-        report.inspection = Inspection::Limited;
-        report.warnings.push(WarningItem::new(
-            "zip.truncated_or_corrupted",
-            "Failed to find ZIP End of Central Directory record",
-        ));
+        sink.set_inspection(Inspection::Limited);
+        sink.push_warning("zip.truncated_or_corrupted", || {
+            "Failed to find ZIP End of Central Directory record".to_string()
+        });
         return Ok(None);
     }
 
     if cd_size > options.max_zip_directory_window {
-        report.inspection = Inspection::Limited;
-        report.warnings.push(WarningItem::new(
-            "budget.zip_directory_window_exceeded",
+        sink.set_inspection(Inspection::Limited);
+        sink.push_warning("budget.zip_directory_window_exceeded", || {
             format!(
                 "ZIP central directory size ({}) exceeded budget limit ({})",
                 cd_size, options.max_zip_directory_window
-            ),
-        ));
+            )
+        });
         return Ok(None);
     }
 
     if cd_total_entries > options.max_entries {
-        report.inspection = Inspection::Limited;
-        report.warnings.push(WarningItem::new(
-            "budget.entries_exceeded",
+        sink.set_inspection(Inspection::Limited);
+        sink.push_warning("budget.entries_exceeded", || {
             format!(
                 "ZIP entry count ({}) exceeded budget limit ({})",
                 cd_total_entries, options.max_entries
-            ),
-        ));
+            )
+        });
         return Ok(None);
     }
 
     if cd_offset + (cd_size as u64) > file_len {
-        report.inspection = Inspection::Limited;
-        report.warnings.push(WarningItem::new(
-            "zip.truncated_or_corrupted",
-            "Central directory offset and size exceed file length",
-        ));
+        sink.set_inspection(Inspection::Limited);
+        sink.push_warning("zip.truncated_or_corrupted", || {
+            "Central directory offset and size exceed file length".to_string()
+        });
         return Ok(None);
     }
 
@@ -217,6 +232,7 @@ pub fn precheck_zip_central_directory<R: Read + Seek>(
     let mut has_jar_manifest = false;
     let mut has_kmz_kml = false;
     let mut has_mimetype = false;
+    let mut mimetype_entry: Option<ZipEntryMeta> = None;
     let mut has_epub_container = false;
     let mut has_whl_dist_info = false;
     let mut has_vsix_manifest = false;
@@ -229,35 +245,62 @@ pub fn precheck_zip_central_directory<R: Read + Seek>(
     let mut xml_entries_capped = false;
     let mut any_zip64 = cd_total_entries == 0xFFFF || cd_offset == u64::from(u32::MAX);
 
-    // Walk central directory headers to check for duplicate entry names or conflicting paths
-    if let Err(e) = reader.seek(SeekFrom::Start(cd_offset)) {
-        if reader.is_budget_exceeded() {
-            report.inspection = Inspection::Limited;
-            report.warnings.push(WarningItem::new(
-                "budget.source_read_exceeded",
-                "Total source read budget exceeded during detection",
-            ));
-            return Ok(None);
-        }
-        return Err(DetectError::Io(e));
-    }
+    // Reuse any already-buffered EOCD tail bytes overlapping [cd_offset .. cd_offset + cd_size]
+    // to eliminate duplicate reads and redundant seeks on both small and large ZIP archives.
+    let cached_tail: Option<(u64, &[u8])> = if let Some(start) = full_tail_start {
+        Some((start, full_tail_buf.as_slice()))
+    } else {
+        fast_tail.map(|(start, len)| (start, &fast_buf[..len]))
+    };
 
     let mut cd_bytes = vec![0u8; cd_size];
-    if let Err(e) = reader.read_exact(&mut cd_bytes) {
-        if reader.is_budget_exceeded() {
-            report.inspection = Inspection::Limited;
-            report.warnings.push(WarningItem::new(
-                "budget.source_read_exceeded",
-                "Total source read budget exceeded during detection",
-            ));
-            return Ok(None);
+    if cd_size > 0 {
+        let cd_end = cd_offset + (cd_size as u64);
+        let mut prefix_to_read = cd_size;
+
+        if let Some((tail_start, tail_slice)) = cached_tail {
+            let tail_end = tail_start + (tail_slice.len() as u64);
+            if cd_end <= tail_end && cd_end > tail_start {
+                if cd_offset >= tail_start {
+                    let s = (cd_offset - tail_start) as usize;
+                    cd_bytes.copy_from_slice(&tail_slice[s..s + cd_size]);
+                    prefix_to_read = 0;
+                } else {
+                    let prefix_len = (tail_start - cd_offset) as usize;
+                    let overlap_len = cd_size - prefix_len;
+                    cd_bytes[prefix_len..].copy_from_slice(&tail_slice[..overlap_len]);
+                    prefix_to_read = prefix_len;
+                }
+            }
         }
-        report.inspection = Inspection::Limited;
-        report.warnings.push(WarningItem::new(
-            "zip.truncated_or_corrupted",
-            format!("Failed to read ZIP central directory: {}", e),
-        ));
-        return Ok(None);
+
+        if prefix_to_read > 0 {
+            if let Err(e) = reader.seek(SeekFrom::Start(cd_offset)) {
+                if reader.is_budget_exceeded() {
+                    sink.set_inspection(Inspection::Limited);
+                    sink.push_warning("budget.source_read_exceeded", || {
+                        "Total source read budget exceeded during detection".to_string()
+                    });
+                    return Ok(None);
+                }
+                return Err(DetectError::Io(e));
+            }
+
+            if let Err(e) = reader.read_exact(&mut cd_bytes[..prefix_to_read]) {
+                if reader.is_budget_exceeded() {
+                    sink.set_inspection(Inspection::Limited);
+                    sink.push_warning("budget.source_read_exceeded", || {
+                        "Total source read budget exceeded during detection".to_string()
+                    });
+                    return Ok(None);
+                }
+                sink.set_inspection(Inspection::Limited);
+                sink.push_warning("zip.truncated_or_corrupted", || {
+                    format!("Failed to read ZIP central directory: {}", e)
+                });
+                return Ok(None);
+            }
+        }
     }
 
     let mut pos = 0;
@@ -277,14 +320,13 @@ pub fn precheck_zip_central_directory<R: Read + Seek>(
         }
         actual_entries += 1;
         if actual_entries > options.max_entries {
-            report.inspection = Inspection::Limited;
-            report.warnings.push(WarningItem::new(
-                "budget.entries_exceeded",
+            sink.set_inspection(Inspection::Limited);
+            sink.push_warning("budget.entries_exceeded", || {
                 format!(
                     "ZIP entry count exceeded budget limit ({})",
                     options.max_entries
-                ),
-            ));
+                )
+            });
             return Ok(None);
         }
         let flags = u16::from_le_bytes([cd_bytes[pos + 8], cd_bytes[pos + 9]]);
@@ -422,6 +464,9 @@ pub fn precheck_zip_central_directory<R: Read + Seek>(
                 has_kmz_kml = true;
             } else if raw_bytes == b"mimetype" {
                 has_mimetype = true;
+                if mimetype_entry.is_none() {
+                    mimetype_entry = make_meta(raw_bytes);
+                }
             } else if raw_bytes == b"META-INF/container.xml" {
                 has_epub_container = true;
             } else if raw_bytes.ends_with(b".dist-info/WHEEL") {
@@ -461,44 +506,34 @@ pub fn precheck_zip_central_directory<R: Read + Seek>(
     }
 
     if overlap_or_oob {
-        report.inspection = Inspection::Limited;
-        report.warnings.push(WarningItem::new(
-            "zip.truncated_or_corrupted",
-            "ZIP local file header or compressed payload overlaps central directory",
-        ));
+        sink.set_inspection(Inspection::Limited);
+        sink.push_warning("zip.truncated_or_corrupted", || {
+            "ZIP local file header or compressed payload overlaps central directory".to_string()
+        });
         return Ok(None);
     }
 
     if corrupted_cd {
-        report.inspection = Inspection::Limited;
-        report.warnings.push(WarningItem::new(
-            "zip.truncated_or_corrupted",
-            "ZIP central directory is truncated or contains invalid entry headers",
-        ));
+        sink.set_inspection(Inspection::Limited);
+        sink.push_warning("zip.truncated_or_corrupted", || {
+            "ZIP central directory is truncated or contains invalid entry headers".to_string()
+        });
         return Ok(None);
     }
 
     if let Some(dup) = duplicate_entry {
-        report.identification = Identification::ContainerOnly;
-        report.format_id = None;
-        report.recommended_extension = None;
-        report.inspection = Inspection::Ambiguous;
-        report.warnings.push(WarningItem::new(
-            "zip.conflicting_entries",
-            format!("Duplicate ZIP entry detected: '{}'", dup),
-        ));
+        sink.set_container_only(Inspection::Ambiguous);
+        sink.push_warning("zip.conflicting_entries", || {
+            format!("Duplicate ZIP entry detected: '{}'", dup)
+        });
         return Ok(None);
     }
 
     if let Some(conf) = conflicting_norm {
-        report.identification = Identification::ContainerOnly;
-        report.format_id = None;
-        report.recommended_extension = None;
-        report.inspection = Inspection::Ambiguous;
-        report.warnings.push(WarningItem::new(
-            "zip.conflicting_entries",
-            format!("Conflicting normalized ZIP path detected: '{}'", conf),
-        ));
+        sink.set_container_only(Inspection::Ambiguous);
+        sink.push_warning("zip.conflicting_entries", || {
+            format!("Conflicting normalized ZIP path detected: '{}'", conf)
+        });
         return Ok(None);
     }
 
@@ -519,6 +554,7 @@ pub fn precheck_zip_central_directory<R: Read + Seek>(
         has_jar_manifest,
         has_kmz_kml,
         has_mimetype,
+        mimetype_entry,
         has_epub_container,
         has_whl_dist_info,
         has_vsix_manifest,

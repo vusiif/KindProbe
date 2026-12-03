@@ -1,9 +1,10 @@
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, Identification, Inspection, Verification};
+#[cfg(feature = "report")]
+use crate::model::{DetectionReport, ExtensionStatus};
 
 pub const BZIP2_MAGIC: &[u8] = b"BZh";
 
+#[cfg(feature = "report")]
 pub enum Bzip2Match {
     Confirmed(Box<DetectionReport>),
     Truncated(String),
@@ -55,6 +56,7 @@ pub fn probe_bzip2_core(header: &[u8]) -> Option<DetectionCore> {
 }
 
 /// Probes Bzip2 compressed archive format.
+#[cfg(feature = "report")]
 pub fn probe_bzip2(header: &[u8]) -> Bzip2Match {
     if header.len() < 3 {
         if !header.is_empty() && header.starts_with(b"BZ") {

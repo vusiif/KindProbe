@@ -1,9 +1,10 @@
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, Identification, Inspection, Verification};
+#[cfg(feature = "report")]
+use crate::model::{DetectionReport, ExtensionStatus};
 
 pub const WASM_MAGIC: &[u8] = &[0x00, 0x61, 0x73, 0x6D]; // \0asm
 
+#[cfg(feature = "report")]
 pub enum WasmMatch {
     Confirmed(Box<DetectionReport>),
     Truncated(String),
@@ -51,6 +52,7 @@ pub fn probe_wasm_core(header: &[u8]) -> Option<DetectionCore> {
 }
 
 /// Probes WebAssembly binary format (WASM).
+#[cfg(feature = "report")]
 pub fn probe_wasm(header: &[u8]) -> WasmMatch {
     if header.len() < 4 {
         if !header.is_empty() && header.starts_with(&[0x00, 0x61]) {

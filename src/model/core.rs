@@ -1,11 +1,13 @@
+#[cfg(feature = "report")]
 use super::tables::{
     find_static_evidence, find_static_warning, static_accepted_extensions, static_format_id,
     static_recommended_extension,
 };
+#[cfg(feature = "report")]
 use super::{
-    validate_state_invariants, DetectionReport, DetectionStats, EvidenceItem, ExtensionStatus,
-    Identification, Inspection, Verification, WarningItem,
+    DetectionReport, DetectionStats, EvidenceItem, ExtensionStatus, WarningItem,
 };
+use super::{validate_state_invariants, Identification, Inspection, Verification};
 
 /// Lightweight, zero-allocation detection result representation.
 /// Contains borrowed metadata for high-throughput filtering, scanner pipelines, and low-latency probing.
@@ -104,6 +106,7 @@ impl DetectionCore {
     }
 
     /// Converts the zero-allocation DetectionCore into an owned DetectionReport.
+    #[cfg(feature = "report")]
     pub fn to_report(
         &self,
         stats: DetectionStats,
@@ -160,6 +163,7 @@ impl DetectionCore {
     }
 
     /// Constructs a DetectionCore from an existing DetectionReport.
+    #[cfg(feature = "report")]
     pub fn from_report(rep: &DetectionReport) -> Self {
         let format_id: Option<&'static str> = rep.format_id.as_deref().and_then(|fid| {
             static_format_id(fid).or_else(|| crate::extension::find_registered_format(fid))

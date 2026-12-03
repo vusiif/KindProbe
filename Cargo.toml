@@ -12,13 +12,21 @@ keywords = ["file-format", "magic-bytes", "mime", "ooxml", "content-inspection"]
 categories = ["filesystem", "parsing", "command-line-utilities"]
 exclude = [".agents/", ".github/", "scripts/", "tools/", "research/"]
 
+[features]
+default = ["cli", "report", "full-detectors"]
+toss-core = []
+serde = ["dep:serde"]
+report = ["serde"]
+cli = ["report", "dep:serde_json"]
+full-detectors = []
+
 [dependencies]
 zip = { version = "9.8", default-features = false, features = ["deflate"] }
 flate2 = { version = "1.0", default-features = false, features = ["rust_backend"] }
 quick-xml = "0.42"
 cfb = "0.10.0"
-serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
+serde = { version = "1.0", features = ["derive"], optional = true }
+serde_json = { version = "1.0", optional = true }
 
 [lib]
 name = "kindprobe"
@@ -27,3 +35,4 @@ path = "src/lib.rs"
 [[bin]]
 name = "kindprobe"
 path = "src/main.rs"
+required-features = ["cli"]

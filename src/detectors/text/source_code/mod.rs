@@ -7,9 +7,9 @@ mod specialized_and_styles;
 mod specialized_extra;
 mod token_scan;
 
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, Identification, Inspection, Verification};
+#[cfg(feature = "report")]
+use crate::model::{DetectionReport, ExtensionStatus};
 
 fn clamp_window(text: &str) -> &str {
     if text.len() > 4096 {
@@ -36,6 +36,7 @@ pub fn probe_source_code_core(text: &str) -> Option<DetectionCore> {
 }
 
 /// Probes source code returning an owned DetectionReport.
+#[cfg(feature = "report")]
 pub fn probe_source_code(text: &str) -> Option<DetectionReport> {
     probe_source_code_core(text)
         .map(|core| core.to_report(Default::default(), ExtensionStatus::Undetermined))

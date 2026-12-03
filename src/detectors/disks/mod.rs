@@ -3,13 +3,21 @@ pub mod qcow;
 pub mod vhd;
 pub mod vmdk;
 
-use crate::model::{DetectionCore, DetectionReport};
-pub use iso::{
-    probe_iso_buffer, probe_iso_buffer_core, probe_iso_stream, probe_iso_stream_core, IsoMatch,
-};
-use qcow::{probe_qcow, probe_qcow_core, QcowMatch};
-use vhd::{probe_vhd, probe_vhd_core, VhdMatch};
-use vmdk::{probe_vmdk, probe_vmdk_core, VmdkMatch};
+use crate::model::DetectionCore;
+#[cfg(feature = "report")]
+use crate::model::DetectionReport;
+#[cfg(feature = "report")]
+pub use iso::{probe_iso_buffer, probe_iso_stream, IsoMatch};
+pub use iso::{probe_iso_buffer_core, probe_iso_stream_core};
+#[cfg(feature = "report")]
+use qcow::{probe_qcow, QcowMatch};
+use qcow::probe_qcow_core;
+#[cfg(feature = "report")]
+use vhd::{probe_vhd, VhdMatch};
+use vhd::probe_vhd_core;
+#[cfg(feature = "report")]
+use vmdk::{probe_vmdk, VmdkMatch};
+use vmdk::probe_vmdk_core;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DiskMatchCore {
@@ -18,6 +26,7 @@ pub enum DiskMatchCore {
     None,
 }
 
+#[cfg(feature = "report")]
 pub enum DiskMatch {
     Confirmed(Box<DetectionReport>),
     Truncated(String),
@@ -63,6 +72,7 @@ pub fn probe_disk_signatures_core(header: &[u8]) -> DiskMatchCore {
 }
 
 /// Probes virtual disk image and container signatures from header window.
+#[cfg(feature = "report")]
 pub fn probe_disk_signatures(header: &[u8]) -> DiskMatch {
     // 1. QCOW / QCOW2
     match probe_qcow(header) {

@@ -2,10 +2,18 @@ pub mod gif;
 pub mod jpeg;
 pub mod png;
 
-use crate::model::{DetectionCore, DetectionReport, ExtensionStatus};
-pub use gif::{make_gif_core, make_gif_report, probe_gif, GifProbeResult};
-pub use jpeg::{make_jpeg_core, make_jpeg_report, probe_jpeg, JpegProbeResult};
-pub use png::{make_png_core, make_png_report, probe_png, PngProbeResult};
+use crate::model::DetectionCore;
+#[cfg(feature = "report")]
+use crate::model::{DetectionReport, ExtensionStatus};
+pub use gif::{make_gif_core, probe_gif, GifProbeResult};
+#[cfg(feature = "report")]
+pub use gif::make_gif_report;
+pub use jpeg::{make_jpeg_core, probe_jpeg, JpegProbeResult};
+#[cfg(feature = "report")]
+pub use jpeg::make_jpeg_report;
+pub use png::{make_png_core, probe_png, PngProbeResult};
+#[cfg(feature = "report")]
+pub use png::make_png_report;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ImageMatchCore {
@@ -14,6 +22,7 @@ pub enum ImageMatchCore {
     None,
 }
 
+#[cfg(feature = "report")]
 pub enum ImageMatch {
     Confirmed(Box<DetectionReport>),
     Truncated(String),
@@ -51,6 +60,7 @@ pub fn probe_image_signatures_core(header: &[u8]) -> ImageMatchCore {
     ImageMatchCore::None
 }
 
+#[cfg(feature = "report")]
 pub fn probe_image_signatures(header: &[u8]) -> ImageMatch {
     match probe_image_signatures_core(header) {
         ImageMatchCore::Confirmed(core) => ImageMatch::Confirmed(Box::new(

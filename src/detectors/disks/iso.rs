@@ -1,15 +1,17 @@
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, Identification, Inspection, Verification};
+#[cfg(feature = "report")]
+use crate::model::{DetectionReport, ExtensionStatus};
 use std::io::{Read, Seek, SeekFrom};
 
 pub const ISO_OFFSET: u64 = 0x8000; // 32768 bytes (16 sectors of 2048 bytes)
 
+#[cfg(feature = "report")]
 pub enum IsoMatch {
     Confirmed(Box<DetectionReport>),
     None,
 }
 
+#[cfg(feature = "report")]
 impl IsoMatch {
     pub fn into_report(self) -> Option<DetectionReport> {
         match self {
@@ -47,6 +49,7 @@ pub fn probe_iso_buffer_core(header: &[u8]) -> Option<DetectionCore> {
 }
 
 /// Probes ISO 9660 volume descriptor from memory buffer if sufficiently large.
+#[cfg(feature = "report")]
 pub fn probe_iso_buffer(header: &[u8]) -> IsoMatch {
     match probe_iso_buffer_core(header) {
         Some(core) => IsoMatch::Confirmed(Box::new(
@@ -68,6 +71,7 @@ pub fn probe_iso_stream_core<R: Read + Seek>(reader: &mut R) -> Option<Detection
 }
 
 /// Probes ISO 9660 volume descriptor from seekable stream.
+#[cfg(feature = "report")]
 pub fn probe_iso_stream<R: Read + Seek>(reader: &mut R) -> Option<DetectionReport> {
     probe_iso_stream_core(reader)
         .map(|core| core.to_report(Default::default(), ExtensionStatus::Undetermined))

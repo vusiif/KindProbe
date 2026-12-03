@@ -1,7 +1,23 @@
+#[cfg(feature = "report")]
 use crate::model::WarningItem;
 use quick_xml::events::Event;
 use quick_xml::reader::Reader as XmlReader;
 use std::io::BufRead;
+
+#[derive(Debug, Clone)]
+pub(crate) struct XmlWarning {
+    pub code: &'static str,
+    pub message: String,
+}
+
+impl XmlWarning {
+    pub(crate) fn new(code: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+        }
+    }
+}
 
 pub const TRANSITIONAL_REL_OFFICE_DOC: &str =
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument";
@@ -131,7 +147,9 @@ pub fn resolve_target_path(base_dir: &str, target: &str) -> Option<String> {
 }
 
 /// Parses `_rels/.rels` XML to find the officeDocument core relationship target.
-pub fn parse_package_relationships<R: BufRead>(reader: R) -> Result<Option<String>, WarningItem> {
+pub(crate) fn parse_package_relationships_core<R: BufRead>(
+    reader: R,
+) -> Result<Option<String>, XmlWarning> {
     let mut reader = XmlReader::from_reader(reader);
     reader.config_mut().trim_text(false);
     reader.config_mut().check_comments = false;
@@ -161,7 +179,7 @@ pub fn parse_package_relationships<R: BufRead>(reader: R) -> Result<Option<Strin
                         if let Some(target_str) = rel_target {
                             if !target_str.is_empty() {
                                 if target_val.is_some() {
-                                    return Err(WarningItem::new(
+                                    return Err(XmlWarning::new(
                                         "ooxml.conflicting_relationships",
                                         "Multiple officeDocument core relationships found in _rels/.rels",
                                     ));
@@ -174,7 +192,7 @@ pub fn parse_package_relationships<R: BufRead>(reader: R) -> Result<Option<Strin
             }
             Ok(Event::Eof) => break,
             Err(e) => {
-                return Err(WarningItem::new(
+                return Err(XmlWarning::new(
                     "ooxml.rels_xml_error",
                     format!("XML error parsing _rels/.rels: {}", e),
                 ));
@@ -187,11 +205,17 @@ pub fn parse_package_relationships<R: BufRead>(reader: R) -> Result<Option<Strin
     Ok(target_val)
 }
 
+/// Parses `_rels/.rels` XML to find the officeDocument core relationship target.
+#[cfg(feature = "report")]
+pub fn parse_package_relationships<R: BufRead>(reader: R) -> Result<Option<String>, WarningItem> {
+    parse_package_relationships_core(reader).map_err(|w| WarningItem::new(w.code, w.message))
+}
+
 /// Parses `[Content_Types].xml` to locate the content type of the target part.
-pub fn parse_content_types<R: BufRead>(
+pub(crate) fn parse_content_types_core<R: BufRead>(
     reader: R,
     normalized_target: &str,
-) -> Result<Option<String>, WarningItem> {
+) -> Result<Option<String>, XmlWarning> {
     let mut reader = XmlReader::from_reader(reader);
     reader.config_mut().trim_text(false);
     reader.config_mut().check_comments = false;
@@ -254,7 +278,7 @@ pub fn parse_content_types<R: BufRead>(
             }
             Ok(Event::Eof) => break,
             Err(e) => {
-                return Err(WarningItem::new(
+                return Err(XmlWarning::new(
                     "ooxml.content_types_xml_error",
                     format!("XML error parsing [Content_Types].xml: {}", e),
                 ));
@@ -272,4 +296,14 @@ pub fn parse_content_types<R: BufRead>(
     }
 
     Ok(None)
+}
+
+/// Parses `[Content_Types].xml` to locate the content type of the target part.
+#[cfg(feature = "report")]
+pub fn parse_content_types<R: BufRead>(
+    reader: R,
+    normalized_target: &str,
+) -> Result<Option<String>, WarningItem> {
+    parse_content_types_core(reader, normalized_target)
+        .map_err(|w| WarningItem::new(w.code, w.message))
 }

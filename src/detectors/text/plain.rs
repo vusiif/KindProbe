@@ -1,6 +1,6 @@
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, Identification, Inspection, Verification};
+#[cfg(feature = "report")]
+use crate::model::{DetectionReport, ExtensionStatus};
 
 /// Makes a zero-allocation DetectionCore for plain text files.
 pub const fn make_plain_text_core() -> DetectionCore {
@@ -21,6 +21,7 @@ pub const fn make_plain_text_core() -> DetectionCore {
 }
 
 /// Makes a detection report for plain text files.
+#[cfg(feature = "report")]
 pub fn make_plain_text_report() -> DetectionReport {
     make_plain_text_core().to_report(Default::default(), ExtensionStatus::Undetermined)
 }

@@ -3,7 +3,10 @@ use quick_xml::Reader;
 use std::io::{Cursor, Read};
 
 use crate::budget::{DecompressLimitReader, DetectOptions};
-use crate::model::{DetectionReport, Inspection, WarningItem};
+use crate::detectors::DetectionSink;
+use crate::model::Inspection;
+
+use super::ZipSink;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum ApkManifestStatus {
@@ -111,10 +114,10 @@ impl<'a> AxmlStringPool<'a> {
     }
 }
 
-fn validate_axml_manifest(
+fn validate_axml_manifest<S: DetectionSink>(
     data: &[u8],
     max_xml_depth: usize,
-    report: &mut DetectionReport,
+    sink: &mut S,
 ) -> ApkManifestStatus {
     // Compiled Android Binary XML (AXML):
     // ResXMLTree_header (type=0x0003, headerSize=0x0008, totalSize) followed by
@@ -205,14 +208,13 @@ fn validate_axml_manifest(
                 }
                 depth += 1;
                 if depth > max_xml_depth {
-                    report.inspection = Inspection::Limited;
-                    report.warnings.push(WarningItem::new(
-                        "budget.xml_depth_exceeded",
+                    sink.set_inspection(Inspection::Limited);
+                    sink.push_warning("budget.xml_depth_exceeded", || {
                         format!(
                             "XML element depth ({}) exceeded allowed maximum ({})",
                             depth, max_xml_depth
-                        ),
-                    ));
+                        )
+                    });
                     return ApkManifestStatus::BudgetExceeded;
                 }
 
@@ -308,10 +310,10 @@ fn validate_axml_manifest(
     }
 }
 
-fn validate_plain_xml_manifest(
+fn validate_plain_xml_manifest<S: DetectionSink>(
     data: &[u8],
     max_xml_depth: usize,
-    report: &mut DetectionReport,
+    sink: &mut S,
 ) -> ApkManifestStatus {
     let mut reader = Reader::from_reader(Cursor::new(data));
     reader.config_mut().trim_text(true);
@@ -337,28 +339,26 @@ fn validate_plain_xml_manifest(
                 }
                 depth += 1;
                 if depth > max_xml_depth {
-                    report.inspection = Inspection::Limited;
-                    report.warnings.push(WarningItem::new(
-                        "budget.xml_depth_exceeded",
+                    sink.set_inspection(Inspection::Limited);
+                    sink.push_warning("budget.xml_depth_exceeded", || {
                         format!(
                             "XML element depth ({}) exceeded allowed maximum ({})",
                             depth, max_xml_depth
-                        ),
-                    ));
+                        )
+                    });
                     return ApkManifestStatus::BudgetExceeded;
                 }
             }
             Ok(Event::Empty(e)) => {
                 let empty_depth = depth + 1;
                 if empty_depth > max_xml_depth {
-                    report.inspection = Inspection::Limited;
-                    report.warnings.push(WarningItem::new(
-                        "budget.xml_depth_exceeded",
+                    sink.set_inspection(Inspection::Limited);
+                    sink.push_warning("budget.xml_depth_exceeded", || {
                         format!(
                             "XML element depth ({}) exceeded allowed maximum ({})",
                             empty_depth, max_xml_depth
-                        ),
-                    ));
+                        )
+                    });
                     return ApkManifestStatus::BudgetExceeded;
                 }
                 if depth == 0 {
@@ -419,41 +419,42 @@ fn has_valid_manifest_root(elem: &quick_xml::events::BytesStart<'_>) -> bool {
     has_package || has_android_ns
 }
 
-pub(super) fn verify_apk_manifest_stream<R: Read>(
+pub(super) fn verify_apk_manifest_stream_into<R: Read, S: DetectionSink>(
     stream: R,
     options: &DetectOptions,
-    report: &mut DetectionReport,
+    zip_sink: &mut ZipSink<'_, S>,
 ) -> ApkManifestStatus {
     let remaining_total = options
         .max_total_decompressed_bytes
-        .saturating_sub(report.stats.decompressed_bytes);
+        .saturating_sub(zip_sink.decompressed_bytes);
     let allowed = options.max_single_decompressed_bytes.min(remaining_total);
     if allowed == 0 {
-        report.inspection = Inspection::Limited;
-        report.warnings.push(WarningItem::new(
-            "budget.total_decompressed_exceeded",
-            "Cumulative decompressed byte budget exceeded",
-        ));
+        zip_sink.sink.set_inspection(Inspection::Limited);
+        zip_sink
+            .sink
+            .push_warning("budget.total_decompressed_exceeded", || {
+                "Cumulative decompressed byte budget exceeded".to_string()
+            });
         return ApkManifestStatus::BudgetExceeded;
     }
 
     let mut limit_reader = DecompressLimitReader::new(stream, allowed);
     let mut data = Vec::with_capacity(allowed.min(16 * 1024));
     let read_res = limit_reader.read_to_end(&mut data);
-    report.stats.decompressed_bytes += limit_reader.bytes_read();
+    zip_sink.add_decompressed_bytes(limit_reader.bytes_read());
 
     if limit_reader.is_exceeded() {
-        report.inspection = Inspection::Limited;
-        if report.stats.decompressed_bytes >= options.max_total_decompressed_bytes {
-            report.warnings.push(WarningItem::new(
-                "budget.total_decompressed_exceeded",
-                "Cumulative decompressed byte budget exceeded",
-            ));
+        zip_sink.sink.set_inspection(Inspection::Limited);
+        if zip_sink.decompressed_bytes >= options.max_total_decompressed_bytes {
+            zip_sink
+                .sink
+                .push_warning("budget.total_decompressed_exceeded", || {
+                    "Cumulative decompressed byte budget exceeded".to_string()
+                });
         } else {
-            report.warnings.push(WarningItem::new(
-                "budget.xml_output_exceeded",
-                "Decompressed size of AndroidManifest.xml exceeded single entry limit",
-            ));
+            zip_sink.sink.push_warning("budget.xml_output_exceeded", || {
+                "Decompressed size of AndroidManifest.xml exceeded single entry limit".to_string()
+            });
         }
         return ApkManifestStatus::BudgetExceeded;
     }
@@ -463,8 +464,8 @@ pub(super) fn verify_apk_manifest_stream<R: Read>(
     }
 
     if data.starts_with(&[0x03, 0x00, 0x08, 0x00]) {
-        validate_axml_manifest(&data, options.max_xml_depth, report)
+        validate_axml_manifest(&data, options.max_xml_depth, zip_sink.sink)
     } else {
-        validate_plain_xml_manifest(&data, options.max_xml_depth, report)
+        validate_plain_xml_manifest(&data, options.max_xml_depth, zip_sink.sink)
     }
 }

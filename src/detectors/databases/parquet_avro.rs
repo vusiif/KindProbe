@@ -1,7 +1,8 @@
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, Identification, Inspection, Verification};
+#[cfg(feature = "report")]
+use crate::model::{DetectionReport, ExtensionStatus};
 
+#[cfg(feature = "report")]
 pub enum ColumnarMatch {
     Confirmed(Box<DetectionReport>),
     Truncated(String),
@@ -53,6 +54,7 @@ pub fn probe_parquet_avro_core(header: &[u8]) -> Option<DetectionCore> {
 }
 
 /// Probes Apache Parquet and Apache Avro columnar serialization formats.
+#[cfg(feature = "report")]
 pub fn probe_parquet_avro(header: &[u8]) -> ColumnarMatch {
     if header.len() < 4 {
         if !header.is_empty() && (header.starts_with(b"PAR") || header.starts_with(b"Obj")) {

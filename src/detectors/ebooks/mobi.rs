@@ -1,7 +1,8 @@
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, Identification, Inspection, Verification};
+#[cfg(feature = "report")]
+use crate::model::{DetectionReport, ExtensionStatus};
 
+#[cfg(feature = "report")]
 pub enum MobiMatch {
     Confirmed(Box<DetectionReport>),
     Truncated(String),
@@ -60,6 +61,7 @@ pub fn probe_mobi_core(header: &[u8]) -> Option<DetectionCore> {
 }
 
 /// Probes Mobipocket / Kindle / PalmDOC e-book signatures.
+#[cfg(feature = "report")]
 pub fn probe_mobi(header: &[u8]) -> MobiMatch {
     if header.len() < 68 {
         if header.len() >= 64 && &header[60..64] == b"BOOK" {

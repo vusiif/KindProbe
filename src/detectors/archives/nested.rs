@@ -3,10 +3,9 @@ use std::io::{self, Read};
 
 use super::gzip::GZIP_MAGIC;
 use super::tar::check_tar_header;
-use crate::model::{
-    DetectionCore, DetectionReport, EvidenceItem, ExtensionStatus, Identification, Inspection,
-    Verification,
-};
+use crate::model::{DetectionCore, Identification, Inspection, Verification};
+#[cfg(feature = "report")]
+use crate::model::{DetectionReport, EvidenceItem, ExtensionStatus};
 
 enum NestedGzipKind {
     TarGz(Verification),
@@ -100,6 +99,7 @@ pub fn probe_nested_gzip_core(header: &[u8]) -> Option<DetectionCore> {
 }
 
 /// Probes nested archive stream within compressed containers (e.g. tar.gz, svgz).
+#[cfg(feature = "report")]
 pub fn probe_nested_gzip(header: &[u8]) -> Option<DetectionReport> {
     let (decomp_buf, n) = read_gzip_preview(header)?;
     match classify_nested_gzip(&decomp_buf[..n])? {
@@ -143,6 +143,7 @@ pub fn probe_nested_gzip(header: &[u8]) -> Option<DetectionReport> {
     }
 }
 
+#[cfg(feature = "report")]
 fn make_nested_rep(
     fmt: &str,
     cat: &str,

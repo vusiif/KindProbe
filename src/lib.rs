@@ -9,14 +9,18 @@ use std::ffi::OsStr;
 use std::fs::File;
 use std::io::{Cursor, Read, Seek};
 use std::path::Path;
+#[cfg(feature = "report")]
 use std::time::Instant;
 
 pub use budget::{BudgetReader, DetectOptions};
+#[cfg(feature = "report")]
 pub use extension::{compare_extension, compare_extension_core};
+#[cfg(feature = "report")]
 pub use model::{
-    DetectError, DetectionCore, DetectionReport, DetectionStats, ErrorDetails, ErrorEnvelope,
-    EvidenceItem, ExtensionStatus, Identification, Inspection, Verification, WarningItem,
+    DetectionReport, DetectionStats, ErrorDetails, ErrorEnvelope, EvidenceItem, ExtensionStatus,
+    WarningItem,
 };
+pub use model::{DetectError, DetectionCore, Identification, Inspection, Verification};
 
 fn resolve_path_extension(path: &Path) -> Option<&OsStr> {
     if let Some(file_name) = path.file_name().and_then(|s| s.to_str()) {
@@ -49,6 +53,7 @@ fn resolve_path_extension(path: &Path) -> Option<&OsStr> {
 /// assert_eq!(report.format_id.as_deref(), Some("png"));
 /// # Ok::<(), kindprobe::DetectError>(())
 /// ```
+#[cfg(feature = "report")]
 pub fn detect_path(path: &Path, options: &DetectOptions) -> Result<DetectionReport, DetectError> {
     let start = Instant::now();
 
@@ -154,6 +159,7 @@ pub fn detect_bytes_core(
 /// assert_eq!(report.recommended_extension.as_deref(), Some("pdf"));
 /// # Ok::<(), kindprobe::DetectError>(())
 /// ```
+#[cfg(feature = "report")]
 pub fn detect_bytes(bytes: &[u8], options: &DetectOptions) -> Result<DetectionReport, DetectError> {
     let start = Instant::now();
 
@@ -225,6 +231,15 @@ pub fn detect_bytes(bytes: &[u8], options: &DetectOptions) -> Result<DetectionRe
 }
 
 /// Lightweight detection for a seekable reader returning zero-allocation [`DetectionCore`].
+///
+/// # Reader Cursor Contract
+///
+/// - **Initial position**: Reads the initial header window from the reader's **current**
+///   cursor position, then unconditionally seeks to `SeekFrom::Start(0)`. Callers must
+///   pass readers positioned at offset `0`.
+/// - **Post-call position**: Signature, empty, and unknown inputs leave the cursor at `0`.
+///   Container inputs (such as ZIP or CFB) leave the cursor at a non-zero offset where
+///   parsing finished. Callers must `seek(SeekFrom::Start(0))` before re-reading.
 ///
 /// # Examples
 ///
@@ -314,6 +329,7 @@ pub fn detect_path_core(
 /// assert_eq!(report.format_id.as_deref(), Some("flac"));
 /// # Ok::<(), kindprobe::DetectError>(())
 /// ```
+#[cfg(feature = "report")]
 pub fn detect_reader<R: Read + Seek>(
     reader: &mut R,
     options: &DetectOptions,

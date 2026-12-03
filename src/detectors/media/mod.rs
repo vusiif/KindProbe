@@ -3,11 +3,21 @@ pub mod mp3;
 pub mod mp4;
 pub mod riff;
 
-use crate::model::{DetectionCore, DetectionReport};
-use matroska::{probe_matroska, probe_matroska_core, MatroskaMatch, MatroskaMatchCore};
-use mp3::{probe_mp3, probe_mp3_core, Mp3Match, Mp3MatchCore};
-use mp4::{probe_mp4, probe_mp4_core, Mp4Match, Mp4MatchCore};
-use riff::{probe_riff, probe_riff_core, RiffMatch, RiffMatchCore};
+use crate::model::DetectionCore;
+#[cfg(feature = "report")]
+use crate::model::DetectionReport;
+use matroska::{probe_matroska_core, MatroskaMatchCore};
+#[cfg(feature = "report")]
+use matroska::{probe_matroska, MatroskaMatch};
+use mp3::{probe_mp3_core, Mp3MatchCore};
+#[cfg(feature = "report")]
+use mp3::{probe_mp3, Mp3Match};
+use mp4::{probe_mp4_core, Mp4MatchCore};
+#[cfg(feature = "report")]
+use mp4::{probe_mp4, Mp4Match};
+use riff::{probe_riff_core, RiffMatchCore};
+#[cfg(feature = "report")]
+use riff::{probe_riff, RiffMatch};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MediaMatchCore {
@@ -16,6 +26,7 @@ pub enum MediaMatchCore {
     None,
 }
 
+#[cfg(feature = "report")]
 pub enum MediaMatch {
     Confirmed(Box<DetectionReport>),
     Truncated(String),
@@ -52,10 +63,34 @@ pub fn probe_media_signatures_core(header: &[u8]) -> MediaMatchCore {
         Mp3MatchCore::None => (),
     }
 
+    // 5. FLAC Audio
+    if header.starts_with(b"fLaC") {
+        if header.len() < 8 {
+            return MediaMatchCore::Truncated("flac");
+        }
+        if (header[4] & 0x7F) == 0 {
+            return MediaMatchCore::Confirmed(DetectionCore {
+                format_id: Some("flac"),
+                category: "audio",
+                container_id: None,
+                identification: crate::model::Identification::Format,
+                verification: crate::model::Verification::Structure,
+                inspection: crate::model::Inspection::Complete,
+                recommended_extension: Some("flac"),
+                accepted_extensions: &["flac"],
+                primary_evidence: Some("sig.flac.magic"),
+                secondary_evidence: None,
+                warning: None,
+                candidate: None,
+            });
+        }
+    }
+
     MediaMatchCore::None
 }
 
 /// Probes media container and codec signatures (MP4, MOV, WebM, MKV, WAV, WebP, AVI, MP3).
+#[cfg(feature = "report")]
 pub fn probe_media_signatures(header: &[u8]) -> MediaMatch {
     // 1. MP4 / MOV (ISO-BMFF)
     match probe_mp4(header) {

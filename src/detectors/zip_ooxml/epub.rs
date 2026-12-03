@@ -1,42 +1,30 @@
 use std::io::Read;
 use zip::ZipArchive;
 
-use crate::model::{DetectionReport, EvidenceItem, Identification, Inspection, Verification};
+use crate::detectors::DetectionSink;
+#[cfg(feature = "report")]
+use crate::model::DetectionReport;
+use crate::model::{Inspection, Verification};
 
-/// Inspects ZIP archive for EPUB (OCF) or OpenDocument (ODF) mimetype specification.
-pub fn check_epub_or_odf<R: Read + std::io::Seek>(
-    archive: &mut ZipArchive<R>,
-    report: &mut DetectionReport,
+/// Classifies a normalized (trimmed, ASCII-lowercased) ZIP `mimetype` entry into EPUB or ODF.
+pub(crate) fn classify_mimetype_into<S: DetectionSink>(
+    mime: &str,
+    has_epub_container: bool,
+    sink: &mut S,
 ) -> bool {
-    let mut mimetype_content = None;
-
-    if let Ok(mut entry) = archive.by_name("mimetype") {
-        let mut buf = [0u8; 80];
-        if let Ok(n) = entry.read(&mut buf) {
-            if let Ok(s) = std::str::from_utf8(&buf[..n]) {
-                mimetype_content = Some(s.trim().to_ascii_lowercase());
-            }
-        }
-    }
-
-    let mime = match mimetype_content {
-        Some(m) => m,
-        None => return false,
-    };
-
     if mime == "application/epub+zip" {
-        let has_container = archive.by_name("META-INF/container.xml").is_ok();
-        report.identification = Identification::Format;
-        report.format_id = Some("epub".to_string());
-        report.category = "document".to_string();
-        report.container_id = Some("zip".to_string());
-        report.verification = Verification::Structure;
-        report.inspection = Inspection::Complete;
-        report.recommended_extension = Some("epub".to_string());
-        report.accepted_extensions = vec!["epub".to_string()];
-        report.evidence.push(EvidenceItem::new("epub.mimetype"));
-        if has_container {
-            report.evidence.push(EvidenceItem::new("epub.container"));
+        sink.set_format_confirmed(
+            "epub",
+            "document",
+            Some("zip"),
+            Verification::Structure,
+            Inspection::Complete,
+            "epub",
+            &["epub"],
+        );
+        sink.push_evidence("epub.mimetype");
+        if has_epub_container {
+            sink.push_evidence("epub.container");
         }
         return true;
     }
@@ -66,18 +54,54 @@ pub fn check_epub_or_odf<R: Read + std::io::Seek>(
 
     for &(m, fid, exts) in ODF_TYPES {
         if mime == m {
-            report.identification = Identification::Format;
-            report.format_id = Some(fid.to_string());
-            report.category = "document".to_string();
-            report.container_id = Some("zip".to_string());
-            report.verification = Verification::Structure;
-            report.inspection = Inspection::Complete;
-            report.recommended_extension = Some(fid.to_string());
-            report.accepted_extensions = exts.iter().map(|s| s.to_string()).collect();
-            report.evidence.push(EvidenceItem::new("odf.mimetype"));
+            sink.set_format_confirmed(
+                fid,
+                "document",
+                Some("zip"),
+                Verification::Structure,
+                Inspection::Complete,
+                fid,
+                exts,
+            );
+            sink.push_evidence("odf.mimetype");
             return true;
         }
     }
 
     false
+}
+
+/// Inspects ZIP archive for EPUB (OCF) or OpenDocument (ODF) mimetype specification.
+pub(crate) fn check_epub_or_odf_into<R: Read + std::io::Seek, S: DetectionSink>(
+    archive: &mut ZipArchive<R>,
+    sink: &mut S,
+) -> bool {
+    let mut mimetype_content = None;
+
+    if let Ok(mut entry) = archive.by_name("mimetype") {
+        let mut buf = [0u8; 80];
+        if let Ok(n) = entry.read(&mut buf) {
+            if let Ok(s) = std::str::from_utf8(&buf[..n]) {
+                mimetype_content = Some(s.trim().to_ascii_lowercase());
+            }
+        }
+    }
+
+    let mime = match mimetype_content {
+        Some(m) => m,
+        None => return false,
+    };
+
+    let has_container =
+        mime == "application/epub+zip" && archive.by_name("META-INF/container.xml").is_ok();
+    classify_mimetype_into(&mime, has_container, sink)
+}
+
+/// Inspects ZIP archive for EPUB (OCF) or OpenDocument (ODF) mimetype specification.
+#[cfg(feature = "report")]
+pub fn check_epub_or_odf<R: Read + std::io::Seek>(
+    archive: &mut ZipArchive<R>,
+    report: &mut DetectionReport,
+) -> bool {
+    check_epub_or_odf_into(archive, report)
 }

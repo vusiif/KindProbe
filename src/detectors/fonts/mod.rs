@@ -1,9 +1,15 @@
 pub mod ttf_otf;
 pub mod woff;
 
-use crate::model::{DetectionCore, DetectionReport};
-use ttf_otf::{probe_ttf_otf, probe_ttf_otf_core, TtfOtfMatch};
-use woff::{probe_woff, probe_woff_core, WoffMatch};
+use crate::model::DetectionCore;
+#[cfg(feature = "report")]
+use crate::model::DetectionReport;
+#[cfg(feature = "report")]
+use ttf_otf::{probe_ttf_otf, TtfOtfMatch};
+use ttf_otf::probe_ttf_otf_core;
+#[cfg(feature = "report")]
+use woff::{probe_woff, WoffMatch};
+use woff::probe_woff_core;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FontMatchCore {
@@ -12,6 +18,7 @@ pub enum FontMatchCore {
     None,
 }
 
+#[cfg(feature = "report")]
 pub enum FontMatch {
     Confirmed(Box<DetectionReport>),
     Truncated(String),
@@ -43,6 +50,7 @@ pub fn probe_font_signatures_core(header: &[u8]) -> FontMatchCore {
 }
 
 /// Probes font signatures (TTF, OTF, WOFF, WOFF2).
+#[cfg(feature = "report")]
 pub fn probe_font_signatures(header: &[u8]) -> FontMatch {
     // 1. TTF / OTF
     match probe_ttf_otf(header) {

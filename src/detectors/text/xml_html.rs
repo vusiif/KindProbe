@@ -1,6 +1,6 @@
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, Identification, Inspection, Verification};
+#[cfg(feature = "report")]
+use crate::model::{DetectionReport, ExtensionStatus};
 
 /// Probes whether the text represents an XML or HTML document, returning zero-allocation DetectionCore.
 pub fn probe_xml_or_html_core(text: &str) -> Option<DetectionCore> {
@@ -461,6 +461,7 @@ fn has_generic_xml_tag_structure(trimmed: &str) -> bool {
 }
 
 /// Probes whether the text represents an XML or HTML document and specialized dialects.
+#[cfg(feature = "report")]
 pub fn probe_xml_or_html(text: &str) -> Option<DetectionReport> {
     probe_xml_or_html_core(text)
         .map(|core| core.to_report(Default::default(), ExtensionStatus::Undetermined))

@@ -1,5 +1,7 @@
 use super::types::{SignatureRule, ValidationStatus};
-use crate::model::{DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection};
+use crate::model::{DetectionCore, Identification, Inspection};
+#[cfg(feature = "report")]
+use crate::model::{DetectionReport, ExtensionStatus};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RuleMatchCore {
@@ -8,6 +10,7 @@ pub enum RuleMatchCore {
     None,
 }
 
+#[cfg(feature = "report")]
 pub enum RuleMatch {
     Confirmed(Box<DetectionReport>),
     Truncated(String),
@@ -129,6 +132,7 @@ pub fn evaluate_single_rule_core(header: &[u8], rule: &SignatureRule) -> RuleMat
 }
 
 #[inline]
+#[cfg(feature = "report")]
 pub fn evaluate_single_rule(header: &[u8], rule: &SignatureRule) -> RuleMatch {
     match evaluate_single_rule_core(header, rule) {
         RuleMatchCore::Confirmed(core) => RuleMatch::Confirmed(Box::new(
@@ -157,6 +161,7 @@ pub fn evaluate_rules_core(header: &[u8], rules: &[SignatureRule]) -> RuleMatchC
         .unwrap_or(RuleMatchCore::None)
 }
 
+#[cfg(feature = "report")]
 pub fn evaluate_rules(header: &[u8], rules: &[SignatureRule]) -> RuleMatch {
     let mut truncated_candidate: Option<String> = None;
     for rule in rules {

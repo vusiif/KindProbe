@@ -1,9 +1,10 @@
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, Identification, Inspection, Verification};
+#[cfg(feature = "report")]
+use crate::model::{DetectionReport, ExtensionStatus};
 
 pub const QCOW_MAGIC: &[u8] = &[0x51, 0x46, 0x49, 0xFB]; // "QFI\xFB"
 
+#[cfg(feature = "report")]
 pub enum QcowMatch {
     Confirmed(Box<DetectionReport>),
     Truncated(String),
@@ -53,6 +54,7 @@ pub fn probe_qcow_core(header: &[u8]) -> Option<DetectionCore> {
 }
 
 /// Probes QEMU Copy-On-Write (QCOW / QCOW2) disk image format.
+#[cfg(feature = "report")]
 pub fn probe_qcow(header: &[u8]) -> QcowMatch {
     if header.len() < 4 {
         if !header.is_empty() && header.starts_with(b"QF") {

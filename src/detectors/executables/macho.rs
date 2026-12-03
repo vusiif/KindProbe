@@ -1,8 +1,8 @@
-use crate::model::{
-    DetectionCore, DetectionReport, EvidenceItem, ExtensionStatus, Identification, Inspection,
-    Verification,
-};
+use crate::model::{DetectionCore, Identification, Inspection, Verification};
+#[cfg(feature = "report")]
+use crate::model::{DetectionReport, EvidenceItem, ExtensionStatus};
 
+#[cfg(feature = "report")]
 pub enum MachoMatch {
     Confirmed(Box<DetectionReport>),
     Truncated(String),
@@ -103,6 +103,7 @@ pub fn probe_macho_core(header: &[u8]) -> Option<DetectionCore> {
 }
 
 /// Probes Mach-O binary format (macOS / iOS / Darwin) and Java class disambiguation.
+#[cfg(feature = "report")]
 pub fn probe_macho(header: &[u8]) -> MachoMatch {
     if header.len() < 4 {
         return if header.len() >= 2
@@ -167,6 +168,7 @@ pub fn probe_macho(header: &[u8]) -> MachoMatch {
     MachoMatch::None
 }
 
+#[cfg(feature = "report")]
 fn match_macho_cputype(cputype: u32) -> Option<EvidenceItem> {
     const ARCHES: &[(u32, &str, &str)] = &[
         (
@@ -206,6 +208,7 @@ fn match_macho_cputype(cputype: u32) -> Option<EvidenceItem> {
         .map(|(_, k, d)| EvidenceItem::with_desc(*k, *d))
 }
 
+#[cfg(feature = "report")]
 fn build_macho_report(
     fmt: &str,
     ext: &str,

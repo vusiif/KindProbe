@@ -1,4 +1,6 @@
+use super::opc::XmlWarning;
 use super::schemas::OoxmlFormatKind;
+#[cfg(feature = "report")]
 use crate::model::WarningItem;
 use quick_xml::events::Event;
 use quick_xml::reader::NsReader;
@@ -14,11 +16,11 @@ pub enum MainPartXmlOutcome {
 
 /// Verifies that the main document/workbook/presentation part XML has a valid
 /// root element corresponding to the expected OOXML format kind and adheres to max_depth.
-pub fn verify_main_part_xml<R: BufRead>(
+pub(crate) fn verify_main_part_xml_core<R: BufRead>(
     reader: R,
     expected_kind: OoxmlFormatKind,
     max_depth: usize,
-) -> Result<MainPartXmlOutcome, WarningItem> {
+) -> Result<MainPartXmlOutcome, XmlWarning> {
     let mut reader = NsReader::from_reader(reader);
     reader.config_mut().trim_text(false);
     reader.config_mut().check_comments = false;
@@ -92,7 +94,7 @@ pub fn verify_main_part_xml<R: BufRead>(
             }
             Ok((_, Event::Eof)) => break,
             Err(e) => {
-                return Err(WarningItem::new(
+                return Err(XmlWarning::new(
                     "ooxml.main_part_xml_error",
                     format!("XML error parsing main part: {}", e),
                 ));
@@ -130,4 +132,14 @@ pub fn verify_main_part_xml<R: BufRead>(
     }
 
     Ok(MainPartXmlOutcome::Valid(expected_kind))
+}
+
+#[cfg(feature = "report")]
+pub fn verify_main_part_xml<R: BufRead>(
+    reader: R,
+    expected_kind: OoxmlFormatKind,
+    max_depth: usize,
+) -> Result<MainPartXmlOutcome, WarningItem> {
+    verify_main_part_xml_core(reader, expected_kind, max_depth)
+        .map_err(|w| WarningItem::new(w.code, w.message))
 }

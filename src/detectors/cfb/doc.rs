@@ -3,53 +3,47 @@ use std::io::Read;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::model::{
-    DetectError, DetectionReport, EvidenceItem, Identification, Inspection, Verification,
-    WarningItem,
-};
+use crate::detectors::DetectionSink;
+#[cfg(feature = "report")]
+use crate::model::DetectionReport;
+use crate::model::{DetectError, Inspection, Verification};
 
 pub const FIB_WIDENT_WORD97: u16 = 0xA5EC;
 pub const FIB_NFIB_WORD97_MIN: u16 = 0x00C1;
 
-/// Verifies MS-DOC WordDocument stream and corresponding 0Table/1Table stream.
-pub fn verify_cfb_doc<R: Read + std::io::Seek>(
+/// Verifies MS-DOC WordDocument stream and corresponding 0Table/1Table stream into a DetectionSink.
+pub(crate) fn verify_cfb_doc_into<R: Read + std::io::Seek, S: DetectionSink>(
     comp: &mut CompoundFile<R>,
     stream_path: &Path,
     word_stream_len: u64,
     table_0_path: Option<&Path>,
     table_1_path: Option<&Path>,
     budget_handle: &AtomicBool,
-    report: &mut DetectionReport,
+    sink: &mut S,
 ) -> Result<bool, DetectError> {
     if word_stream_len < 32 {
-        report.warnings.push(WarningItem::new(
-            "cfb.invalid_word_fib",
+        sink.push_warning("cfb.invalid_word_fib", || {
             format!(
                 "WordDocument stream size ({}) is smaller than FibBase header (32 bytes)",
                 word_stream_len
-            ),
-        ));
+            )
+        });
         return Ok(false);
     }
 
-    report
-        .evidence
-        .push(EvidenceItem::new("cfb.word_document_stream"));
+    sink.push_evidence("cfb.word_document_stream");
 
     let mut stream = match comp.open_stream(stream_path) {
         Ok(s) => s,
         Err(e) => {
             if budget_handle.load(Ordering::Relaxed) {
-                report.inspection = Inspection::Limited;
-                report.warnings.push(WarningItem::new(
-                    "budget.source_read_exceeded",
-                    "Total source read budget exceeded during detection",
-                ));
+                sink.set_inspection(Inspection::Limited);
+                sink.push_warning("budget.source_read_exceeded", || {
+                    "Total source read budget exceeded during detection".to_string()
+                });
                 return Ok(false);
             }
-            report
-                .warnings
-                .push(WarningItem::new("cfb.stream_open_error", e.to_string()));
+            sink.push_warning("cfb.stream_open_error", || e.to_string());
             return Ok(false);
         }
     };
@@ -59,25 +53,21 @@ pub fn verify_cfb_doc<R: Read + std::io::Seek>(
         Ok(n) => n,
         Err(e) => {
             if budget_handle.load(Ordering::Relaxed) {
-                report.inspection = Inspection::Limited;
-                report.warnings.push(WarningItem::new(
-                    "budget.source_read_exceeded",
-                    "Total source read budget exceeded during detection",
-                ));
+                sink.set_inspection(Inspection::Limited);
+                sink.push_warning("budget.source_read_exceeded", || {
+                    "Total source read budget exceeded during detection".to_string()
+                });
                 return Ok(false);
             }
-            report
-                .warnings
-                .push(WarningItem::new("cfb.stream_read_error", e.to_string()));
+            sink.push_warning("cfb.stream_read_error", || e.to_string());
             return Ok(false);
         }
     };
 
     if bytes_read < 32 {
-        report.warnings.push(WarningItem::new(
-            "cfb.invalid_word_fib",
-            "Could not read complete 32-byte FibBase header",
-        ));
+        sink.push_warning("cfb.invalid_word_fib", || {
+            "Could not read complete 32-byte FibBase header".to_string()
+        });
         return Ok(false);
     }
 
@@ -85,24 +75,22 @@ pub fn verify_cfb_doc<R: Read + std::io::Seek>(
     let n_fib = u16::from_le_bytes([fib_header[2], fib_header[3]]);
 
     if w_ident != FIB_WIDENT_WORD97 {
-        report.warnings.push(WarningItem::new(
-            "cfb.invalid_word_fib",
+        sink.push_warning("cfb.invalid_word_fib", || {
             format!(
                 "Invalid FibBase wIdent: 0x{:04X} (expected 0xA5EC)",
                 w_ident
-            ),
-        ));
+            )
+        });
         return Ok(false);
     }
 
     if !(FIB_NFIB_WORD97_MIN..=0x0112).contains(&n_fib) {
-        report.warnings.push(WarningItem::new(
-            "cfb.unsupported_word_version",
+        sink.push_warning("cfb.unsupported_word_version", || {
             format!(
                 "Unsupported nFib version: 0x{:04X} (expected Word 97..2007: 0x00C1..=0x0112)",
                 n_fib
-            ),
-        ));
+            )
+        });
         return Ok(false);
     }
 
@@ -110,10 +98,9 @@ pub fn verify_cfb_doc<R: Read + std::io::Seek>(
     let flags = u16::from_le_bytes([fib_header[10], fib_header[11]]);
     let is_encrypted = (flags & (1 << 8)) != 0;
     if is_encrypted {
-        report.warnings.push(WarningItem::new(
-            "cfb.document_encrypted",
-            "Word document stream indicates password protection / encryption",
-        ));
+        sink.push_warning("cfb.document_encrypted", || {
+            "Word document stream indicates password protection / encryption".to_string()
+        });
     }
 
     // Verify required table stream indicated by fWhichTblStm (bit 9)
@@ -144,13 +131,12 @@ pub fn verify_cfb_doc<R: Read + std::io::Seek>(
                 &fallback_path
             }
             None => {
-                report.warnings.push(WarningItem::new(
-                    "cfb.table_stream_missing",
+                sink.push_warning("cfb.table_stream_missing", || {
                     format!(
                         "Required table stream '{}' indicated by fWhichTblStm is missing",
                         required_table_name
-                    ),
-                ));
+                    )
+                });
                 return Ok(false);
             }
         }
@@ -162,53 +148,72 @@ pub fn verify_cfb_doc<R: Read + std::io::Seek>(
             let mut probe_buf = [0u8; 1];
             if let Err(e) = t_stream.read(&mut probe_buf) {
                 if budget_handle.load(Ordering::Relaxed) {
-                    report.inspection = Inspection::Limited;
-                    report.warnings.push(WarningItem::new(
-                        "budget.source_read_exceeded",
-                        "Total source read budget exceeded during detection",
-                    ));
+                    sink.set_inspection(Inspection::Limited);
+                    sink.push_warning("budget.source_read_exceeded", || {
+                        "Total source read budget exceeded during detection".to_string()
+                    });
                     return Ok(false);
                 }
-                report.warnings.push(WarningItem::new(
-                    "cfb.table_stream_read_error",
+                sink.push_warning("cfb.table_stream_read_error", || {
                     format!(
                         "Failed to read required table stream '{}': {}",
                         required_table_name, e
-                    ),
-                ));
+                    )
+                });
                 return Ok(false);
             }
         }
         Err(e) => {
             if budget_handle.load(Ordering::Relaxed) {
-                report.inspection = Inspection::Limited;
-                report.warnings.push(WarningItem::new(
-                    "budget.source_read_exceeded",
-                    "Total source read budget exceeded during detection",
-                ));
+                sink.set_inspection(Inspection::Limited);
+                sink.push_warning("budget.source_read_exceeded", || {
+                    "Total source read budget exceeded during detection".to_string()
+                });
                 return Ok(false);
             }
-            report.warnings.push(WarningItem::new(
-                "cfb.table_stream_open_error",
+            sink.push_warning("cfb.table_stream_open_error", || {
                 format!(
                     "Failed to open required table stream '{}': {}",
                     required_table_name, e
-                ),
-            ));
+                )
+            });
             return Ok(false);
         }
     }
 
     // Confirmed Word 97+ DOC!
-    report.identification = Identification::Format;
-    report.format_id = Some("doc".to_string());
-    report.category = "document".to_string();
-    report.container_id = Some("cfb".to_string());
-    report.verification = Verification::Structure;
-    report.inspection = Inspection::Complete;
-    report.recommended_extension = Some("doc".to_string());
-    report.accepted_extensions = vec!["doc".to_string(), "dot".to_string()];
-    report.evidence.push(EvidenceItem::new("cfb.fib_word97"));
+    sink.set_format_confirmed(
+        "doc",
+        "document",
+        Some("cfb"),
+        Verification::Structure,
+        Inspection::Complete,
+        "doc",
+        &["doc", "dot"],
+    );
+    sink.push_evidence("cfb.fib_word97");
 
     Ok(true)
+}
+
+/// Verifies MS-DOC WordDocument stream and corresponding 0Table/1Table stream.
+#[cfg(feature = "report")]
+pub fn verify_cfb_doc<R: Read + std::io::Seek>(
+    comp: &mut CompoundFile<R>,
+    stream_path: &Path,
+    word_stream_len: u64,
+    table_0_path: Option<&Path>,
+    table_1_path: Option<&Path>,
+    budget_handle: &AtomicBool,
+    report: &mut DetectionReport,
+) -> Result<bool, DetectError> {
+    verify_cfb_doc_into(
+        comp,
+        stream_path,
+        word_stream_len,
+        table_0_path,
+        table_1_path,
+        budget_handle,
+        report,
+    )
 }

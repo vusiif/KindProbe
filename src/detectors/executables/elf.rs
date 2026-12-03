@@ -1,10 +1,10 @@
-use crate::model::{
-    DetectionCore, DetectionReport, EvidenceItem, ExtensionStatus, Identification, Inspection,
-    Verification,
-};
+use crate::model::{DetectionCore, Identification, Inspection, Verification};
+#[cfg(feature = "report")]
+use crate::model::{DetectionReport, EvidenceItem, ExtensionStatus};
 
 pub const ELF_MAGIC: &[u8] = &[0x7F, 0x45, 0x4C, 0x46];
 
+#[cfg(feature = "report")]
 pub enum ElfMatch {
     Confirmed(Box<DetectionReport>),
     Truncated(String),
@@ -32,6 +32,7 @@ pub fn make_elf_core(verification: Verification, rec_ext: &'static str) -> Detec
     }
 }
 
+#[cfg_attr(not(feature = "report"), allow(dead_code))]
 struct ElfMeta {
     verification: Verification,
     rec_ext: &'static str,
@@ -89,6 +90,7 @@ pub fn probe_elf_core(header: &[u8]) -> Option<DetectionCore> {
 }
 
 /// Probes ELF header (Executable and Linkable Format) and target CPU architectures.
+#[cfg(feature = "report")]
 pub fn probe_elf(header: &[u8]) -> ElfMatch {
     if header.len() < 4 {
         return if !header.is_empty() && header.starts_with(&[0x7F, 0x45]) {
@@ -155,6 +157,7 @@ pub fn probe_elf(header: &[u8]) -> ElfMatch {
     }))
 }
 
+#[cfg(feature = "report")]
 fn match_elf_machine(machine: u16) -> Option<EvidenceItem> {
     const ARCHES: &[(u16, &str, &str)] = &[
         (

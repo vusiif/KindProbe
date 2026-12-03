@@ -1,7 +1,11 @@
 pub mod mobi;
 
-use crate::model::{DetectionCore, DetectionReport};
-use mobi::{probe_mobi, probe_mobi_core, MobiMatch};
+use crate::model::DetectionCore;
+#[cfg(feature = "report")]
+use crate::model::DetectionReport;
+#[cfg(feature = "report")]
+use mobi::{probe_mobi, MobiMatch};
+use mobi::probe_mobi_core;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EbookMatchCore {
@@ -10,6 +14,7 @@ pub enum EbookMatchCore {
     None,
 }
 
+#[cfg(feature = "report")]
 pub enum EbookMatch {
     Confirmed(Box<DetectionReport>),
     Truncated(String),
@@ -28,6 +33,7 @@ pub fn probe_ebook_signatures_core(header: &[u8]) -> EbookMatchCore {
 }
 
 /// Probes standalone e-book format signatures (MOBI, PalmDOC).
+#[cfg(feature = "report")]
 pub fn probe_ebook_signatures(header: &[u8]) -> EbookMatch {
     match probe_mobi(header) {
         MobiMatch::Confirmed(rep) => EbookMatch::Confirmed(rep),

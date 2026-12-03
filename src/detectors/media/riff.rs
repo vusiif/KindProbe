@@ -1,7 +1,6 @@
-use crate::model::{
-    DetectionCore, DetectionReport, EvidenceItem, ExtensionStatus, Identification, Inspection,
-    Verification,
-};
+use crate::model::{DetectionCore, Identification, Inspection, Verification};
+#[cfg(feature = "report")]
+use crate::model::{DetectionReport, EvidenceItem, ExtensionStatus};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RiffMatchCore {
@@ -10,6 +9,7 @@ pub enum RiffMatchCore {
     None,
 }
 
+#[cfg(feature = "report")]
 pub enum RiffMatch {
     Confirmed(Box<DetectionReport>),
     Truncated(String),
@@ -170,6 +170,7 @@ pub fn probe_riff_core(header: &[u8]) -> RiffMatchCore {
 }
 
 /// Probes RIFF container and parses WAVE / WEBP / AVI subtypes.
+#[cfg(feature = "report")]
 pub fn probe_riff(header: &[u8]) -> RiffMatch {
     if header.len() < 4 {
         if header.len() >= 2 && header.starts_with(b"RI") {

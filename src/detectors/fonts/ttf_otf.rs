@@ -1,7 +1,8 @@
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, Identification, Inspection, Verification};
+#[cfg(feature = "report")]
+use crate::model::{DetectionReport, ExtensionStatus};
 
+#[cfg(feature = "report")]
 pub enum TtfOtfMatch {
     Confirmed(Box<DetectionReport>),
     Truncated(String),
@@ -70,6 +71,7 @@ pub fn probe_ttf_otf_core(header: &[u8]) -> Option<DetectionCore> {
 }
 
 /// Probes TrueType (TTF) and OpenType (OTF) font signatures.
+#[cfg(feature = "report")]
 pub fn probe_ttf_otf(header: &[u8]) -> TtfOtfMatch {
     if header.len() < 4 {
         if !header.is_empty() && (header.starts_with(&[0x00, 0x01]) || header.starts_with(b"OT")) {

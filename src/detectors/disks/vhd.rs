@@ -1,10 +1,11 @@
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, Identification, Inspection, Verification};
+#[cfg(feature = "report")]
+use crate::model::{DetectionReport, ExtensionStatus};
 
 pub const VHDX_MAGIC: &[u8] = b"vhdxfile";
 pub const VHD_MAGIC: &[u8] = b"conectix";
 
+#[cfg(feature = "report")]
 pub enum VhdMatch {
     Confirmed(Box<DetectionReport>),
     Truncated(String),
@@ -56,6 +57,7 @@ pub fn probe_vhd_core(header: &[u8]) -> Option<DetectionCore> {
 }
 
 /// Probes Microsoft Virtual Hard Disk (VHD & VHDX) formats.
+#[cfg(feature = "report")]
 pub fn probe_vhd(header: &[u8]) -> VhdMatch {
     if header.len() < 8 {
         if !header.is_empty() && (header.starts_with(b"vhdx") || header.starts_with(b"cone")) {

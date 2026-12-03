@@ -1,7 +1,6 @@
-use crate::model::{
-    DetectionCore, DetectionReport, EvidenceItem, ExtensionStatus, Identification, Inspection,
-    Verification,
-};
+use crate::model::{DetectionCore, Identification, Inspection, Verification};
+#[cfg(feature = "report")]
+use crate::model::{DetectionReport, EvidenceItem, ExtensionStatus};
 
 pub const RAR4_SIGNATURE: &[u8] = &[0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00];
 pub const RAR5_SIGNATURE: &[u8] = &[0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00];
@@ -84,6 +83,7 @@ pub fn make_rar5_core() -> DetectionCore {
     }
 }
 
+#[cfg(feature = "report")]
 pub fn make_rar4_report(has_main_header: bool) -> DetectionReport {
     DetectionReport {
         schema_version: 1,
@@ -114,6 +114,7 @@ pub fn make_rar4_report(has_main_header: bool) -> DetectionReport {
     }
 }
 
+#[cfg(feature = "report")]
 pub fn make_rar5_report() -> DetectionReport {
     DetectionReport {
         schema_version: 1,

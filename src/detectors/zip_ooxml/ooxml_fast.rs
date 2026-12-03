@@ -2,22 +2,24 @@ use std::io::{Read, Seek, SeekFrom};
 use zip::ZipArchive;
 
 use crate::budget::{BudgetReader, DetectOptions};
-use crate::model::{DetectError, DetectionReport, EvidenceItem, Inspection, WarningItem};
+use crate::detectors::DetectionSink;
+use crate::model::{DetectError, Inspection};
 
 use super::cd_check::ZipCdPreCheckResult;
 use super::direct_reader::{
     stream_direct_xml_bounded, stream_zip_xml_bounded, DirectEntryOutcome, XmlPartSpec,
 };
 use super::finalize_ooxml_outcome;
-use super::opc::{parse_content_types, parse_package_relationships, resolve_target_path};
+use super::opc::{parse_content_types_core, parse_package_relationships_core, resolve_target_path};
 use super::schemas::{self, classify_ooxml_content_type};
-use super::xml::verify_main_part_xml;
+use super::xml::verify_main_part_xml_core;
+use super::ZipSink;
 
-pub(super) fn try_detect_ooxml_from_cd_cache<R: Read + Seek>(
+pub(super) fn try_detect_ooxml_from_cd_cache<R: Read + Seek, S: DetectionSink>(
     reader: &mut BudgetReader<R>,
     cd_check: &ZipCdPreCheckResult,
     options: &DetectOptions,
-    report: &mut DetectionReport,
+    zip_sink: &mut ZipSink<'_, S>,
 ) -> Result<Option<()>, DetectError> {
     if cd_check.is_zip64 || cd_check.has_mimetype || !cd_check.has_content_types {
         return Ok(None);
@@ -25,14 +27,11 @@ pub(super) fn try_detect_ooxml_from_cd_cache<R: Read + Seek>(
 
     // If _rels/.rels is absent from the verified Central Directory, no need to reopen ZipArchive.
     if !cd_check.has_rels {
-        report.stats.entries_inspected = cd_check.cd_total_entries;
-        report
-            .evidence
-            .push(EvidenceItem::new("zip.central_directory"));
-        report.warnings.push(WarningItem::new(
-            "ooxml.required_relationship_missing",
-            "Cannot open _rels/.rels entry in package",
-        ));
+        zip_sink.sink.set_entries_inspected(cd_check.cd_total_entries);
+        zip_sink.sink.push_evidence("zip.central_directory");
+        zip_sink.sink.push_warning("ooxml.required_relationship_missing", || {
+            "Cannot open _rels/.rels entry in package".to_string()
+        });
         return Ok(Some(()));
     }
 
@@ -50,43 +49,37 @@ pub(super) fn try_detect_ooxml_from_cd_cache<R: Read + Seek>(
         cd_check.cd_offset,
         "Decompressed size of _rels/.rels exceeded single XML limit",
         options,
-        report,
-        |r| parse_package_relationships(r),
+        zip_sink,
+        |r| parse_package_relationships_core(r),
     )? {
         DirectEntryOutcome::Fallback => return Ok(None),
         DirectEntryOutcome::Done(res) => res,
     };
 
-    report.stats.entries_inspected = cd_check.cd_total_entries;
-    report
-        .evidence
-        .push(EvidenceItem::new("zip.central_directory"));
+    zip_sink.sink.set_entries_inspected(cd_check.cd_total_entries);
+    zip_sink.sink.push_evidence("zip.central_directory");
 
     let Some(parsed_rel) = rels_parsed else {
         return Ok(Some(()));
     };
     let Some(main_rel_target) = parsed_rel else {
-        report.warnings.push(WarningItem::new(
-            "ooxml.required_relationship_missing",
-            "No officeDocument core relationship found in _rels/.rels",
-        ));
+        zip_sink.sink.push_warning("ooxml.required_relationship_missing", || {
+            "No officeDocument core relationship found in _rels/.rels".to_string()
+        });
         return Ok(Some(()));
     };
 
-    report
-        .evidence
-        .push(EvidenceItem::new("ooxml.package_relationships"));
+    zip_sink.sink.push_evidence("ooxml.package_relationships");
 
     let normalized_target = match resolve_target_path("", &main_rel_target) {
         Some(t) => t,
         None => {
-            report.warnings.push(WarningItem::new(
-                "ooxml.invalid_target_path",
+            zip_sink.sink.push_warning("ooxml.invalid_target_path", || {
                 format!(
                     "Relationship target path '{}' resolves outside package root",
                     main_rel_target
-                ),
-            ));
+                )
+            });
             return Ok(Some(()));
         }
     };
@@ -97,8 +90,8 @@ pub(super) fn try_detect_ooxml_from_cd_cache<R: Read + Seek>(
         cd_check.cd_offset,
         "Decompressed size of [Content_Types].xml exceeded single XML limit",
         options,
-        report,
-        |r| parse_content_types(r, &normalized_target),
+        zip_sink,
+        |r| parse_content_types_core(r, &normalized_target),
     )? {
         DirectEntryOutcome::Fallback => {
             return open_zip_archive_and_finish_main(
@@ -106,7 +99,7 @@ pub(super) fn try_detect_ooxml_from_cd_cache<R: Read + Seek>(
                 &normalized_target,
                 None,
                 options,
-                report,
+                zip_sink,
             )
             .map(Some);
         }
@@ -117,30 +110,26 @@ pub(super) fn try_detect_ooxml_from_cd_cache<R: Read + Seek>(
         return Ok(Some(()));
     };
     let Some(content_type) = parsed_ct else {
-        report.warnings.push(WarningItem::new(
-            "ooxml.content_type_not_found",
+        zip_sink.sink.push_warning("ooxml.content_type_not_found", || {
             format!(
                 "No ContentType entry found for part '/{}'",
                 normalized_target
-            ),
-        ));
+            )
+        });
         return Ok(Some(()));
     };
 
-    report
-        .evidence
-        .push(EvidenceItem::new("ooxml.content_types"));
+    zip_sink.sink.push_evidence("ooxml.content_types");
 
     let format_kind = match classify_ooxml_content_type(&content_type) {
         Some(k) => k,
         None => {
-            report.warnings.push(WarningItem::new(
-                "ooxml.unsupported_content_type",
+            zip_sink.sink.push_warning("ooxml.unsupported_content_type", || {
                 format!(
                     "Package target has unsupported OOXML content type: {}",
                     content_type
-                ),
-            ));
+                )
+            });
             return Ok(Some(()));
         }
     };
@@ -156,11 +145,11 @@ pub(super) fn try_detect_ooxml_from_cd_cache<R: Read + Seek>(
             cd_check.cd_offset,
             "Decompressed size of main part exceeded single XML limit",
             options,
-            report,
-            |r| verify_main_part_xml(r, format_kind, options.max_xml_depth),
+            zip_sink,
+            |r| verify_main_part_xml_core(r, format_kind, options.max_xml_depth),
         )? {
             if let Some(outcome) = outcome_opt {
-                finalize_ooxml_outcome(outcome, options, report);
+                finalize_ooxml_outcome(outcome, options, zip_sink.sink);
             }
             return Ok(Some(()));
         }
@@ -168,10 +157,9 @@ pub(super) fn try_detect_ooxml_from_cd_cache<R: Read + Seek>(
         && normalized_target.len() > 4
         && normalized_target.as_bytes()[normalized_target.len() - 4..].eq_ignore_ascii_case(b".xml")
     {
-        report.warnings.push(WarningItem::new(
-            "ooxml.main_part_missing",
-            "Failed to open main document part in package",
-        ));
+        zip_sink.sink.push_warning("ooxml.main_part_missing", || {
+            "Failed to open main document part in package".to_string()
+        });
         return Ok(Some(()));
     }
 
@@ -180,25 +168,24 @@ pub(super) fn try_detect_ooxml_from_cd_cache<R: Read + Seek>(
         &normalized_target,
         Some(format_kind),
         options,
-        report,
+        zip_sink,
     )
     .map(Some)
 }
 
-fn open_zip_archive_and_finish_main<R: Read + Seek>(
+fn open_zip_archive_and_finish_main<R: Read + Seek, S: DetectionSink>(
     reader: &mut BudgetReader<R>,
     normalized_target: &str,
     format_kind: Option<schemas::OoxmlFormatKind>,
     options: &DetectOptions,
-    report: &mut DetectionReport,
+    zip_sink: &mut ZipSink<'_, S>,
 ) -> Result<(), DetectError> {
     if let Err(e) = reader.seek(SeekFrom::Start(0)) {
         if reader.is_budget_exceeded() {
-            report.inspection = Inspection::Limited;
-            report.warnings.push(WarningItem::new(
-                "budget.source_read_exceeded",
-                "Total source read budget exceeded during detection",
-            ));
+            zip_sink.sink.set_inspection(Inspection::Limited);
+            zip_sink.sink.push_warning("budget.source_read_exceeded", || {
+                "Total source read budget exceeded during detection".to_string()
+            });
             return Ok(());
         }
         return Err(DetectError::Io(e));
@@ -206,11 +193,10 @@ fn open_zip_archive_and_finish_main<R: Read + Seek>(
     let mut archive = match ZipArchive::new(&mut *reader) {
         Ok(a) => a,
         Err(e) => {
-            report.inspection = Inspection::Limited;
-            report.warnings.push(WarningItem::new(
-                "zip.truncated_or_corrupted",
-                format!("Failed to parse ZIP archive: {}", e),
-            ));
+            zip_sink.sink.set_inspection(Inspection::Limited);
+            zip_sink.sink.push_warning("zip.truncated_or_corrupted", || {
+                format!("Failed to parse ZIP archive: {}", e)
+            });
             return Ok(());
         }
     };
@@ -225,25 +211,22 @@ fn open_zip_archive_and_finish_main<R: Read + Seek>(
                 xml_limit_msg: "Decompressed size of [Content_Types].xml exceeded single XML limit",
             };
             let Some(Some(content_type)) =
-                stream_zip_xml_bounded(&mut archive, &ct_spec, options, report, |r| {
-                    parse_content_types(r, normalized_target)
+                stream_zip_xml_bounded(&mut archive, &ct_spec, options, zip_sink, |r| {
+                    parse_content_types_core(r, normalized_target)
                 })
             else {
                 return Ok(());
             };
-            report
-                .evidence
-                .push(EvidenceItem::new("ooxml.content_types"));
+            zip_sink.sink.push_evidence("ooxml.content_types");
             match classify_ooxml_content_type(&content_type) {
                 Some(k) => k,
                 None => {
-                    report.warnings.push(WarningItem::new(
-                        "ooxml.unsupported_content_type",
+                    zip_sink.sink.push_warning("ooxml.unsupported_content_type", || {
                         format!(
                             "Package target has unsupported OOXML content type: {}",
                             content_type
-                        ),
-                    ));
+                        )
+                    });
                     return Ok(());
                 }
             }
@@ -256,10 +239,10 @@ fn open_zip_archive_and_finish_main<R: Read + Seek>(
         missing_msg: "Failed to open main document part in package",
         xml_limit_msg: "Decompressed size of main part exceeded single XML limit",
     };
-    if let Some(outcome) = stream_zip_xml_bounded(&mut archive, &main_spec, options, report, |r| {
-        verify_main_part_xml(r, format_kind, options.max_xml_depth)
+    if let Some(outcome) = stream_zip_xml_bounded(&mut archive, &main_spec, options, zip_sink, |r| {
+        verify_main_part_xml_core(r, format_kind, options.max_xml_depth)
     }) {
-        finalize_ooxml_outcome(outcome, options, report);
+        finalize_ooxml_outcome(outcome, options, zip_sink.sink);
     }
     Ok(())
 }

@@ -1,14 +1,25 @@
 pub mod elf;
 pub mod macho;
 pub mod pe;
+#[cfg(feature = "report")]
 pub mod pe_meta;
 pub mod wasm;
 
-use crate::model::{DetectionCore, DetectionReport};
-use elf::{probe_elf, probe_elf_core, ElfMatch};
-use macho::{probe_macho, probe_macho_core, MachoMatch};
-use pe::{probe_pe, probe_pe_core, PeMatch};
-use wasm::{probe_wasm, probe_wasm_core, WasmMatch};
+use crate::model::DetectionCore;
+#[cfg(feature = "report")]
+use crate::model::DetectionReport;
+#[cfg(feature = "report")]
+use elf::{probe_elf, ElfMatch};
+use elf::probe_elf_core;
+#[cfg(feature = "report")]
+use macho::{probe_macho, MachoMatch};
+use macho::probe_macho_core;
+#[cfg(feature = "report")]
+use pe::{probe_pe, PeMatch};
+use pe::probe_pe_core;
+#[cfg(feature = "report")]
+use wasm::{probe_wasm, WasmMatch};
+use wasm::probe_wasm_core;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExecutableMatchCore {
@@ -17,6 +28,7 @@ pub enum ExecutableMatchCore {
     None,
 }
 
+#[cfg(feature = "report")]
 pub enum ExecutableMatch {
     Confirmed(Box<DetectionReport>),
     Truncated(String),
@@ -64,6 +76,7 @@ pub fn probe_executable_signatures_core(header: &[u8]) -> ExecutableMatchCore {
 }
 
 /// Probes executable and system binary signatures (ELF, PE, WASM, Mach-O).
+#[cfg(feature = "report")]
 pub fn probe_executable_signatures(header: &[u8]) -> ExecutableMatch {
     // 1. ELF (Linux / BSD)
     match probe_elf(header) {

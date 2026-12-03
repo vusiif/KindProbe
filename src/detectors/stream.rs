@@ -1,20 +1,31 @@
 use std::io::{Read, Seek, SeekFrom};
 
-use super::cfb::{detect_cfb, CFB_MAGIC};
+#[cfg(feature = "report")]
+use super::cfb::detect_cfb;
+use super::cfb::{detect_cfb_core, CFB_MAGIC};
+#[cfg(feature = "full-detectors")]
 use super::dmg::{probe_dmg_header_at_exact_eof, probe_dmg_stream_core};
-use super::fast_path::{probe_fast_path, probe_fast_path_core, FastPathCoreOutcome};
-use super::signatures::{
-    probe_signatures, probe_signatures_core, SignatureMatch, SignatureMatchCore,
-};
+#[cfg(feature = "report")]
+use super::fast_path::probe_fast_path;
+use super::fast_path::probe_fast_path_core;
+#[cfg(feature = "report")]
+use super::signatures::{probe_signatures, SignatureMatch};
+use super::signatures::{probe_signatures_core, SignatureMatchCore};
+#[cfg(feature = "report")]
 use super::zip_ooxml::detect_zip_ooxml;
-use super::{
-    can_probe_beyond_header, disks, text, truncated_candidate_str, truncated_report,
-    truncated_slice_report,
-};
+use super::zip_ooxml::detect_zip_ooxml_core;
+#[cfg(feature = "report")]
+use super::{truncated_report, truncated_slice_report};
+#[cfg(feature = "full-detectors")]
+use super::{can_probe_beyond_header, disks};
+#[cfg(feature = "full-detectors")]
+use super::text;
+use super::truncated_candidate_str;
 use crate::budget::{BudgetReader, DetectOptions};
+use crate::model::{DetectError, DetectionCore};
+#[cfg(feature = "report")]
 use crate::model::{
-    DetectError, DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection,
-    Verification, WarningItem,
+    DetectionReport, ExtensionStatus, Identification, Inspection, Verification, WarningItem,
 };
 
 enum HeaderReadOutcome {
@@ -109,10 +120,8 @@ pub fn detect_stream_core<R: Read + Seek>(
         return Ok(DetectionCore::empty());
     }
 
-    match probe_fast_path_core(reader, header, options)? {
-        FastPathCoreOutcome::Core(core) => return Ok(core),
-        FastPathCoreOutcome::Report(rep) => return Ok(DetectionCore::from_report(&rep)),
-        FastPathCoreOutcome::None => (),
+    if let Some(core) = probe_fast_path_core(reader, header, options)? {
+        return Ok(core);
     }
 
     match probe_signatures_core(header) {
@@ -125,31 +134,33 @@ pub fn detect_stream_core<R: Read + Seek>(
 
     if header.len() >= 4 && (header.starts_with(b"PK\x03\x04") || header.starts_with(b"PK\x05\x06"))
     {
-        let rep = detect_zip_ooxml(reader, options)?;
-        return Ok(DetectionCore::from_report(&rep));
+        return detect_zip_ooxml_core(reader, options);
     } else if (header.len() >= 2 && header.starts_with(b"PK")) && header.len() < 4 {
         return Ok(DetectionCore::truncated("zip"));
     }
 
     if header.len() >= 8 && header.starts_with(CFB_MAGIC) {
-        let rep = detect_cfb(reader, options)?;
-        return Ok(DetectionCore::from_report(&rep));
+        return detect_cfb_core(reader, options);
     } else if header.len() >= 2 && header.starts_with(&[0xD0, 0xCF]) && header.len() < 8 {
         return Ok(DetectionCore::truncated("cfb"));
     }
 
+    #[cfg(feature = "full-detectors")]
     if let Some(iso_core) = disks::probe_iso_buffer_core(header) {
         return Ok(iso_core);
     }
 
+    #[cfg(feature = "full-detectors")]
     if let Some(core) = text::probe_text_core(header) {
         return Ok(core);
     }
 
+    #[cfg(feature = "full-detectors")]
     if let Some(dmg_core) = probe_dmg_header_at_exact_eof(reader, header, reached_eof)? {
         return Ok(dmg_core);
     }
 
+    #[cfg(feature = "full-detectors")]
     if !reached_eof {
         if header.len() < (disks::iso::ISO_OFFSET as usize) + 6
             && can_probe_beyond_header(reader.total_read_bytes(), options.max_source_bytes_read, 6)
@@ -166,9 +177,11 @@ pub fn detect_stream_core<R: Read + Seek>(
         }
     }
 
+    let _ = reached_eof;
     Ok(DetectionCore::unknown())
 }
 
+#[cfg(feature = "report")]
 pub fn detect_stream<R: Read + Seek>(
     reader: &mut BudgetReader<R>,
     options: &DetectOptions,
@@ -227,18 +240,22 @@ pub fn detect_stream<R: Read + Seek>(
         return Ok(truncated_slice_report("cfb", 0));
     }
 
+    #[cfg(feature = "full-detectors")]
     if let Some(rep) = disks::probe_iso_buffer(header).into_report() {
         return Ok(rep);
     }
 
+    #[cfg(feature = "full-detectors")]
     if let Some(rep) = text::probe_text(header) {
         return Ok(rep);
     }
 
+    #[cfg(feature = "full-detectors")]
     if let Some(dmg_core) = probe_dmg_header_at_exact_eof(reader, header, reached_eof)? {
         return Ok(dmg_core.to_report(Default::default(), ExtensionStatus::Undetermined));
     }
 
+    #[cfg(feature = "full-detectors")]
     if !reached_eof {
         if header.len() < (disks::iso::ISO_OFFSET as usize) + 6
             && can_probe_beyond_header(reader.total_read_bytes(), options.max_source_bytes_read, 6)
@@ -255,6 +272,7 @@ pub fn detect_stream<R: Read + Seek>(
         }
     }
 
+    let _ = reached_eof;
     Ok(DetectionReport {
         schema_version: 1,
         format_id: None,

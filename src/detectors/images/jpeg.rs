@@ -1,6 +1,6 @@
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, Identification, Inspection, Verification};
+#[cfg(feature = "report")]
+use crate::model::{DetectionReport, ExtensionStatus};
 
 pub enum JpegProbeResult {
     Confirmed { has_segment: bool },
@@ -67,6 +67,7 @@ pub fn make_jpeg_core(has_segment: bool) -> DetectionCore {
     }
 }
 
+#[cfg(feature = "report")]
 pub fn make_jpeg_report(has_segment: bool) -> DetectionReport {
     make_jpeg_core(has_segment).to_report(Default::default(), ExtensionStatus::Undetermined)
 }

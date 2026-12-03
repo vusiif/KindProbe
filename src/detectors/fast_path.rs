@@ -1,28 +1,48 @@
-use super::archives::{
-    probe_archive_signatures, probe_archive_signatures_core, ArchiveMatch, ArchiveMatchCore,
-};
-use super::cfb::{detect_cfb, CFB_MAGIC};
-use super::databases::{
-    probe_database_signatures, probe_database_signatures_core, DatabaseMatch, DatabaseMatchCore,
-};
-use super::disks::{probe_disk_signatures, probe_disk_signatures_core, DiskMatch, DiskMatchCore};
-use super::ebooks::{
-    probe_ebook_signatures, probe_ebook_signatures_core, EbookMatch, EbookMatchCore,
-};
-use super::executables::{
-    probe_executable_signatures, probe_executable_signatures_core, ExecutableMatch,
-    ExecutableMatchCore,
-};
-use super::fonts::{probe_font_signatures, probe_font_signatures_core, FontMatch, FontMatchCore};
-use super::media::{
-    probe_media_signatures, probe_media_signatures_core, MediaMatch, MediaMatchCore,
-};
-use super::rules::{probe_rule_by_format, probe_rule_by_format_core};
-use super::signatures::{make_pdf_core, make_pdf_report, PDF_SIGNATURE};
+#[cfg(feature = "report")]
+use super::archives::{probe_archive_signatures, ArchiveMatch};
+use super::archives::{probe_archive_signatures_core, ArchiveMatchCore};
+#[cfg(feature = "report")]
+use super::cfb::detect_cfb;
+use super::cfb::{detect_cfb_core, CFB_MAGIC};
+#[cfg(all(feature = "report", feature = "full-detectors"))]
+use super::databases::{probe_database_signatures, DatabaseMatch};
+#[cfg(feature = "full-detectors")]
+use super::databases::{probe_database_signatures_core, DatabaseMatchCore};
+#[cfg(all(feature = "report", feature = "full-detectors"))]
+use super::disks::{probe_disk_signatures, DiskMatch};
+#[cfg(feature = "full-detectors")]
+use super::disks::{probe_disk_signatures_core, DiskMatchCore};
+#[cfg(all(feature = "report", feature = "full-detectors"))]
+use super::ebooks::{probe_ebook_signatures, EbookMatch};
+#[cfg(feature = "full-detectors")]
+use super::ebooks::{probe_ebook_signatures_core, EbookMatchCore};
+#[cfg(all(feature = "report", feature = "full-detectors"))]
+use super::executables::{probe_executable_signatures, ExecutableMatch};
+#[cfg(feature = "full-detectors")]
+use super::executables::{probe_executable_signatures_core, ExecutableMatchCore};
+#[cfg(all(feature = "report", feature = "full-detectors"))]
+use super::fonts::{probe_font_signatures, FontMatch};
+#[cfg(feature = "full-detectors")]
+use super::fonts::{probe_font_signatures_core, FontMatchCore};
+#[cfg(feature = "report")]
+use super::media::{probe_media_signatures, MediaMatch};
+use super::media::{probe_media_signatures_core, MediaMatchCore};
+#[cfg(feature = "report")]
+#[cfg(all(feature = "report", feature = "full-detectors"))]
+use super::rules::probe_rule_by_format;
+#[cfg(feature = "full-detectors")]
+use super::rules::probe_rule_by_format_core;
+#[cfg(feature = "report")]
+use super::signatures::make_pdf_report;
+use super::signatures::{make_pdf_core, PDF_SIGNATURE};
+#[cfg(feature = "report")]
 use super::zip_ooxml::detect_zip_ooxml;
+use super::zip_ooxml::detect_zip_ooxml_core;
 use crate::budget::{BudgetReader, DetectOptions};
 use crate::extension::find_registered_format;
-use crate::model::{DetectionCore, DetectionReport, ExtensionStatus};
+use crate::model::DetectionCore;
+#[cfg(feature = "report")]
+use crate::model::{DetectionReport, ExtensionStatus};
 use std::borrow::Cow;
 use std::io::{Read, Seek};
 
@@ -66,13 +86,8 @@ fn is_container_fid(fid: &str) -> bool {
     )
 }
 
-fn check_zip_or_cfb<R: Read + Seek>(
-    reader: &mut BudgetReader<R>,
-    header: &[u8],
-    options: &DetectOptions,
-    fid: &str,
-) -> Result<Option<DetectionReport>, crate::model::DetectError> {
-    let is_zip = matches!(
+fn is_zip_container_fid(fid: &str) -> bool {
+    matches!(
         fid,
         "zip"
             | "docx"
@@ -96,14 +111,49 @@ fn check_zip_or_cfb<R: Read + Seek>(
             | "xpi"
             | "msix"
             | "npz"
-    );
-    if is_zip
+    )
+}
+
+fn is_cfb_container_fid(fid: &str) -> bool {
+    matches!(fid, "cfb" | "doc" | "xls" | "ppt" | "msi")
+}
+
+fn check_zip_or_cfb_core<R: Read + Seek>(
+    reader: &mut BudgetReader<R>,
+    header: &[u8],
+    options: &DetectOptions,
+    fid: &str,
+) -> Result<Option<DetectionCore>, crate::model::DetectError> {
+    if is_zip_container_fid(fid)
+        && header.len() >= 4
+        && (header.starts_with(b"PK\x03\x04") || header.starts_with(b"PK\x05\x06"))
+    {
+        let core = detect_zip_ooxml_core(reader, options)?;
+        return Ok(Some(core));
+    } else if is_cfb_container_fid(fid)
+        && header.len() >= 8
+        && header.starts_with(CFB_MAGIC)
+    {
+        let core = detect_cfb_core(reader, options)?;
+        return Ok(Some(core));
+    }
+    Ok(None)
+}
+
+#[cfg(feature = "report")]
+fn check_zip_or_cfb<R: Read + Seek>(
+    reader: &mut BudgetReader<R>,
+    header: &[u8],
+    options: &DetectOptions,
+    fid: &str,
+) -> Result<Option<DetectionReport>, crate::model::DetectError> {
+    if is_zip_container_fid(fid)
         && header.len() >= 4
         && (header.starts_with(b"PK\x03\x04") || header.starts_with(b"PK\x05\x06"))
     {
         let rep = detect_zip_ooxml(reader, options)?;
         return Ok(Some(rep));
-    } else if matches!(fid, "cfb" | "doc" | "xls" | "ppt" | "msi")
+    } else if is_cfb_container_fid(fid)
         && header.len() >= 8
         && header.starts_with(CFB_MAGIC)
     {
@@ -145,38 +195,40 @@ fn probe_by_fid_core(header: &[u8], fid: &str) -> Option<DetectionCore> {
                 _ => None,
             }
         }
+        #[cfg(feature = "full-detectors")]
         "elf" | "pe" | "wasm" | "macho" | "class" => match probe_executable_signatures_core(header)
         {
             ExecutableMatchCore::Confirmed(c) => Some(c),
             _ => None,
         },
+        #[cfg(feature = "full-detectors")]
         "ttf" | "otf" | "woff" | "woff2" => match probe_font_signatures_core(header) {
             FontMatchCore::Confirmed(c) => Some(c),
             _ => None,
         },
+        #[cfg(feature = "full-detectors")]
         "sqlite3" | "gpkg" | "pcap" | "pcapng" | "parquet" | "avro" => {
             match probe_database_signatures_core(header) {
                 DatabaseMatchCore::Confirmed(c) => Some(c),
                 _ => None,
             }
         }
+        #[cfg(feature = "full-detectors")]
         "qcow2" | "vmdk" | "vhd" | "vhdx" | "iso" => match probe_disk_signatures_core(header) {
             DiskMatchCore::Confirmed(c) => Some(c),
             _ => None,
         },
+        #[cfg(feature = "full-detectors")]
         "mobi" => match probe_ebook_signatures_core(header) {
             EbookMatchCore::Confirmed(c) => Some(c),
             _ => None,
         },
         // Text/config/source hints must not preempt binary signatures, ISO, or declarative rules.
+        #[cfg(feature = "full-detectors")]
         _ => probe_rule_by_format_core(header, fid),
+        #[cfg(not(feature = "full-detectors"))]
+        _ => None,
     }
-}
-
-pub enum FastPathCoreOutcome {
-    Core(DetectionCore),
-    Report(DetectionReport),
-    None,
 }
 
 /// Zero-allocation fast path probe for streams, delegating only ZIP/CFB containers to full parsers.
@@ -184,34 +236,32 @@ pub fn probe_fast_path_core<R: Read + Seek>(
     reader: &mut BudgetReader<R>,
     header: &[u8],
     options: &DetectOptions,
-) -> Result<FastPathCoreOutcome, crate::model::DetectError> {
+) -> Result<Option<DetectionCore>, crate::model::DetectError> {
     let Some(hint) = normalize_hint(options) else {
-        return Ok(FastPathCoreOutcome::None);
+        return Ok(None);
     };
     let fid = find_registered_format(&hint).unwrap_or(&hint);
     if is_container_fid(fid) {
-        return Ok(match check_zip_or_cfb(reader, header, options, fid)? {
-            Some(rep) => FastPathCoreOutcome::Report(rep),
-            None => FastPathCoreOutcome::None,
-        });
+        return check_zip_or_cfb_core(reader, header, options, fid);
     }
     if fid == "pdf" {
         // Only short-circuit PDF when %PDF- is anchored at byte 0; offset %PDF- must run full binary/container checks first.
         return Ok(if header.starts_with(PDF_SIGNATURE) {
-            FastPathCoreOutcome::Core(make_pdf_core())
+            Some(make_pdf_core())
         } else {
-            FastPathCoreOutcome::None
+            None
         });
     }
     if let Some(core) = probe_by_fid_core(header, fid) {
         if core.format_id == Some(fid) {
-            return Ok(FastPathCoreOutcome::Core(core));
+            return Ok(Some(core));
         }
     }
-    Ok(FastPathCoreOutcome::None)
+    Ok(None)
 }
 
 /// Optimistically validates whether the input stream matches the extension hint.
+#[cfg(feature = "report")]
 pub fn probe_fast_path<R: Read + Seek>(
     reader: &mut BudgetReader<R>,
     header: &[u8],
@@ -239,6 +289,7 @@ pub fn probe_fast_path<R: Read + Seek>(
     Ok(None)
 }
 
+#[cfg(feature = "report")]
 fn probe_by_fid(header: &[u8], fid: &str) -> Option<DetectionReport> {
     match fid {
         "png" => match super::images::png::probe_png(header) {
@@ -271,30 +322,38 @@ fn probe_by_fid(header: &[u8], fid: &str) -> Option<DetectionReport> {
                 _ => None,
             }
         }
+        #[cfg(feature = "full-detectors")]
         "elf" | "pe" | "wasm" | "macho" | "class" => match probe_executable_signatures(header) {
             ExecutableMatch::Confirmed(r) => Some(*r),
             _ => None,
         },
+        #[cfg(feature = "full-detectors")]
         "ttf" | "otf" | "woff" | "woff2" => match probe_font_signatures(header) {
             FontMatch::Confirmed(r) => Some(*r),
             _ => None,
         },
+        #[cfg(feature = "full-detectors")]
         "sqlite3" | "gpkg" | "pcap" | "pcapng" | "parquet" | "avro" => {
             match probe_database_signatures(header) {
                 DatabaseMatch::Confirmed(r) => Some(*r),
                 _ => None,
             }
         }
+        #[cfg(feature = "full-detectors")]
         "qcow2" | "vmdk" | "vhd" | "vhdx" | "iso" => match probe_disk_signatures(header) {
             DiskMatch::Confirmed(r) => Some(*r),
             _ => None,
         },
+        #[cfg(feature = "full-detectors")]
         "mobi" => match probe_ebook_signatures(header) {
             EbookMatch::Confirmed(r) => Some(*r),
             _ => None,
         },
         // Text/config/source hints must not preempt binary signatures, ISO, or declarative rules.
+        #[cfg(feature = "full-detectors")]
         _ => probe_rule_by_format(header, fid),
+        #[cfg(not(feature = "full-detectors"))]
+        _ => None,
     }
 }
 
@@ -326,6 +385,7 @@ pub fn probe_fast_path_slice_core(
 }
 
 /// Slice-only fast path probe (skips container readers).
+#[cfg(feature = "report")]
 pub fn probe_fast_path_slice(
     header: &[u8],
     options: &DetectOptions,

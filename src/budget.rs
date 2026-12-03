@@ -1,3 +1,4 @@
+#[cfg(feature = "report")]
 use crate::model::DetectionStats;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -102,6 +103,7 @@ impl<R> BudgetReader<R> {
         self.budget_exceeded.load(Ordering::Relaxed)
     }
 
+    #[cfg(feature = "report")]
     pub fn populate_stats(&self, stats: &mut DetectionStats) {
         stats.source_bytes_read = self.total_read_bytes;
         stats.seek_count = self.seek_count;

@@ -3,28 +3,27 @@ use std::io::Read;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::model::{
-    DetectError, DetectionReport, EvidenceItem, Identification, Inspection, Verification,
-    WarningItem,
-};
+use crate::detectors::DetectionSink;
+#[cfg(feature = "report")]
+use crate::model::DetectionReport;
+use crate::model::{DetectError, Inspection, Verification};
 
-/// Verifies Microsoft PowerPoint 97-2003 structure in PowerPoint Document stream.
-pub fn verify_cfb_ppt<R: Read + std::io::Seek>(
+/// Verifies Microsoft PowerPoint 97-2003 structure in PowerPoint Document stream into a DetectionSink.
+pub(crate) fn verify_cfb_ppt_into<R: Read + std::io::Seek, S: DetectionSink>(
     comp: &mut CompoundFile<R>,
     stream_path: &Path,
     stream_len: u64,
     has_current_user: bool,
     budget_handle: &AtomicBool,
-    report: &mut DetectionReport,
+    sink: &mut S,
 ) -> Result<bool, DetectError> {
     if stream_len < 32 {
-        report.warnings.push(WarningItem::new(
-            "cfb.invalid_powerpoint_stream",
+        sink.push_warning("cfb.invalid_powerpoint_stream", || {
             format!(
                 "PowerPoint Document stream size ({}) is smaller than minimum header (32 bytes)",
                 stream_len
-            ),
-        ));
+            )
+        });
         return Ok(false);
     }
 
@@ -34,31 +33,25 @@ pub fn verify_cfb_ppt<R: Read + std::io::Seek>(
         Ok(mut s) => {
             if let Err(e) = s.read_exact(&mut probe_buf) {
                 if budget_handle.load(Ordering::Relaxed) {
-                    report.inspection = Inspection::Limited;
-                    report.warnings.push(WarningItem::new(
-                        "budget.source_read_exceeded",
-                        "Total source read budget exceeded during detection",
-                    ));
+                    sink.set_inspection(Inspection::Limited);
+                    sink.push_warning("budget.source_read_exceeded", || {
+                        "Total source read budget exceeded during detection".to_string()
+                    });
                     return Ok(false);
                 }
-                report
-                    .warnings
-                    .push(WarningItem::new("cfb.stream_read_error", e.to_string()));
+                sink.push_warning("cfb.stream_read_error", || e.to_string());
                 return Ok(false);
             }
         }
         Err(e) => {
             if budget_handle.load(Ordering::Relaxed) {
-                report.inspection = Inspection::Limited;
-                report.warnings.push(WarningItem::new(
-                    "budget.source_read_exceeded",
-                    "Total source read budget exceeded during detection",
-                ));
+                sink.set_inspection(Inspection::Limited);
+                sink.push_warning("budget.source_read_exceeded", || {
+                    "Total source read budget exceeded during detection".to_string()
+                });
                 return Ok(false);
             }
-            report
-                .warnings
-                .push(WarningItem::new("cfb.stream_open_error", e.to_string()));
+            sink.push_warning("cfb.stream_open_error", || e.to_string());
             return Ok(false);
         }
     }
@@ -68,13 +61,12 @@ pub fn verify_cfb_ppt<R: Read + std::io::Seek>(
     let rec_type = u16::from_le_bytes([probe_buf[2], probe_buf[3]]);
     let rec_len = u32::from_le_bytes([probe_buf[4], probe_buf[5], probe_buf[6], probe_buf[7]]);
     if !(0x03E8..=0x3000).contains(&rec_type) || (rec_len == 0 && rec_ver != 0x0F) {
-        report.warnings.push(WarningItem::new(
-            "cfb.invalid_powerpoint_stream",
+        sink.push_warning("cfb.invalid_powerpoint_stream", || {
             format!(
                 "Invalid MS-PPT RecordHeader in PowerPoint Document stream (recType=0x{:04X}, recVer=0x{:X})",
                 rec_type, rec_ver
-            ),
-        ));
+            )
+        });
         return Ok(false);
     }
 
@@ -87,10 +79,9 @@ pub fn verify_cfb_ppt<R: Read + std::io::Seek>(
                     u32::from_le_bytes([cu_buf[12], cu_buf[13], cu_buf[14], cu_buf[15]]);
                 if cu_type != 0x0FF6 || (header_token != 0xE391_C05F && header_token != 0xF3D1_C4DF)
                 {
-                    report.warnings.push(WarningItem::new(
-                        "cfb.invalid_powerpoint_stream",
-                        "Invalid CurrentUserAtom header in Current User stream",
-                    ));
+                    sink.push_warning("cfb.invalid_powerpoint_stream", || {
+                        "Invalid CurrentUserAtom header in Current User stream".to_string()
+                    });
                     return Ok(false);
                 }
             }
@@ -98,22 +89,39 @@ pub fn verify_cfb_ppt<R: Read + std::io::Seek>(
     }
 
     // Fully confirmed PPT!
-    report.identification = Identification::Format;
-    report.format_id = Some("ppt".to_string());
-    report.category = "document".to_string();
-    report.container_id = Some("cfb".to_string());
-    report.verification = Verification::Structure;
-    report.inspection = Inspection::Complete;
-    report.recommended_extension = Some("ppt".to_string());
-    report.accepted_extensions = vec!["ppt".to_string(), "pot".to_string(), "pps".to_string()];
-    report
-        .evidence
-        .push(EvidenceItem::new("cfb.powerpoint_stream"));
+    sink.set_format_confirmed(
+        "ppt",
+        "document",
+        Some("cfb"),
+        Verification::Structure,
+        Inspection::Complete,
+        "ppt",
+        &["ppt", "pot", "pps"],
+    );
+    sink.push_evidence("cfb.powerpoint_stream");
     if has_current_user {
-        report
-            .evidence
-            .push(EvidenceItem::new("cfb.current_user_stream"));
+        sink.push_evidence("cfb.current_user_stream");
     }
 
     Ok(true)
+}
+
+/// Verifies Microsoft PowerPoint 97-2003 structure in PowerPoint Document stream.
+#[cfg(feature = "report")]
+pub fn verify_cfb_ppt<R: Read + std::io::Seek>(
+    comp: &mut CompoundFile<R>,
+    stream_path: &Path,
+    stream_len: u64,
+    has_current_user: bool,
+    budget_handle: &AtomicBool,
+    report: &mut DetectionReport,
+) -> Result<bool, DetectError> {
+    verify_cfb_ppt_into(
+        comp,
+        stream_path,
+        stream_len,
+        has_current_user,
+        budget_handle,
+        report,
+    )
 }

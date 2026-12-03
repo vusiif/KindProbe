@@ -106,6 +106,7 @@ pub fn find_static_evidence(code: &str) -> Option<&'static str> {
     }
 }
 
+#[cfg(feature = "report")]
 pub(super) fn static_format_id(fid: &str) -> Option<&'static str> {
     match fid {
         "docx" => Some("docx"),
@@ -144,6 +145,7 @@ pub(super) fn static_format_id(fid: &str) -> Option<&'static str> {
     }
 }
 
+#[cfg(feature = "report")]
 pub(super) fn static_recommended_extension(fid: &str) -> Option<&'static str> {
     match fid {
         "jpeg" => Some("jpg"),
@@ -157,6 +159,7 @@ pub(super) fn static_recommended_extension(fid: &str) -> Option<&'static str> {
     }
 }
 
+#[cfg(feature = "report")]
 pub(super) fn static_accepted_extensions(fid: &str) -> &'static [&'static str] {
     match fid {
         "docx" => &["docx"],
@@ -242,7 +245,7 @@ pub(super) fn static_accepted_extensions(fid: &str) -> &'static [&'static str] {
     }
 }
 
-pub(super) fn find_static_warning(code: &str) -> Option<(&'static str, &'static str)> {
+pub(crate) fn find_static_warning(code: &str) -> Option<(&'static str, &'static str)> {
     match code {
         "input.empty" => Some(("input.empty", "Input file has 0 bytes")),
         "format.unknown" => Some((

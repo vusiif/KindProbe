@@ -1,8 +1,8 @@
-use crate::model::{
-    DetectionCore, DetectionReport, EvidenceItem, ExtensionStatus, Identification, Inspection,
-    Verification,
-};
+use crate::model::{DetectionCore, Identification, Inspection, Verification};
+#[cfg(feature = "report")]
+use crate::model::{DetectionReport, EvidenceItem, ExtensionStatus};
 
+#[cfg(feature = "report")]
 pub enum WoffMatch {
     Confirmed(Box<DetectionReport>),
     Truncated(String),
@@ -63,6 +63,7 @@ pub fn probe_woff_core(header: &[u8]) -> Option<DetectionCore> {
 }
 
 /// Probes Web Open Font Format (WOFF 1.0 & WOFF 2.0).
+#[cfg(feature = "report")]
 pub fn probe_woff(header: &[u8]) -> WoffMatch {
     if header.len() < 4 {
         if !header.is_empty() && header.starts_with(b"wO") {

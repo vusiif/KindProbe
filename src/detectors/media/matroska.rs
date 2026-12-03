@@ -1,6 +1,6 @@
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, Identification, Inspection, Verification};
+#[cfg(feature = "report")]
+use crate::model::{DetectionReport, ExtensionStatus};
 
 pub const EBML_MAGIC: &[u8] = &[0x1A, 0x45, 0xDF, 0xA3];
 
@@ -11,6 +11,7 @@ pub enum MatroskaMatchCore {
     None,
 }
 
+#[cfg(feature = "report")]
 pub enum MatroskaMatch {
     Confirmed(Box<DetectionReport>),
     Truncated(String),
@@ -101,6 +102,7 @@ pub fn probe_matroska_core(header: &[u8]) -> MatroskaMatchCore {
 }
 
 /// Probes EBML / Matroska header to detect WebM and MKV formats.
+#[cfg(feature = "report")]
 pub fn probe_matroska(header: &[u8]) -> MatroskaMatch {
     match probe_matroska_core(header) {
         MatroskaMatchCore::Confirmed(core) => MatroskaMatch::Confirmed(Box::new(

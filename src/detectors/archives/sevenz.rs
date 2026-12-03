@@ -1,8 +1,7 @@
 use crate::detectors::archives::crc32::crc32_ieee;
-use crate::model::{
-    DetectionCore, DetectionReport, EvidenceItem, ExtensionStatus, Identification, Inspection,
-    Verification,
-};
+use crate::model::{DetectionCore, Identification, Inspection, Verification};
+#[cfg(feature = "report")]
+use crate::model::{DetectionReport, EvidenceItem, ExtensionStatus};
 
 pub const SEVENZ_SIGNATURE: &[u8] = &[0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C];
 
@@ -61,6 +60,7 @@ pub fn make_sevenz_core(has_start_header: bool) -> DetectionCore {
     }
 }
 
+#[cfg(feature = "report")]
 pub fn make_sevenz_report(has_start_header: bool) -> DetectionReport {
     DetectionReport {
         schema_version: 1,

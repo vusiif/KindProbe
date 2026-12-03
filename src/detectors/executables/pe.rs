@@ -1,9 +1,10 @@
+#[cfg(feature = "report")]
 use super::pe_meta::extract_pe_metadata;
-use crate::model::{
-    DetectionCore, DetectionReport, EvidenceItem, ExtensionStatus, Identification, Inspection,
-    Verification,
-};
+use crate::model::{DetectionCore, Identification, Inspection, Verification};
+#[cfg(feature = "report")]
+use crate::model::{DetectionReport, EvidenceItem, ExtensionStatus};
 
+#[cfg(feature = "report")]
 pub enum PeMatch {
     Confirmed(Box<DetectionReport>),
     Truncated(String),
@@ -55,7 +56,15 @@ pub fn probe_pe_core(header: &[u8]) -> Option<DetectionCore> {
 
     let (verification, is_dll) = match valid_pe_header_offset(header) {
         Some(pe_offset) => {
-            let (dll_flag, _) = extract_pe_metadata(header, pe_offset);
+            let dll_flag = pe_offset
+                .checked_add(24)
+                .filter(|&end| end <= header.len())
+                .map(|_| {
+                    let characteristics =
+                        u16::from_le_bytes([header[pe_offset + 22], header[pe_offset + 23]]);
+                    (characteristics & 0x2000) != 0
+                })
+                .unwrap_or(false);
             (Verification::Structure, dll_flag)
         }
         None => (Verification::Signature, false),
@@ -65,6 +74,7 @@ pub fn probe_pe_core(header: &[u8]) -> Option<DetectionCore> {
 }
 
 /// Probes Windows Portable Executable (PE) / DOS MZ format.
+#[cfg(feature = "report")]
 pub fn probe_pe(header: &[u8]) -> PeMatch {
     if header.len() < 2 {
         if !header.is_empty() && header[0] == b'M' {

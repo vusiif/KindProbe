@@ -1,6 +1,6 @@
-use crate::model::{
-    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
-};
+use crate::model::{DetectionCore, Identification, Inspection, Verification};
+#[cfg(feature = "report")]
+use crate::model::{DetectionReport, ExtensionStatus};
 
 /// Probes whether the text represents a structured CSV or TSV tabular document, returning zero-allocation DetectionCore.
 pub fn probe_csv_or_tsv_core(text: &str) -> Option<DetectionCore> {
@@ -37,6 +37,7 @@ pub fn probe_csv_or_tsv_core(text: &str) -> Option<DetectionCore> {
 }
 
 /// Probes whether the text represents a structured CSV or TSV tabular document.
+#[cfg(feature = "report")]
 pub fn probe_csv_or_tsv(text: &str) -> Option<DetectionReport> {
     probe_csv_or_tsv_core(text)
         .map(|core| core.to_report(Default::default(), ExtensionStatus::Undetermined))
