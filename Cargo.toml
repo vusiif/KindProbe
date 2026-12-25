@@ -5,7 +5,6 @@ edition = "2021"
 description = "Fast, bounded, content-first file format identification tool and library"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/vusiif/KindProbe"
-homepage = "https://github.com/vusiif/KindProbe"
 documentation = "https://docs.rs/kindprobe"
 readme = "README.md"
 keywords = ["file-format", "magic-bytes", "mime", "ooxml", "content-inspection"]

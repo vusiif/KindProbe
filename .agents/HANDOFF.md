@@ -1,14 +1,15 @@
-# KindProbe Handoff
+# KindProbe `toss-integration` Handoff
 
 ## [已完成] (Completed)
-- Slimmed `src/model.rs` (860 lines) into `src/model/{mod.rs, core.rs, tables.rs}` with shared invariant validation.
-- Slimmed `src/detectors/mod.rs` (858 lines) into `src/detectors/{mod.rs, dmg.rs, slice.rs, stream.rs}` with shared truncated/header helpers.
-- Slimmed `src/detectors/signatures.rs` (801 lines) by extracting `src/detectors/modern_binary.rs` and introducing `make_modern_core`.
-- Slimmed `src/detectors/zip_ooxml/direct_reader.rs` (533 lines) & `src/detectors/zip_ooxml/mod.rs` (604 lines) by extracting `ooxml_fast.rs` and unifying CD package table matching in `packages.rs` (`check_cd_packages`).
-- Slimmed `xml_html.rs` (725 lines) via `xml_subformats.rs`, and split `source_code/{infra_and_langs.rs, specialized_and_styles.rs, devops_and_idl.rs}` with `{infra_configs.rs, specialized_extra.rs, idl_and_diagrams.rs}`.
+- **Phase 1–2 (Contract & Pruning)**: Established `toss-core` feature (`default-features = false, features = ["toss-core"]`), gated CLI/report/`serde`/`serde_json` and non-Toss detectors (`text`, `rules`) behind `full-detectors`/`report`/`cli`, retained `flate2` for `zip_ooxml`, and verified 0 diffs across all 21 Toss formats.
+- **Phase 3 (I/O & Latency Optimization)**: Implemented sector-aligned `BufReader` for CFB (`-99.6%` reads on `synth_512k_doc.doc`, `22.8x` faster), EPUB direct fast path (`-80.8%` reads on `synth.epub`), and ZIP CD overlap reuse (`0 B` duplicate on large ZIPs).
+- **Phase 4 (Dual-Platform Toss A/B)**: Verified Toss `2083869f` on Windows MSVC x64 (`toss.exe` `-495,104 B` / `-2.0%`, targeted/full/no-default PASS) and Linux x86_64 (`101` targeted, `343` `--all-features`, `144` `--no-default-features`, release check PASS).
+- **Phase 5 (Delivery Report)**: Aggregated final delivery report in `docs/TOSS_INTEGRATION_DELIVERY.md` and `.agents/reports/doc_log_latest.md`.
 
 ## [当前状态] (Current State)
-- Verification running across all targets.
+- `toss-integration` branch holds all verified uncommitted changes ready for review and commit.
+- Toss reference repositories remain clean (`Cargo.toml` / `Cargo.lock` restored).
 
 ## [待办与阻塞] (Blockers & Next Steps)
-- Auto-commit once checks pass.
+- **Commit & Pin**: Review and commit `toss-integration` in `KindProbe`, then update Toss `Cargo.toml` (`rev = "<COMMIT_SHA>"`, `default-features = false, features = ["toss-core"]`) and `Cargo.lock`.
+- **MSRV 1.92 CI Check**: Local verification ran on `rustc 1.99.x`; run Toss CI on Rust `1.92` before final merge.
