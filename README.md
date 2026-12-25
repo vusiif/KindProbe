@@ -206,9 +206,15 @@ kindprobe document.docx
 # 机器可读 JSON v1 输出
 kindprobe --json document.docx
 
+# 从标准输入识别单个二进制流（以下为 Bash 语法）
+kindprobe --stdin --json < document.docx
+
 # 多核并行批量扫描（支持多文件、-r 递归目录、--jsonl 逐行输出与 -j 并发数）
 kindprobe --batch -r --jsonl ./samples
 kindprobe --batch -r -j 4 ./samples
+
+# 批量输出完整诊断，包括扩展名匹配、证据、警告和预算统计
+kindprobe --jsonl-report -r ./samples
 
 # 支持 -- 安全分隔以处理前导连字符文件名
 kindprobe --json -- -document.docx
@@ -217,6 +223,8 @@ kindprobe --json -- -document.docx
 kindprobe --help
 kindprobe --version
 ```
+
+`--stdin` 读取单个二进制流，可搭配 `--json`。它最多读取 8 MiB 到内存，只有在达到上限前确认 EOF 后才将输入作为完整文件检查。触及上限时返回 `inspection=limited`，退出码为 `3`。标准输入没有文件名，识别出的格式会报告 `extension_status=missing`。
 
 ### 4.2 退出码说明
 | 退出码 | 含义 | 示例 |
@@ -228,6 +236,8 @@ kindprobe --version
 | `1` | 非预期程序缺陷 | 内部异常 |
 
 ### 4.3 JSON v1 结构规范
+
+`--jsonl-report` 启用批量扫描，每个成功处理的文件输出一行 `{"path":"...","status":"ok","report":{...}}`，其中 `report` 使用下方的单文件 JSON v1 结构。通过 `report.extension_status` 查找错后缀，通过 `report.inspection` 和 `report.warnings` 查找未完成的检查。遇到 I/O 错误时，该行包含 `path`、`status: "error"`、`error_code` 和 `message`。`--jsonl-report` 支持 `-r` 和 `-j`，与 `--json`、`--jsonl` 互斥。
 
 正常识别输出信封（退出码 0 或 3）：
 ```json

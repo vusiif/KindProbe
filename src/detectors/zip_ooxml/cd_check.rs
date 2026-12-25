@@ -32,6 +32,7 @@ pub struct ZipCdPreCheckResult {
     pub has_jar_manifest: bool,
     pub has_kmz_kml: bool,
     pub has_mimetype: bool,
+    pub epub_mimetype_flags: Option<u16>,
     pub has_epub_container: bool,
     pub has_whl_dist_info: bool,
     pub has_vsix_manifest: bool,
@@ -81,7 +82,7 @@ impl<T: Eq + std::hash::Hash> FastNameSet<T> {
     }
 }
 
-fn find_eocd_in_slice(slice: &[u8]) -> Option<(usize, usize, u64)> {
+fn find_eocd_in_slice(slice: &[u8], file_len: u64) -> Option<(usize, usize, u64, bool)> {
     for i in (0..=slice.len().saturating_sub(22)).rev() {
         if &slice[i..i + 4] == b"PK\x05\x06" {
             let comment_len = u16::from_le_bytes([slice[i + 20], slice[i + 21]]) as usize;
@@ -95,7 +96,10 @@ fn find_eocd_in_slice(slice: &[u8]) -> Option<(usize, usize, u64)> {
             let offset =
                 u32::from_le_bytes([slice[i + 16], slice[i + 17], slice[i + 18], slice[i + 19]])
                     as u64;
-            return Some((total_ent, size, offset));
+            let contiguous_single_disk = slice[i + 4..i + 8] == [0; 4]
+                && slice[i + 8..i + 10] == slice[i + 10..i + 12]
+                && offset + size as u64 == file_len - (slice.len() - i) as u64;
+            return Some((total_ent, size, offset, contiguous_single_disk));
         }
     }
     None
@@ -123,54 +127,44 @@ pub fn precheck_zip_central_directory<R: Read + Seek>(
         }
     };
 
-    let tail_search_len = (65536 + 22).min(file_len as usize);
-    let mut eocd_found = false;
-    let mut cd_total_entries = 0usize;
-    let mut cd_size = 0usize;
-    let mut cd_offset = 0u64;
+    let tail_search_len = file_len.min(65536 + 22) as usize;
+    let mut eocd = None;
+    let mut cached_tail: &[u8] = &[];
+    let mut fast_buf = [0u8; 1024];
+    let mut full_tail = Vec::new();
 
     if file_len >= 22 {
         // Fast probe: check the last 1024 bytes using a stack buffer
-        let fast_probe_len = 1024.min(file_len as usize);
+        let fast_probe_len = file_len.min(fast_buf.len() as u64) as usize;
         let fast_seek_pos = file_len - fast_probe_len as u64;
-        let mut fast_buf = [0u8; 1024];
         if reader.seek(SeekFrom::Start(fast_seek_pos)).is_ok()
             && reader.read_exact(&mut fast_buf[..fast_probe_len]).is_ok()
         {
-            if let Some((total_ent, size, offset)) = find_eocd_in_slice(&fast_buf[..fast_probe_len])
-            {
-                cd_total_entries = total_ent;
-                cd_size = size;
-                cd_offset = offset;
-                eocd_found = true;
-            }
+            cached_tail = &fast_buf[..fast_probe_len];
+            eocd = find_eocd_in_slice(cached_tail, file_len);
         }
 
         // If not found in the last 1024 bytes and file is larger, fall back to full tail search
-        if !eocd_found && file_len > 1024 {
+        if eocd.is_none() && file_len > 1024 {
             let seek_pos = file_len - tail_search_len as u64;
             if reader.seek(SeekFrom::Start(seek_pos)).is_ok() {
-                let mut tail_buf = vec![0u8; tail_search_len];
-                if reader.read_exact(&mut tail_buf).is_ok() {
-                    if let Some((total_ent, size, offset)) = find_eocd_in_slice(&tail_buf) {
-                        cd_total_entries = total_ent;
-                        cd_size = size;
-                        cd_offset = offset;
-                        eocd_found = true;
-                    }
+                full_tail.resize(tail_search_len, 0);
+                if reader.read_exact(&mut full_tail).is_ok() {
+                    cached_tail = &full_tail;
+                    eocd = find_eocd_in_slice(cached_tail, file_len);
                 }
             }
         }
     }
 
-    if !eocd_found {
+    let Some((cd_total_entries, cd_size, cd_offset, contiguous_single_disk)) = eocd else {
         report.inspection = Inspection::Limited;
         report.warnings.push(WarningItem::new(
             "zip.truncated_or_corrupted",
             "Failed to find ZIP End of Central Directory record",
         ));
         return Ok(None);
-    }
+    };
 
     if cd_size > options.max_zip_directory_window {
         report.inspection = Inspection::Limited;
@@ -196,7 +190,8 @@ pub fn precheck_zip_central_directory<R: Read + Seek>(
         return Ok(None);
     }
 
-    if cd_offset + (cd_size as u64) > file_len {
+    let cd_end = cd_offset + cd_size as u64;
+    if cd_end > file_len {
         report.inspection = Inspection::Limited;
         report.warnings.push(WarningItem::new(
             "zip.truncated_or_corrupted",
@@ -229,36 +224,58 @@ pub fn precheck_zip_central_directory<R: Read + Seek>(
     let mut xml_entries_capped = false;
     let mut any_zip64 = cd_total_entries == 0xFFFF || cd_offset == u64::from(u32::MAX);
 
-    // Walk central directory headers to check for duplicate entry names or conflicting paths
-    if let Err(e) = reader.seek(SeekFrom::Start(cd_offset)) {
-        if reader.is_budget_exceeded() {
-            report.inspection = Inspection::Limited;
-            report.warnings.push(WarningItem::new(
-                "budget.source_read_exceeded",
-                "Total source read budget exceeded during detection",
-            ));
-            return Ok(None);
+    // Reuse a complete cached directory without allocating or reading again. For partial
+    // overlap, prefer a single contiguous read unless the duplicate bytes would exceed
+    // the source budget. The cached tail extends to EOF, so any overlap is a CD suffix.
+    let tail_start = file_len - cached_tail.len() as u64;
+    let remaining_source_bytes = options
+        .max_source_bytes_read
+        .saturating_sub(reader.total_read_bytes());
+    let cached_suffix =
+        if cd_end > tail_start && (cd_offset >= tail_start || cd_size > remaining_source_bytes) {
+            let start = (cd_offset.max(tail_start) - tail_start) as usize;
+            let end = (cd_end - tail_start) as usize;
+            &cached_tail[start..end]
+        } else {
+            &[]
+        };
+    let prefix_len = cd_size - cached_suffix.len();
+    let mut cd_buffer;
+    let cd_bytes = if prefix_len == 0 {
+        cached_suffix
+    } else {
+        if let Err(e) = reader.seek(SeekFrom::Start(cd_offset)) {
+            if reader.is_budget_exceeded() {
+                report.inspection = Inspection::Limited;
+                report.warnings.push(WarningItem::new(
+                    "budget.source_read_exceeded",
+                    "Total source read budget exceeded during detection",
+                ));
+                return Ok(None);
+            }
+            return Err(DetectError::Io(e));
         }
-        return Err(DetectError::Io(e));
-    }
 
-    let mut cd_bytes = vec![0u8; cd_size];
-    if let Err(e) = reader.read_exact(&mut cd_bytes) {
-        if reader.is_budget_exceeded() {
+        cd_buffer = vec![0u8; cd_size];
+        if let Err(e) = reader.read_exact(&mut cd_buffer[..prefix_len]) {
+            if reader.is_budget_exceeded() {
+                report.inspection = Inspection::Limited;
+                report.warnings.push(WarningItem::new(
+                    "budget.source_read_exceeded",
+                    "Total source read budget exceeded during detection",
+                ));
+                return Ok(None);
+            }
             report.inspection = Inspection::Limited;
             report.warnings.push(WarningItem::new(
-                "budget.source_read_exceeded",
-                "Total source read budget exceeded during detection",
+                "zip.truncated_or_corrupted",
+                format!("Failed to read ZIP central directory: {}", e),
             ));
             return Ok(None);
         }
-        report.inspection = Inspection::Limited;
-        report.warnings.push(WarningItem::new(
-            "zip.truncated_or_corrupted",
-            format!("Failed to read ZIP central directory: {}", e),
-        ));
-        return Ok(None);
-    }
+        cd_buffer[prefix_len..].copy_from_slice(cached_suffix);
+        &cd_buffer
+    };
 
     let mut pos = 0;
     let mut actual_entries = 0usize;
@@ -519,6 +536,11 @@ pub fn precheck_zip_central_directory<R: Read + Seek>(
         has_jar_manifest,
         has_kmz_kml,
         has_mimetype,
+        epub_mimetype_flags: if contiguous_single_disk && has_mimetype && !any_zip64 {
+            super::epub::precheck_mimetype(cd_bytes)
+        } else {
+            None
+        },
         has_epub_container,
         has_whl_dist_info,
         has_vsix_manifest,

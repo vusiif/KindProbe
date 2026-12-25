@@ -36,6 +36,87 @@ fn test_plain_zip_vs_docx() {
 }
 
 #[test]
+fn test_zip_directory_tail_overlap_fits_source_read_budget() {
+    use kindprobe::detect_reader;
+    use std::io::{Cursor, Write};
+    use zip::{write::SimpleFileOptions, CompressionMethod, ZipWriter};
+
+    const ENTRY_COUNT: usize = 24;
+    const EOCD_SIZE: usize = 22;
+    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+    let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+    for index in 0..ENTRY_COUNT {
+        zip.start_file(format!("note-{index:02}.txt"), stored)
+            .expect("start ZIP entry");
+        zip.write_all(&[b'a'; 256]).expect("write ZIP entry");
+    }
+    let bytes = zip.finish().expect("finish ZIP").into_inner();
+    let eocd = &bytes[bytes.len() - EOCD_SIZE..];
+    assert!(eocd.starts_with(b"PK\x05\x06"));
+    let directory_size = u32::from_le_bytes(eocd[12..16].try_into().unwrap()) as usize;
+    let directory_offset = u32::from_le_bytes(eocd[16..20].try_into().unwrap()) as usize;
+    let mut options = DetectOptions::default();
+    assert!(directory_offset >= options.initial_window_size);
+    assert!(directory_size > 1024);
+
+    // The tail search has already read a suffix of the central directory.
+    options.max_source_bytes_read = options.initial_window_size + directory_size + EOCD_SIZE;
+    let report = detect_reader(&mut Cursor::new(bytes), &options).expect("read plain ZIP");
+    assert_eq!(report.format_id.as_deref(), Some("zip"));
+    assert_eq!(report.container_id.as_deref(), Some("zip"));
+    assert_eq!(report.inspection, Inspection::Complete);
+    assert!(report.warnings.is_empty());
+    assert_eq!(report.stats.entries_inspected, ENTRY_COUNT);
+    assert!(report.stats.source_bytes_read <= options.max_source_bytes_read);
+}
+
+#[test]
+fn test_epub_stored_and_deflated_mimetype_report_parity() {
+    use kindprobe::{detect_reader, Verification};
+    use std::io::{Cursor, Write};
+    use zip::{write::SimpleFileOptions, CompressionMethod, ZipWriter};
+
+    let options = DetectOptions::default();
+    let probe = |method| {
+        let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+        let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+        zip.start_file("mimetype", stored.compression_method(method))
+            .expect("start EPUB mimetype");
+        zip.write_all(b"application/epub+zip")
+            .expect("write mimetype");
+        zip.start_file("META-INF/container.xml", stored)
+            .expect("start EPUB container");
+        zip.write_all(br#"<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="EPUB/package.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#)
+            .expect("write EPUB container");
+        zip.start_file("EPUB/package.opf", stored)
+            .expect("start EPUB package");
+        zip.write_all(br#"<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">kindprobe-test</dc:identifier><dc:title>KindProbe test</dc:title><dc:language>en</dc:language><meta property="dcterms:modified">2026-01-01T00:00:00Z</meta></metadata><manifest><item id="page" href="page.xhtml" media-type="application/xhtml+xml" properties="nav"/></manifest><spine><itemref idref="page"/></spine></package>"#)
+            .expect("write EPUB package");
+        zip.start_file("EPUB/page.xhtml", stored)
+            .expect("start EPUB page");
+        zip.write_all(br#"<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>KindProbe test</title></head><body><nav epub:type="toc"><ol><li><a href="page.xhtml">Test page</a></li></ol></nav></body></html>"#)
+            .expect("write EPUB page");
+
+        let mut cursor = Cursor::new(zip.finish().expect("finish EPUB").into_inner());
+        detect_reader(&mut cursor, &options).expect("read EPUB")
+    };
+
+    let mut direct = probe(CompressionMethod::Stored);
+    let mut fallback = probe(CompressionMethod::Deflated);
+    assert_eq!(direct.identification, Identification::Format);
+    assert_eq!(direct.format_id.as_deref(), Some("epub"));
+    assert_eq!(direct.container_id.as_deref(), Some("zip"));
+    assert_eq!(direct.verification, Verification::Structure);
+    assert_eq!(direct.inspection, Inspection::Complete);
+    for code in ["epub.mimetype", "epub.container"] {
+        assert!(direct.evidence.iter().any(|item| item.code == code));
+    }
+    direct.stats = Default::default();
+    fallback.stats = Default::default();
+    assert_eq!(direct, fallback);
+}
+
+#[test]
 fn test_fake_docx_and_partial_ooxml() {
     let options = DetectOptions::default();
 

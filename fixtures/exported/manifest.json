@@ -1,0 +1,50 @@
+[
+  {
+    "file": "image.png",
+    "expected_format": "png",
+    "expected_container": null,
+    "size_bytes": 250,
+    "sha256": "e97c82f9ce992105012d7a405306afa20670b2028580f1ef187fc1a717a308c8",
+    "exporter": "Pillow 12.3.0"
+  },
+  {
+    "file": "progressive.jpg",
+    "expected_format": "jpeg",
+    "expected_container": null,
+    "size_bytes": 1064,
+    "sha256": "e0df7945e6a07b302f1ee9c97b76c496260b4513a77d3547e152658d746b0fc8",
+    "exporter": "Pillow 12.3.0"
+  },
+  {
+    "file": "sheet.xlsx",
+    "expected_format": "xlsx",
+    "expected_container": "zip",
+    "size_bytes": 4909,
+    "sha256": "9f9505d8e2f5555b46aa1e0c07a812d4496b231898e20257eba961d54d2ecd07",
+    "exporter": "openpyxl 3.1.5"
+  },
+  {
+    "file": "database.sqlite3",
+    "expected_format": "sqlite3",
+    "expected_container": null,
+    "size_bytes": 12288,
+    "sha256": "7f99202626ec66c297037726d70804bbcf3c457f95d911524f327dcee901fd29",
+    "exporter": "SQLite 3.53.4"
+  },
+  {
+    "file": "note.zip",
+    "expected_format": "zip",
+    "expected_container": "zip",
+    "size_bytes": 160,
+    "sha256": "00d8005760fc29cdd84ced4490a211ccafcbaeb1991dfe47aac2e748fa1fd2ea",
+    "exporter": "Python 3.15.2 zipfile"
+  },
+  {
+    "file": "data.json",
+    "expected_format": "json",
+    "expected_container": null,
+    "size_bytes": 96,
+    "sha256": "c89cdff6df2c9af5a108c839a216d466d4b8ea82f66b5cd86ff9d6e70aa12662",
+    "exporter": "Python 3.15.2 json"
+  }
+]

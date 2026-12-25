@@ -22,7 +22,7 @@ use cd_check::precheck_zip_central_directory;
 use direct_reader::{
     stream_zip_xml_bounded, verify_apk_manifest_direct, DirectManifestOutcome, XmlPartSpec,
 };
-use epub::check_epub_or_odf;
+use epub::{check_epub_direct, check_epub_or_odf};
 use ooxml_fast::try_detect_ooxml_from_cd_cache;
 use opc::{parse_content_types, parse_package_relationships, resolve_target_path};
 use packages::{apply_apk, check_cd_packages, check_zip_packages_with_options};
@@ -183,6 +183,14 @@ pub fn detect_zip_ooxml<R: Read + Seek>(
             &["nupkg"],
             "zip.nupkg.nuspec",
         );
+        return Ok(report);
+    }
+
+    if !has_content_types
+        && !has_rels
+        && !has_ooxml_subdirs
+        && check_epub_direct(reader, &cd_check, &mut report)
+    {
         return Ok(report);
     }
 

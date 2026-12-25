@@ -5,6 +5,117 @@ use std::process::{Command, Stdio};
 const BIN_PATH: &str = env!("CARGO_BIN_EXE_kindprobe");
 
 #[test]
+fn test_cli_stdin_detects_binary_input_without_extension() {
+    let inputs = [
+        (
+            include_bytes!("../fixtures/valid_png.png").as_slice(),
+            "png",
+        ),
+        (
+            include_bytes!("../fixtures/true_docx.docx").as_slice(),
+            "docx",
+        ),
+    ];
+    for (bytes, format_id) in inputs {
+        let mut child = Command::new(BIN_PATH)
+            .args(["--stdin", "--json"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("spawn stdin detection");
+        child
+            .stdin
+            .take()
+            .expect("piped stdin")
+            .write_all(bytes)
+            .expect("write binary input");
+        let output = child.wait_with_output().expect("wait for stdin detection");
+        assert_eq!(output.status.code(), Some(0), "{format_id}");
+        let report: DetectionReport =
+            serde_json::from_slice(&output.stdout).expect("stdin JSON report");
+        assert_eq!(report.schema_version, 1);
+        assert_eq!(report.format_id.as_deref(), Some(format_id));
+        assert_eq!(report.identification, Identification::Format);
+        assert_eq!(report.inspection, Inspection::Complete);
+        assert_eq!(
+            report.extension_status,
+            kindprobe::model::ExtensionStatus::Missing
+        );
+    }
+}
+
+#[test]
+fn test_cli_stdin_detects_source_limit_without_waiting_for_eof() {
+    use std::time::{Duration, Instant};
+
+    const LIMIT: usize = 8 * 1024 * 1024;
+    let png = include_bytes!("../fixtures/valid_png.png");
+    let mut bytes = vec![0; LIMIT];
+    bytes[..png.len()].copy_from_slice(png);
+
+    let mut child = Command::new(BIN_PATH)
+        .args(["--stdin", "--json"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn bounded stdin detection");
+    let mut stdin = child.stdin.take().expect("piped stdin");
+    stdin
+        .write_all(&bytes)
+        .expect("write exactly the stdin limit");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while child.try_wait().expect("poll stdin probe").is_none() {
+        if Instant::now() >= deadline {
+            drop(stdin);
+            let _ = child.kill();
+            let _ = child.wait();
+            panic!("stdin detection waited for more input after reading {LIMIT} bytes");
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    drop(stdin);
+
+    let output = child.wait_with_output().expect("read bounded stdin report");
+    assert_eq!(output.status.code(), Some(3));
+    let report: DetectionReport =
+        serde_json::from_slice(&output.stdout).expect("limited stdin JSON report");
+    assert_eq!(report.identification, Identification::Unknown);
+    assert_eq!(report.inspection, Inspection::Limited);
+    assert_eq!(report.format_id, None);
+    assert_eq!(report.stats.source_bytes_read, LIMIT);
+    assert!(report
+        .warnings
+        .iter()
+        .any(|warning| warning.code == "budget.source_read_exceeded"));
+}
+
+#[test]
+fn test_cli_stdin_rejects_file_arguments_and_batch_flags() {
+    let conflicts: &[&[&str]] = &[
+        &["fixtures/valid_png.png"],
+        &["--batch"],
+        &["--jsonl"],
+        &["--jsonl-report"],
+        &["--recursive"],
+        &["--jobs", "1"],
+    ];
+    for conflict in conflicts {
+        let output = Command::new(BIN_PATH)
+            .args(["--stdin", "--json"])
+            .args(*conflict)
+            .output()
+            .expect("run conflicting stdin options");
+        assert_eq!(output.status.code(), Some(2), "{conflict:?}");
+        let envelope: ErrorEnvelope =
+            serde_json::from_slice(&output.stdout).expect("JSON stdin argument error");
+        assert_eq!(envelope.schema_version, 1);
+        assert_eq!(envelope.error.code, "error.invalid_arguments");
+    }
+}
+
+#[test]
 fn test_cli_flags() {
     // --help
     let output = Command::new(BIN_PATH)

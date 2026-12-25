@@ -66,16 +66,74 @@ fn test_phase19_batch_recursive_jsonl() {
 #[test]
 fn test_phase19_batch_missing_path_returns_exit_4() {
     let missing = std::env::temp_dir().join("kindprobe_p19_definitely_missing_123456");
-    let out = Command::new(bin_path())
-        .args(["--batch", "--jsonl"])
-        .arg(&missing)
-        .output()
-        .expect("run missing batch");
-    assert_eq!(out.status.code(), Some(4));
-    let line = String::from_utf8_lossy(&out.stdout);
-    let v: serde_json::Value = serde_json::from_str(line.trim()).expect("valid json error");
-    assert_eq!(v["status"], "error");
-    assert_eq!(v["error_code"], "io.not_found");
+    for mode in ["--jsonl", "--jsonl-report"] {
+        let out = Command::new(bin_path())
+            .args(["--batch", mode])
+            .arg(&missing)
+            .output()
+            .expect("run missing batch");
+        assert_eq!(out.status.code(), Some(4), "{mode}");
+        let row: serde_json::Value = serde_json::from_slice(&out.stdout).expect("valid json error");
+        assert_eq!(row["status"], "error");
+        assert_eq!(row["error_code"], "io.not_found");
+        assert!(row.get("report").is_none());
+    }
+}
+
+#[test]
+fn test_batch_jsonl_reports_match_single_file_reports_in_input_order() {
+    let fixtures = [
+        ("fixtures/truncated_zip.zip", 3),
+        ("fixtures/true_docx.docx", 0),
+        ("fixtures/mismatched_png.pdf", 0),
+    ];
+    let paths = fixtures.map(|(path, _)| path);
+    let root = env!("CARGO_MANIFEST_DIR");
+    let expected = fixtures.map(|(path, exit_code)| {
+        let out = Command::new(bin_path())
+            .current_dir(root)
+            .args(["--json", path])
+            .output()
+            .expect("run single-file detection");
+        assert_eq!(out.status.code(), Some(exit_code), "{path}");
+        let mut report: serde_json::Value =
+            serde_json::from_slice(&out.stdout).expect("single-file JSON report");
+        report["stats"]["duration_micros"] = serde_json::Value::Null;
+        report
+    });
+    assert_eq!(expected[0]["inspection"], "limited");
+    assert!(expected[0]["warnings"]
+        .as_array()
+        .expect("ZIP warnings")
+        .iter()
+        .any(|warning| warning["code"] == "zip.truncated_or_corrupted"));
+    assert_eq!(expected[1]["identification"], "format");
+    assert_eq!(expected[2]["extension_status"], "mismatch");
+
+    for jobs in ["1", "4"] {
+        let out = Command::new(bin_path())
+            .current_dir(root)
+            .args(["--jsonl-report", "-j", jobs])
+            .args(paths)
+            .output()
+            .expect("run detailed batch report");
+        assert_eq!(out.status.code(), Some(0), "-j {jobs}");
+        let stdout = std::str::from_utf8(&out.stdout).expect("UTF-8 JSONL");
+        let rows: Vec<serde_json::Value> = stdout
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("valid JSONL report row"))
+            .collect();
+        assert_eq!(rows.len(), paths.len(), "-j {jobs}");
+        let expected_rows = paths.into_iter().zip(&expected);
+        for (row, (path, expected_report)) in rows.into_iter().zip(expected_rows) {
+            assert_eq!(row["path"], path, "-j {jobs}");
+            assert_eq!(row["status"], "ok", "{path}");
+            let mut report = row["report"].clone();
+            assert!(report["stats"]["duration_micros"].is_u64(), "{path}");
+            report["stats"]["duration_micros"] = serde_json::Value::Null;
+            assert_eq!(&report, expected_report, "-j {jobs}, {path}");
+        }
+    }
 }
 
 #[test]

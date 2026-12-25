@@ -14,10 +14,12 @@ use std::time::Instant;
 
 use kindprobe::budget::DetectOptions;
 use kindprobe::model::DetectError;
-use kindprobe::{detect_path_core, DetectionCore};
+#[cfg(test)]
+use kindprobe::DetectionCore;
+use kindprobe::{detect_path, detect_path_core};
 
 use super::i18n::AppLanguage;
-use format::{format_detect_result, format_error_record, report_write_error};
+use format::{format_detect_result, format_error_record, report_write_error, BatchReport};
 use queue::{
     BatchTask, BoundedWorkQueue, InFlightWindow, ProcessedItem, QueueCloseGuard, TaskPanicGuard,
 };
@@ -46,10 +48,16 @@ fn emit_processed_item(
     Ok(())
 }
 
+pub(crate) enum BatchOutput {
+    Text,
+    Jsonl,
+    JsonlReport,
+}
+
 pub(crate) fn run_batch(
     paths: &[PathBuf],
     recursive: bool,
-    jsonl_mode: bool,
+    output: BatchOutput,
     jobs: Option<usize>,
     lang: AppLanguage,
 ) -> i32 {
@@ -57,20 +65,32 @@ pub(crate) fn run_batch(
     let stderr = std::io::stderr();
     let out = BufWriter::with_capacity(64 * 1024, stdout.lock());
     let mut err_out = stderr.lock();
-    run_batch_with_io(
-        paths,
-        recursive,
-        jsonl_mode,
-        jobs,
-        lang,
-        out,
-        &mut err_out,
-        detect_path_core,
-    )
+    match output {
+        BatchOutput::JsonlReport => run_batch_with_io(
+            paths,
+            recursive,
+            true,
+            jobs,
+            lang,
+            out,
+            &mut err_out,
+            detect_path,
+        ),
+        BatchOutput::Text | BatchOutput::Jsonl => run_batch_with_io(
+            paths,
+            recursive,
+            matches!(output, BatchOutput::Jsonl),
+            jobs,
+            lang,
+            out,
+            &mut err_out,
+            detect_path_core,
+        ),
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn run_batch_with_io<F, WOut, WErr>(
+fn run_batch_with_io<F, R, WOut, WErr>(
     paths: &[PathBuf],
     recursive: bool,
     jsonl_mode: bool,
@@ -81,7 +101,8 @@ pub(crate) fn run_batch_with_io<F, WOut, WErr>(
     detector: F,
 ) -> i32
 where
-    F: Fn(&Path, &DetectOptions) -> Result<DetectionCore, DetectError> + Sync,
+    F: Fn(&Path, &DetectOptions) -> Result<R, DetectError> + Sync,
+    R: BatchReport,
     WOut: Write,
     WErr: Write,
 {

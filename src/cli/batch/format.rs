@@ -2,7 +2,7 @@ use std::io::{self, Write};
 use std::path::Path;
 
 use kindprobe::model::DetectError;
-use kindprobe::{DetectionCore, Identification};
+use kindprobe::{DetectionCore, DetectionReport, Identification};
 
 use super::super::i18n::{format_category_cn, AppLanguage};
 
@@ -15,6 +15,13 @@ struct BatchResultJson<'a> {
     container_id: Option<&'static str>,
     identification: Identification,
     recommended_extension: Option<&'static str>,
+}
+
+#[derive(serde::Serialize)]
+struct BatchReportJson<'a> {
+    path: &'a str,
+    status: &'static str,
+    report: &'a DetectionReport,
 }
 
 #[derive(serde::Serialize)]
@@ -43,7 +50,7 @@ pub(super) fn error_code_for_io_error(err: &io::Error) -> &'static str {
 
 pub(super) fn format_detect_result(
     path: &Path,
-    result: Result<DetectionCore, DetectError>,
+    result: Result<impl BatchReport, DetectError>,
     jsonl_mode: bool,
     lang: AppLanguage,
     out_buf: &mut Vec<u8>,
@@ -51,38 +58,9 @@ pub(super) fn format_detect_result(
 ) -> io::Result<(usize, usize, usize)> {
     let path_str = path.to_string_lossy();
     match result {
-        Ok(core) => {
-            if jsonl_mode {
-                serde_json::to_writer(
-                    &mut *out_buf,
-                    &BatchResultJson {
-                        path: &path_str,
-                        status: "ok",
-                        format_id: core.format_id,
-                        category: core.category,
-                        container_id: core.container_id,
-                        identification: core.identification,
-                        recommended_extension: core.recommended_extension,
-                    },
-                )
-                .map_err(io::Error::other)?;
-                out_buf.write_all(b"\n")?;
-            } else {
-                let fmt = core.format_id.unwrap_or("unknown");
-                match lang {
-                    AppLanguage::Chinese => writeln!(
-                        out_buf,
-                        "{} -> {} ({})",
-                        path_str,
-                        fmt,
-                        format_category_cn(core.category)
-                    )?,
-                    AppLanguage::English => {
-                        writeln!(out_buf, "{} -> {} ({})", path_str, fmt, core.category)?;
-                    }
-                }
-            }
-            if core.identification == Identification::Format {
+        Ok(report) => {
+            report.write(&path_str, jsonl_mode, lang, out_buf)?;
+            if report.identification() == Identification::Format {
                 Ok((1, 0, 0))
             } else {
                 Ok((0, 1, 0))
@@ -104,6 +82,82 @@ pub(super) fn format_detect_result(
     }
 }
 
+pub(super) trait BatchReport {
+    fn identification(&self) -> Identification;
+
+    fn write(
+        &self,
+        path: &str,
+        jsonl_mode: bool,
+        lang: AppLanguage,
+        out: &mut Vec<u8>,
+    ) -> io::Result<()>;
+}
+
+impl BatchReport for DetectionCore {
+    fn identification(&self) -> Identification {
+        self.identification
+    }
+
+    fn write(
+        &self,
+        path: &str,
+        jsonl_mode: bool,
+        lang: AppLanguage,
+        out: &mut Vec<u8>,
+    ) -> io::Result<()> {
+        if jsonl_mode {
+            write_jsonl(
+                out,
+                &BatchResultJson {
+                    path,
+                    status: "ok",
+                    format_id: self.format_id,
+                    category: self.category,
+                    container_id: self.container_id,
+                    identification: self.identification,
+                    recommended_extension: self.recommended_extension,
+                },
+            )
+        } else {
+            let format = self.format_id.unwrap_or("unknown");
+            let category = match lang {
+                AppLanguage::Chinese => format_category_cn(self.category),
+                AppLanguage::English => self.category,
+            };
+            writeln!(out, "{} -> {} ({})", path, format, category)
+        }
+    }
+}
+
+impl BatchReport for DetectionReport {
+    fn identification(&self) -> Identification {
+        self.identification
+    }
+
+    fn write(
+        &self,
+        path: &str,
+        _jsonl_mode: bool,
+        _lang: AppLanguage,
+        out: &mut Vec<u8>,
+    ) -> io::Result<()> {
+        write_jsonl(
+            out,
+            &BatchReportJson {
+                path,
+                status: "ok",
+                report: self,
+            },
+        )
+    }
+}
+
+fn write_jsonl(out: &mut Vec<u8>, value: &impl serde::Serialize) -> io::Result<()> {
+    serde_json::to_writer(&mut *out, value).map_err(io::Error::other)?;
+    out.write_all(b"\n")
+}
+
 pub(super) fn format_error_record(
     path_str: &str,
     code: &'static str,
@@ -114,17 +168,15 @@ pub(super) fn format_error_record(
     err_buf: &mut Vec<u8>,
 ) -> io::Result<()> {
     if jsonl_mode {
-        serde_json::to_writer(
-            &mut *out_buf,
+        write_jsonl(
+            out_buf,
             &BatchErrorJson {
                 path: path_str,
                 status: "error",
                 error_code: code,
                 message: message.to_string(),
             },
-        )
-        .map_err(io::Error::other)?;
-        out_buf.write_all(b"\n")?;
+        )?;
     } else {
         match lang {
             AppLanguage::Chinese => {

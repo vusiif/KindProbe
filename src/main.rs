@@ -3,7 +3,7 @@ mod cli;
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process;
 use std::time::Instant;
 
@@ -13,12 +13,13 @@ use kindprobe::model::{DetectError, ErrorDetails, ErrorEnvelope};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-use cli::batch::run_batch;
+use cli::batch::{run_batch, BatchOutput};
 use cli::i18n::{
     detect_app_language, extract_arch_display_cn, extract_arch_display_en, format_category_cn,
     format_evidence_explanation_cn, format_extension_status_cn, format_identification_cn,
     format_inspection_cn, format_verification_cn, format_warning_explanation_cn, AppLanguage,
 };
+use cli::stdin::detect_stdin;
 
 #[cfg(windows)]
 #[allow(non_camel_case_types, clippy::upper_case_acronyms)]
@@ -111,7 +112,8 @@ fn print_help(lang: AppLanguage) {
 用法:
     kindprobe [OPTIONS] <FILE>
     kindprobe [OPTIONS] -- <FILE>
-    kindprobe --batch [-r] [--jsonl] <PATH>...
+    kindprobe --stdin [--json]
+    kindprobe --batch [-r] [--jsonl | --jsonl-report] <PATH>...
 
 参数:
     <FILE>    待检测文件的路径
@@ -119,9 +121,11 @@ fn print_help(lang: AppLanguage) {
 
 选项:
     --json           向标准输出输出机器可读的 JSON v1
+    --stdin          从标准输入读取一个文件（最多 8 MiB）
     --batch          启用批量模式（支持多文件/目录，使用零分配核心引擎）
     -r, --recursive  递归遍历目录（自动启用批量模式）
     --jsonl          以 JSON Lines 格式逐行输出结果（自动启用批量模式）
+    --jsonl-report   以 JSON Lines 格式逐行输出完整报告（自动启用批量模式）
     -j, --jobs <N>   批量模式并发线程数（默认自动检测 CPU 核心数）
     -h, --help       打印帮助信息
     -V, --version    打印版本信息
@@ -143,7 +147,8 @@ fn print_help(lang: AppLanguage) {
 USAGE:
     kindprobe [OPTIONS] <FILE>
     kindprobe [OPTIONS] -- <FILE>
-    kindprobe --batch [-r] [--jsonl] <PATH>...
+    kindprobe --stdin [--json]
+    kindprobe --batch [-r] [--jsonl | --jsonl-report] <PATH>...
 
 ARGS:
     <FILE>    Path to the file to inspect
@@ -151,9 +156,11 @@ ARGS:
 
 OPTIONS:
     --json           Output machine-readable JSON v1 to stdout
+    --stdin          Read one file from standard input (up to 8 MiB)
     --batch          Enable batch mode (multiple files/dirs via zero-alloc core)
     -r, --recursive  Recursively traverse directories (implies --batch)
     --jsonl          Output one JSON object per line (implies --batch)
+    --jsonl-report   Output a full detection report per JSON line (implies --batch)
     -j, --jobs <N>   Worker threads in batch mode (default: auto-detected CPU count)
     -h, --help       Print help information
     -V, --version    Print version information
@@ -179,6 +186,8 @@ enum ArgErrorType {
     UnrecognizedOption(String),
     InvalidOptionValue { option: String, value: String },
     MissingOptionValue(String),
+    ConflictingBatchOutput,
+    ConflictingStdinInput,
     MultipleFiles,
     MissingFile,
 }
@@ -192,6 +201,12 @@ fn print_arg_error(json_mode: bool, lang: AppLanguage, err: ArgErrorType) -> i32
             }
             ArgErrorType::MissingOptionValue(opt) => {
                 format!("option '{}' requires a value", opt)
+            }
+            ArgErrorType::ConflictingBatchOutput => {
+                "--jsonl-report cannot be combined with --json or --jsonl".to_string()
+            }
+            ArgErrorType::ConflictingStdinInput => {
+                "--stdin cannot be combined with file paths or batch options".to_string()
             }
             ArgErrorType::MultipleFiles => "multiple file arguments provided".to_string(),
             ArgErrorType::MissingFile => {
@@ -220,6 +235,12 @@ fn print_arg_error(json_mode: bool, lang: AppLanguage, err: ArgErrorType) -> i32
             (AppLanguage::Chinese, ArgErrorType::MissingOptionValue(opt)) => {
                 eprintln!("错误: 选项 '{}' 缺少参数值", opt);
             }
+            (AppLanguage::Chinese, ArgErrorType::ConflictingBatchOutput) => {
+                eprintln!("错误: --jsonl-report 不能与 --json 或 --jsonl 同时使用");
+            }
+            (AppLanguage::Chinese, ArgErrorType::ConflictingStdinInput) => {
+                eprintln!("错误: --stdin 不能与文件路径或批处理选项同时使用");
+            }
             (AppLanguage::Chinese, ArgErrorType::MultipleFiles) => {
                 eprintln!("错误: 提供了多个文件参数");
             }
@@ -234,6 +255,12 @@ fn print_arg_error(json_mode: bool, lang: AppLanguage, err: ArgErrorType) -> i32
             }
             (AppLanguage::English, ArgErrorType::MissingOptionValue(opt)) => {
                 eprintln!("Error: option '{}' requires a value", opt);
+            }
+            (AppLanguage::English, ArgErrorType::ConflictingBatchOutput) => {
+                eprintln!("Error: --jsonl-report cannot be combined with --json or --jsonl");
+            }
+            (AppLanguage::English, ArgErrorType::ConflictingStdinInput) => {
+                eprintln!("Error: --stdin cannot be combined with file paths or batch options");
             }
             (AppLanguage::English, ArgErrorType::MultipleFiles) => {
                 eprintln!("Error: multiple file arguments provided");
@@ -253,7 +280,10 @@ fn run(args: &[OsString], json_mode: bool, is_dedicated: bool, lang: AppLanguage
     let mut after_double_dash = false;
     let mut batch_mode = false;
     let mut recursive = false;
+    let mut json_requested = false;
     let mut jsonl_mode = false;
+    let mut jsonl_report_mode = false;
+    let mut stdin_mode = false;
     let mut jobs: Option<usize> = None;
 
     let mut i = 1;
@@ -267,7 +297,9 @@ fn run(args: &[OsString], json_mode: bool, is_dedicated: bool, lang: AppLanguage
         } else if arg == OsStr::new("--") {
             after_double_dash = true;
         } else if arg == OsStr::new("--json") {
-            // Handled in pre-scan; in batch mode, --json emits JSONL
+            json_requested = true;
+        } else if arg == OsStr::new("--stdin") {
+            stdin_mode = true;
         } else if arg == OsStr::new("--batch") {
             batch_mode = true;
         } else if arg == OsStr::new("-r") || arg == OsStr::new("--recursive") {
@@ -276,6 +308,9 @@ fn run(args: &[OsString], json_mode: bool, is_dedicated: bool, lang: AppLanguage
         } else if arg == OsStr::new("--jsonl") {
             batch_mode = true;
             jsonl_mode = true;
+        } else if arg == OsStr::new("--jsonl-report") {
+            batch_mode = true;
+            jsonl_report_mode = true;
         } else if arg == OsStr::new("-j") || arg == OsStr::new("--jobs") {
             let opt_str = arg.to_string_lossy().into_owned();
             i += 1;
@@ -320,17 +355,28 @@ fn run(args: &[OsString], json_mode: bool, is_dedicated: bool, lang: AppLanguage
         i += 1;
     }
 
+    if stdin_mode {
+        if !target_files.is_empty() || batch_mode || jobs.is_some() {
+            return print_arg_error(json_mode, lang, ArgErrorType::ConflictingStdinInput);
+        }
+        return inspect_single(SingleInput::Stdin, json_mode, lang, cli_start);
+    }
+
     if batch_mode {
+        if jsonl_report_mode && (jsonl_mode || json_requested) {
+            return print_arg_error(json_mode, lang, ArgErrorType::ConflictingBatchOutput);
+        }
         if target_files.is_empty() {
             return print_arg_error(json_mode, lang, ArgErrorType::MissingFile);
         }
-        return run_batch(
-            &target_files,
-            recursive,
-            jsonl_mode || json_mode,
-            jobs,
-            lang,
-        );
+        let output = if jsonl_report_mode {
+            BatchOutput::JsonlReport
+        } else if jsonl_mode || json_mode {
+            BatchOutput::Jsonl
+        } else {
+            BatchOutput::Text
+        };
+        return run_batch(&target_files, recursive, output, jobs, lang);
     }
 
     let file_path = match target_files.into_iter().next() {
@@ -368,8 +414,25 @@ fn run(args: &[OsString], json_mode: bool, is_dedicated: bool, lang: AppLanguage
         }
     };
 
-    let path = file_path.as_path();
-    let display_str = file_path.to_string_lossy();
+    inspect_single(SingleInput::File(&file_path), json_mode, lang, cli_start)
+}
+
+enum SingleInput<'a> {
+    File(&'a Path),
+    Stdin,
+}
+
+fn inspect_single(
+    input: SingleInput<'_>,
+    json_mode: bool,
+    lang: AppLanguage,
+    cli_start: Instant,
+) -> i32 {
+    let options = DetectOptions::default();
+    let (display_str, result) = match input {
+        SingleInput::File(path) => (path.to_string_lossy(), detect_path(path, &options)),
+        SingleInput::Stdin => ("<stdin>".into(), detect_stdin(&options)),
+    };
     let bounded_display = if display_str.len() > 1024 {
         let mut end = 1024;
         while !display_str.is_char_boundary(end) {
@@ -380,9 +443,7 @@ fn run(args: &[OsString], json_mode: bool, is_dedicated: bool, lang: AppLanguage
         display_str.to_string()
     };
 
-    let options = DetectOptions::default();
-
-    match detect_path(path, &options) {
+    match result {
         Ok(report) => {
             let cli_elapsed_micros = cli_start.elapsed().as_micros() as u64;
 
@@ -501,6 +562,11 @@ fn run(args: &[OsString], json_mode: bool, is_dedicated: bool, lang: AppLanguage
         }
         Err(err) => {
             let (code_str, json_msg_str, exit_code) = match &err {
+                DetectError::Io(e) if matches!(input, SingleInput::Stdin) => (
+                    "io.read_error",
+                    format!("Failed to read standard input: {}", e),
+                    4,
+                ),
                 DetectError::Io(e) => (
                     "io.open_failed",
                     format!("Failed to open or read file '{}': {}", bounded_display, e),
@@ -533,6 +599,9 @@ fn run(args: &[OsString], json_mode: bool, is_dedicated: bool, lang: AppLanguage
                 match lang {
                     AppLanguage::Chinese => {
                         let localized_msg = match &err {
+                            DetectError::Io(e) if matches!(input, SingleInput::Stdin) => {
+                                format!("读取标准输入失败: {}", e)
+                            }
                             DetectError::Io(e) => {
                                 format!("打开或读取文件 '{}' 失败: {}", bounded_display, e)
                             }
@@ -556,27 +625,23 @@ fn run(args: &[OsString], json_mode: bool, is_dedicated: bool, lang: AppLanguage
 fn main() {
     let args: Vec<OsString> = env::args_os().collect();
 
-    // Pre-scan for --json flag so argument errors occurring before or after --json
-    // can reliably emit the JSON ErrorEnvelope per specification §8
+    // Find JSON output options before parsing so earlier argument errors use an ErrorEnvelope.
     let mut json_mode = false;
-    let mut saw_double_dash = false;
+    let mut stdin_mode = false;
     for arg in &args[1..] {
-        if saw_double_dash {
-            break;
-        }
         if arg == OsStr::new("--") {
-            saw_double_dash = true;
-        } else if arg == OsStr::new("--json") || arg == OsStr::new("--jsonl") {
+            break;
+        } else if arg == OsStr::new("--json")
+            || arg == OsStr::new("--jsonl")
+            || arg == OsStr::new("--jsonl-report")
+        {
             json_mode = true;
+        } else if arg == OsStr::new("--stdin") {
+            stdin_mode = true;
         }
     }
 
-    // Dedicated interactive console pause is active only when NOT in --json mode
-    let is_dedicated = if json_mode {
-        false
-    } else {
-        is_dedicated_interactive_console()
-    };
+    let is_dedicated = !json_mode && !stdin_mode && is_dedicated_interactive_console();
 
     let lang = detect_app_language();
     let exit_code = run(&args, json_mode, is_dedicated, lang);
