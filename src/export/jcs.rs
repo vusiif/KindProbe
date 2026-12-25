@@ -169,6 +169,39 @@ pub fn compute_ruleset_id_json(rules_object: &serde_json::Value) -> Result<Strin
     compute_ruleset_id(&ast)
 }
 
+/// Computes `classes_id` (`"sha256:<64 lowercase hex>"`) by omitting top-level
+/// `"classes_id"` and `"source"` fields, canonicalizing with RFC 8785, and hashing with SHA-256.
+pub fn compute_classes_id(classes_object: &JcsValue) -> Result<String, JcsError> {
+    let JcsValue::Object(entries) = classes_object else {
+        return Err(JcsError::ExpectedObject);
+    };
+
+    let mut all_keys: Vec<&str> = entries.iter().map(|(k, _)| k.as_str()).collect();
+    all_keys.sort_unstable_by(|a, b| cmp_utf16(a, b));
+    for pair in all_keys.windows(2) {
+        if pair[0] == pair[1] {
+            return Err(JcsError::DuplicateKey(pair[0].to_string()));
+        }
+    }
+
+    let mut filtered: Vec<(&str, &JcsValue)> = entries
+        .iter()
+        .filter(|(k, _)| k != "classes_id" && k != "source")
+        .map(|(k, v)| (k.as_str(), v))
+        .collect();
+    filtered.sort_unstable_by(|(ka, _), (kb, _)| cmp_utf16(ka, kb));
+
+    let mut canonical = String::new();
+    write_sorted_object_entries(&mut canonical, &filtered, 0)?;
+    Ok(sha256_hex_prefixed(canonical.as_bytes()))
+}
+
+/// Computes `classes_id` from a `serde_json::Value`, rejecting floats or non-object roots.
+pub fn compute_classes_id_json(classes_object: &serde_json::Value) -> Result<String, JcsError> {
+    let ast = JcsValue::from_json(classes_object)?;
+    compute_classes_id(&ast)
+}
+
 fn write_jcs_value(out: &mut String, value: &JcsValue, depth: usize) -> Result<(), JcsError> {
     if depth > MAX_JCS_DEPTH {
         return Err(JcsError::MaxDepthExceeded {

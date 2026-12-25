@@ -2,6 +2,7 @@
 
 pub mod input;
 pub mod model;
+pub mod packed;
 pub mod payload_table;
 pub mod pe_cfb_facts;
 pub mod zip_facts;
@@ -14,4 +15,8 @@ pub use input::{
 pub use model::{
     detect_seedarc_reader, detect_seedarc_source, detect_seedarc_window, probe_overlay_format,
     PayloadState, SeedArcError, SeedArcResult,
+};
+pub use packed::{
+    compute_packed_bytes, detect_seedarc_classified_source, evaluate_class_and_packed,
+    SeedArcClassResult,
 };

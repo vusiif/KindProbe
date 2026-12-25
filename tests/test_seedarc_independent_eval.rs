@@ -5,15 +5,17 @@ use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Cursor};
 use std::path::Path;
 
-use kindprobe::export::jcs::{compute_ruleset_id_json, to_jcs_bytes, to_jcs_string, JcsValue};
+use kindprobe::export::jcs::{
+    compute_classes_id_json, compute_ruleset_id_json, to_jcs_bytes, to_jcs_string, JcsValue,
+};
 use kindprobe::export::rules::{
     build_ruleset, export_rules_jcs_bytes, resolve_git_commit, CLOSED_CHECKS,
 };
 use kindprobe::export::vectors::export_vectors_jsonl_bytes;
 use kindprobe::seedarc::payload_table::PAYLOAD_TABLE;
 use kindprobe::seedarc::{
-    detect_seedarc_source, ExtraReadError, ExtraSource, InputWindow, SeedArcBudget, SeekableSource,
-    VectorSource,
+    detect_seedarc_classified_source, detect_seedarc_source, ExtraReadError, ExtraSource,
+    InputWindow, SeedArcBudget, SeekableSource, VectorSource,
 };
 use serde::Deserialize;
 use serde_json::{Map, Value};
@@ -2270,4 +2272,648 @@ fn differential_fuzz_clean_room_evaluator_matches_reference() {
         };
         check_case(&format!("fuzz-{iter}"), &buf);
     }
+}
+
+// =============================================================================
+// Independent Clean-Room Evaluator for `seedarc-r2.1` (`classes.json` + `CLASSES.md`)
+// Does NOT call `kindprobe::classify` or `kindprobe::seedarc::packed` during evaluation.
+// =============================================================================
+
+#[derive(Debug, Deserialize)]
+struct ClassesFormatEntry {
+    id: String,
+    class: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct ClassesSuffixEntry {
+    suffix: String,
+    class: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct ClassesExtEntry {
+    ext: String,
+    class: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct ClassesExactEntry {
+    name: String,
+    class: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct ClassesNamesSection {
+    suffixes: Vec<ClassesSuffixEntry>,
+    extensions: Vec<ClassesExtEntry>,
+    exact: Vec<ClassesExactEntry>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ClassesFile {
+    schema: String,
+    classes_id: String,
+    ruleset_id: String,
+    source: SourceSpec,
+    classes: Vec<String>,
+    formats: Vec<ClassesFormatEntry>,
+    names: ClassesNamesSection,
+}
+
+#[derive(Debug, Deserialize)]
+struct ClassVectorLine {
+    name: String,
+    file_name: String,
+    size: u64,
+    head_hex: String,
+    tail_hex: String,
+    extra: Vec<VectorExtra>,
+    expect: Value,
+}
+
+struct CleanRoomClassesTable {
+    formats: HashMap<String, String>,
+    suffixes: Vec<(String, String)>,
+    extensions: HashMap<String, String>,
+    exact: HashMap<String, String>,
+}
+
+impl CleanRoomClassesTable {
+    fn from_file(doc: &ClassesFile) -> Self {
+        let mut formats = HashMap::with_capacity(doc.formats.len());
+        for f in &doc.formats {
+            formats.insert(f.id.clone(), f.class.clone());
+        }
+        let suffixes = doc
+            .names
+            .suffixes
+            .iter()
+            .map(|s| (s.suffix.clone(), s.class.clone()))
+            .collect();
+        let mut extensions = HashMap::with_capacity(doc.names.extensions.len());
+        for e in &doc.names.extensions {
+            extensions.insert(e.ext.clone(), e.class.clone());
+        }
+        let mut exact = HashMap::with_capacity(doc.names.exact.len());
+        for x in &doc.names.exact {
+            exact.insert(x.name.clone(), x.class.clone());
+        }
+        Self {
+            formats,
+            suffixes,
+            extensions,
+            exact,
+        }
+    }
+
+    fn lookup_name(&self, path_or_name: &str) -> Option<&str> {
+        let seg = match path_or_name.rfind(['/', '\\']) {
+            Some(i) => &path_or_name[i + 1..],
+            None => path_or_name,
+        };
+        if seg.is_empty() {
+            return None;
+        }
+        let lower_bytes: Vec<u8> = seg
+            .as_bytes()
+            .iter()
+            .map(|&b| if b.is_ascii_uppercase() { b + 32 } else { b })
+            .collect();
+        let lower = std::str::from_utf8(&lower_bytes).expect("ASCII lower preserves UTF-8");
+
+        for (suf, cls) in &self.suffixes {
+            if lower.ends_with(suf.as_str()) {
+                return Some(cls.as_str());
+            }
+        }
+        match lower.rfind('.') {
+            None | Some(0) => {
+                if self.extensions.get(lower).map(String::as_str) == Some("source_text") {
+                    return Some("source_text");
+                }
+                self.exact.get(lower).map(String::as_str)
+            }
+            Some(pos) => self.extensions.get(&lower[pos..]).map(String::as_str),
+        }
+    }
+
+    fn classify_by_name(&self, path_or_name: &str) -> &str {
+        self.lookup_name(path_or_name)
+            .unwrap_or("other_compressible")
+    }
+}
+
+fn clean_room_sniff_text(head: &[u8]) -> &'static str {
+    let mut s = head;
+    if s.starts_with(b"\xEF\xBB\xBF") {
+        s = &s[3..];
+    }
+    let start = s
+        .iter()
+        .position(|&b| !matches!(b, b' ' | b'\t' | b'\n' | b'\r'))
+        .unwrap_or(s.len());
+    s = &s[start..];
+    if s.starts_with(b"<?xml") {
+        return "structured";
+    }
+    if clean_room_is_json_prefix(s) {
+        "structured"
+    } else {
+        "source_text"
+    }
+}
+
+fn clean_room_is_json_prefix(s: &[u8]) -> bool {
+    const MAX_DEPTH: usize = 64;
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum C {
+        Obj,
+        Arr,
+    }
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum N {
+        Minus,
+        Zero,
+        Int,
+        Dot,
+        Frac,
+        Exp,
+        ExpSign,
+        ExpDig,
+    }
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum S {
+        ArrFirst,
+        Val,
+        KeyOrEnd,
+        Key,
+        Colon,
+        CommaOrEnd,
+        Done,
+        Str(bool),
+        Esc(bool),
+        Uni(bool, u8),
+        Num(N),
+        Lit(&'static [u8], u8),
+    }
+
+    let ws = |b: u8| matches!(b, b' ' | b'\t' | b'\n' | b'\r');
+    let Some(&first) = s.first() else {
+        return false;
+    };
+    let mut stk = [C::Obj; MAX_DEPTH];
+    let mut d = 1usize;
+    let mut st = match first {
+        b'{' => {
+            stk[0] = C::Obj;
+            S::KeyOrEnd
+        }
+        b'[' => {
+            stk[0] = C::Arr;
+            S::ArrFirst
+        }
+        _ => return false,
+    };
+    let mut sep = false;
+    let mut i = 1usize;
+    while i < s.len() {
+        let b = s[i];
+        match st {
+            S::Str(k) => {
+                if b == b'"' {
+                    st = if k { S::Colon } else { S::CommaOrEnd };
+                } else if b == b'\\' {
+                    st = S::Esc(k);
+                } else if b < 0x20 {
+                    return false;
+                }
+                i += 1;
+            }
+            S::Esc(k) => {
+                match b {
+                    b'"' | b'\\' | b'/' | b'b' | b'f' | b'n' | b'r' | b't' => st = S::Str(k),
+                    b'u' => st = S::Uni(k, 4),
+                    _ => return false,
+                }
+                i += 1;
+            }
+            S::Uni(k, r) => {
+                if !b.is_ascii_hexdigit() {
+                    return false;
+                }
+                st = if r <= 1 { S::Str(k) } else { S::Uni(k, r - 1) };
+                i += 1;
+            }
+            S::Lit(t, p) => {
+                if b != t[p as usize] {
+                    return false;
+                }
+                st = if (p as usize) + 1 >= t.len() {
+                    S::CommaOrEnd
+                } else {
+                    S::Lit(t, p + 1)
+                };
+                i += 1;
+            }
+            S::Num(n) => match n {
+                N::Minus => {
+                    if b == b'0' {
+                        st = S::Num(N::Zero);
+                        i += 1;
+                    } else if (b'1'..=b'9').contains(&b) {
+                        st = S::Num(N::Int);
+                        i += 1;
+                    } else {
+                        return false;
+                    }
+                }
+                N::Zero => match b {
+                    b'.' => {
+                        st = S::Num(N::Dot);
+                        i += 1;
+                    }
+                    b'e' | b'E' => {
+                        st = S::Num(N::Exp);
+                        i += 1;
+                    }
+                    _ if ws(b) || matches!(b, b',' | b'}' | b']') => st = S::CommaOrEnd,
+                    _ => return false,
+                },
+                N::Int => match b {
+                    b'0'..=b'9' => i += 1,
+                    b'.' => {
+                        st = S::Num(N::Dot);
+                        i += 1;
+                    }
+                    b'e' | b'E' => {
+                        st = S::Num(N::Exp);
+                        i += 1;
+                    }
+                    _ if ws(b) || matches!(b, b',' | b'}' | b']') => st = S::CommaOrEnd,
+                    _ => return false,
+                },
+                N::Dot => {
+                    if b.is_ascii_digit() {
+                        st = S::Num(N::Frac);
+                        i += 1;
+                    } else {
+                        return false;
+                    }
+                }
+                N::Frac => match b {
+                    b'0'..=b'9' => i += 1,
+                    b'e' | b'E' => {
+                        st = S::Num(N::Exp);
+                        i += 1;
+                    }
+                    _ if ws(b) || matches!(b, b',' | b'}' | b']') => st = S::CommaOrEnd,
+                    _ => return false,
+                },
+                N::Exp => match b {
+                    b'+' | b'-' => {
+                        st = S::Num(N::ExpSign);
+                        i += 1;
+                    }
+                    b'0'..=b'9' => {
+                        st = S::Num(N::ExpDig);
+                        i += 1;
+                    }
+                    _ => return false,
+                },
+                N::ExpSign => {
+                    if b.is_ascii_digit() {
+                        st = S::Num(N::ExpDig);
+                        i += 1;
+                    } else {
+                        return false;
+                    }
+                }
+                N::ExpDig => match b {
+                    b'0'..=b'9' => i += 1,
+                    _ if ws(b) || matches!(b, b',' | b'}' | b']') => st = S::CommaOrEnd,
+                    _ => return false,
+                },
+            },
+            S::KeyOrEnd => {
+                if ws(b) {
+                    i += 1;
+                } else if b == b'"' {
+                    st = S::Str(true);
+                    i += 1;
+                } else if b == b'}' {
+                    d -= 1;
+                    st = if d == 0 { S::Done } else { S::CommaOrEnd };
+                    i += 1;
+                } else {
+                    return false;
+                }
+            }
+            S::Key => {
+                if ws(b) {
+                    i += 1;
+                } else if b == b'"' {
+                    st = S::Str(true);
+                    i += 1;
+                } else {
+                    return false;
+                }
+            }
+            S::Colon => {
+                if ws(b) {
+                    i += 1;
+                } else if b == b':' {
+                    sep = true;
+                    st = S::Val;
+                    i += 1;
+                } else {
+                    return false;
+                }
+            }
+            S::ArrFirst | S::Val => {
+                if ws(b) {
+                    i += 1;
+                } else if b == b']' && st == S::ArrFirst {
+                    d -= 1;
+                    st = if d == 0 { S::Done } else { S::CommaOrEnd };
+                    i += 1;
+                } else {
+                    match b {
+                        b'{' => {
+                            if d >= MAX_DEPTH {
+                                return false;
+                            }
+                            stk[d] = C::Obj;
+                            d += 1;
+                            st = S::KeyOrEnd;
+                        }
+                        b'[' => {
+                            if d >= MAX_DEPTH {
+                                return false;
+                            }
+                            stk[d] = C::Arr;
+                            d += 1;
+                            st = S::ArrFirst;
+                        }
+                        b'"' => st = S::Str(false),
+                        b'-' => st = S::Num(N::Minus),
+                        b'0' => st = S::Num(N::Zero),
+                        b'1'..=b'9' => st = S::Num(N::Int),
+                        b't' => st = S::Lit(b"true", 1),
+                        b'f' => st = S::Lit(b"false", 1),
+                        b'n' => st = S::Lit(b"null", 1),
+                        _ => return false,
+                    }
+                    i += 1;
+                }
+            }
+            S::CommaOrEnd => {
+                if ws(b) {
+                    i += 1;
+                } else if b == b',' {
+                    sep = true;
+                    st = match stk[d - 1] {
+                        C::Obj => S::Key,
+                        C::Arr => S::Val,
+                    };
+                    i += 1;
+                } else if (b == b'}' && stk[d - 1] == C::Obj) || (b == b']' && stk[d - 1] == C::Arr)
+                {
+                    d -= 1;
+                    st = if d == 0 { S::Done } else { S::CommaOrEnd };
+                    i += 1;
+                } else {
+                    return false;
+                }
+            }
+            S::Done => {
+                if ws(b) {
+                    i += 1;
+                } else {
+                    return false;
+                }
+            }
+        }
+    }
+    sep
+}
+
+fn clean_room_packed_bytes(res: &EvalResult, size: u64, ruleset: &CompiledRuleset) -> Option<u64> {
+    if res.limited {
+        return None;
+    }
+    let cand = match res.payload.as_str() {
+        "compressed" => Some(size),
+        "none" => Some(0),
+        _ => match res.format.as_deref() {
+            Some("zip") if res.payload == "mixed" => {
+                res.facts.get("compressed_bytes").and_then(Value::as_u64)
+            }
+            Some("pe") => {
+                let ov_size = res.facts.get("overlay_size").and_then(Value::as_u64)?;
+                let ov_fmt = res.facts.get("overlay_format").and_then(Value::as_str)?;
+                let meta = ruleset.formats.get(ov_fmt)?;
+                if meta.payload == "compressed" {
+                    Some(ov_size)
+                } else {
+                    None
+                }
+            }
+            Some("cfb") => {
+                let streams = res.facts.get("cab_streams").and_then(Value::as_u64)?;
+                if streams > 0 {
+                    res.facts.get("cab_bytes").and_then(Value::as_u64)
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        },
+    };
+    cand.filter(|&v| v <= size)
+}
+
+#[test]
+fn independent_clean_room_evaluator_matches_classes_json_and_all_class_vectors() {
+    let rules_bytes = fs::read("seedarc/rules.json").expect("read seedarc/rules.json");
+    let rules_file: RulesFile = serde_json::from_slice(&rules_bytes).expect("parse rules.json");
+    let ruleset = load_ruleset(Path::new("seedarc/rules.json"));
+
+    let classes_bytes = fs::read("seedarc/classes.json").expect("read seedarc/classes.json");
+    assert!(
+        !classes_bytes.ends_with(b"\n"),
+        "seedarc/classes.json must not end with a trailing newline"
+    );
+    let classes_val: Value = serde_json::from_slice(&classes_bytes).expect("parse classes.json");
+    assert_no_floats(&classes_val, "classes.json");
+    let canonical_classes = to_jcs_bytes(&JcsValue::from_json(&classes_val).unwrap()).unwrap();
+    assert_eq!(
+        canonical_classes, classes_bytes,
+        "seedarc/classes.json is not canonical RFC 8785 JCS"
+    );
+
+    let classes_file: ClassesFile =
+        serde_json::from_value(classes_val.clone()).expect("deserialize ClassesFile");
+    assert_eq!(classes_file.schema, "kindprobe-seedarc-classes/1");
+    assert_eq!(classes_file.ruleset_id, rules_file.ruleset_id);
+    assert_eq!(
+        classes_file.classes_id,
+        compute_classes_id_json(&classes_val).unwrap()
+    );
+    assert_eq!(
+        classes_file.classes,
+        vec![
+            "source_text",
+            "executable_lib",
+            "structured",
+            "other_compressible",
+            "compressed"
+        ]
+    );
+    assert!(!classes_file.source.kindprobe.is_empty());
+    assert!(!classes_file.source.commit.is_empty());
+
+    // Exact 563-format coverage and sortedness
+    assert_eq!(classes_file.formats.len(), rules_file.formats.len());
+    for w in classes_file.formats.windows(2) {
+        assert!(w[0].id.as_bytes() < w[1].id.as_bytes());
+    }
+    let rule_ids: BTreeSet<&str> = rules_file.formats.iter().map(|f| f.id.as_str()).collect();
+    let cls_ids: BTreeSet<&str> = classes_file.formats.iter().map(|f| f.id.as_str()).collect();
+    assert_eq!(rule_ids, cls_ids);
+
+    for w in classes_file.names.suffixes.windows(2) {
+        assert!(w[0].suffix.as_bytes() < w[1].suffix.as_bytes());
+    }
+    for w in classes_file.names.extensions.windows(2) {
+        assert!(w[0].ext.as_bytes() < w[1].ext.as_bytes());
+    }
+    for w in classes_file.names.exact.windows(2) {
+        assert!(w[0].name.as_bytes() < w[1].name.as_bytes());
+    }
+
+    let table = CleanRoomClassesTable::from_file(&classes_file);
+    assert_eq!(
+        table.formats.get("text").map(String::as_str),
+        Some("source_text")
+    );
+
+    // Evaluate all vectors in seedarc/class-vectors.jsonl
+    let f = File::open("seedarc/class-vectors.jsonl").expect("open seedarc/class-vectors.jsonl");
+    let reader = BufReader::new(f);
+    let mut count = 0usize;
+    let mut prev_name: Option<String> = None;
+
+    for (idx, line_res) in reader.lines().enumerate() {
+        let line = line_res.expect("read line");
+        if line.is_empty() {
+            continue;
+        }
+        let raw_val: Value = serde_json::from_str(&line).expect("parse class vector JSON");
+        assert_no_floats(&raw_val, &format!("class-vectors.jsonl line {}", idx + 1));
+        let jcs_line = to_jcs_string(&JcsValue::from_json(&raw_val).unwrap()).unwrap();
+        assert_eq!(
+            jcs_line,
+            line,
+            "class vector line {} is not RFC 8785 JCS canonical",
+            idx + 1
+        );
+
+        let vec_line: ClassVectorLine =
+            serde_json::from_value(raw_val).expect("deserialize ClassVectorLine");
+        if let Some(prev) = &prev_name {
+            assert!(
+                prev < &vec_line.name,
+                "class-vectors.jsonl not strictly sorted by name: {prev} vs {}",
+                vec_line.name
+            );
+        }
+        prev_name = Some(vec_line.name.clone());
+
+        let head = decode_hex(&vec_line.head_hex).expect("decode head_hex");
+        let tail = decode_hex(&vec_line.tail_hex).expect("decode tail_hex");
+        let extra: Vec<(u64, Vec<u8>)> = vec_line
+            .extra
+            .into_iter()
+            .map(|e| (e.offset, decode_hex(&e.hex).expect("decode extra hex")))
+            .collect();
+
+        // 1. Pure clean-room evaluation using ONLY rules.json + classes.json + CHECKS.md + CLASSES.md
+        let mut env = EvalEnv::new(&head, &tail, vec_line.size, &extra, &ruleset.budget);
+        let eval_res = evaluate(&ruleset, &mut env);
+        let class_by_name = table.classify_by_name(&vec_line.file_name).to_string();
+        let class = match eval_res.format.as_deref() {
+            Some("text") => match table.lookup_name(&vec_line.file_name) {
+                Some("source_text") => "source_text".to_string(),
+                Some("structured") => "structured".to_string(),
+                _ => clean_room_sniff_text(&head).to_string(),
+            },
+            Some(fmt) => table
+                .formats
+                .get(fmt)
+                .cloned()
+                .expect("every format in rules.json must exist in classes.json"),
+            None => table.classify_by_name(&vec_line.file_name).to_string(),
+        };
+        let packed_bytes = clean_room_packed_bytes(&eval_res, vec_line.size, &ruleset);
+
+        let mut eval_expect = match eval_res.to_json_value() {
+            Value::Object(m) => m,
+            _ => unreachable!(),
+        };
+        eval_expect.insert("class".to_string(), Value::String(class));
+        eval_expect.insert("class_by_name".to_string(), Value::String(class_by_name));
+        eval_expect.insert(
+            "packed_bytes".to_string(),
+            match packed_bytes {
+                Some(n) => Value::Number(n.into()),
+                None => Value::Null,
+            },
+        );
+        assert_eq!(
+            Value::Object(eval_expect),
+            vec_line.expect,
+            "clean-room evaluator mismatch on class vector `{}`",
+            vec_line.name
+        );
+
+        // 2. Reference implementation parity
+        let mut src =
+            VectorSource::new(head, tail, vec_line.size, extra).expect("construct VectorSource");
+        let (ref_res, ref_cls) =
+            detect_seedarc_classified_source(&mut src, Some(&vec_line.file_name))
+                .expect("detect_seedarc_classified_source");
+        let mut ref_expect = match serde_json::to_value(&ref_res).unwrap() {
+            Value::Object(m) => m,
+            _ => unreachable!(),
+        };
+        ref_expect.insert(
+            "class".to_string(),
+            Value::String(ref_cls.class.as_str().to_string()),
+        );
+        ref_expect.insert(
+            "class_by_name".to_string(),
+            Value::String(ref_cls.class_by_name.as_str().to_string()),
+        );
+        ref_expect.insert(
+            "packed_bytes".to_string(),
+            match ref_cls.packed_bytes {
+                Some(n) => Value::Number(n.into()),
+                None => Value::Null,
+            },
+        );
+        assert_eq!(
+            Value::Object(ref_expect),
+            vec_line.expect,
+            "reference mismatch on class vector `{}`",
+            vec_line.name
+        );
+
+        count += 1;
+    }
+
+    assert_eq!(
+        count, 444,
+        "expected 444 vectors in seedarc/class-vectors.jsonl"
+    );
 }

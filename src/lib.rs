@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 pub mod budget;
+pub mod classify;
 pub mod detectors;
 pub mod export;
 pub mod model;
@@ -12,6 +13,7 @@ use std::path::Path;
 use std::time::Instant;
 
 pub use budget::{BudgetReader, DetectOptions};
+pub use classify::{classify_by_name, classify_by_path, classify_seedarc, FileClass};
 pub use model::{
     DetectError, DetectionCore, DetectionReport, DetectionStats, ErrorDetails, ErrorEnvelope,
     EvidenceItem, Identification, Inspection, Verification, WarningItem,
