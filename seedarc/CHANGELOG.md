@@ -1,6 +1,42 @@
 # Changelog (`seedarc`)
 
-All notable changes to the `seedarc` branch deliverables (`seedarc/rules.json`, `seedarc/CHECKS.md`, `seedarc/PAYLOAD.md`, `seedarc/PROVENANCE.md`, and `seedarc/vectors.jsonl`) are documented in this file.
+All notable changes to the `seedarc` branch deliverables (`seedarc/rules.json`, `seedarc/CHECKS.md`, `seedarc/PAYLOAD.md`, `seedarc/PROVENANCE.md`, `seedarc/vectors.jsonl`, `seedarc/classes.json`, `seedarc/CLASSES.md`, and `seedarc/class-vectors.jsonl`) are documented in this file.
+
+---
+
+## `seedarc-r2.1.0`
+
+- **Tag:** `seedarc-r2.1.0` (annotated tag on `seedarc-r2.1` branch)
+- **Source Commit (`classes.json`):** `a8dfd7e` (`a8dfd7efe0fcb8ab104cb862fd7f0903e43492b4`)
+- **Branch Base:** `seedarc-r2` (`5870973`)
+- **Ported from `main`:** `e5031af` (`src/classify/name_table.rs`, `src/classify/text_sniff.rs`, and the 563-format `FORMAT_CLASS_TABLE` in `src/classify/format_table.rs`; `main` was NOT merged)
+- **`rules.json` / `CHECKS.md` / `vectors.jsonl`:** **unchanged byte-for-bit** from `seedarc-r2` (`git diff seedarc-r2 -- seedarc/rules.json seedarc/CHECKS.md seedarc/vectors.jsonl` is empty)
+- **`ruleset_id`:** `sha256:4331dcae7434bc3c15b2adaa871f3eccb0d25f516fd868c484cd975381d0b72c` (**unchanged**)
+- **`classes.json` `schema`:** `"kindprobe-seedarc-classes/1"`
+- **`classes_id`:** `sha256:688975dcd538ae3331762b30a67ac3e651d7bf1118167bd29ff9ca6964ef315f`
+- **Export Totals:** `563` formats (`134` `compressed`, `21` `executable_lib`, `32` `structured`, `1` `source_text` placeholder for `text`, `375` `other_compressible`), `7` compound suffixes, `335` extensions, `22` exact source-text names, `444` class test vectors
+
+### Added
+
+1. **Coarse-Grained File Classification (`kindprobe::classify`, `seedarc/classes.json`, `seedarc/CLASSES.md`):**
+   - Added name-only (`classify_by_name` / `classify_by_path`) and content-aware (`classify_seedarc`) classification into the five fixed classes (`source_text`, `executable_lib`, `structured`, `other_compressible`, `compressed`; intermediate `unknown` is never returned).
+   - Added bounded, zero-allocation, non-recursive XML (`<?xml`) and RFC 8259 JSON prefix state machine (`JSON_MAX_DEPTH = 64`, requiring at least one structural `:` or `,`).
+   - Added complete 563-format class table covering all `seedarc-r2` formats, including `jmod = compressed`, `xar = compressed` (macOS `.pkg`), `ch8 = other_compressible`, and `cdx = other_compressible`.
+2. **Packed Byte Calculation (`kindprobe::seedarc::packed`):**
+   - Added `compute_packed_bytes`, `evaluate_class_and_packed`, and `detect_seedarc_classified_source` computing `packed_bytes` strictly from existing `SeedArcResult` (`limited`, `payload`, `zip_central_directory`, `pe_overlay`, `cfb_cab_streams`) with zero extra I/O and `<= size` consistency enforcement.
+3. **Export & Verification (`seedarc-export --classes`, `seedarc/class-vectors.jsonl`):**
+   - Added RFC 8785 JCS exporter for `seedarc/classes.json` and `444` test vectors in `seedarc/class-vectors.jsonl` (all 364 appendix entries, file-name edge cases, mismatches, `.ts`/`.dts`/`xar`/`jmod`/`ch8`/`cdx`, XML/JSON state machine boundaries, all `packed_bytes` cases including limited and self-inconsistent, and `0`/`1`/`65536`/`70000` size boundaries).
+   - Added clean-room independent minimal evaluator verifying both all `1386` r2 vectors and all `444` r2.1 class vectors directly from `rules.json`, `CHECKS.md`, `classes.json`, and `CLASSES.md`.
+
+### Known Limitations & Misclassification Boundaries
+
+- **YAML / TOML / CSV without recognized extensions:** Intentionally classified as `source_text` (never guessed from content to avoid false positives on prose/config).
+- **Empty or separator-free JSON / non-declaration XML:** `{}` / `[]` / `["a:b,c"]` (no structural `:` or `,`) and `<root/>` without `<?xml` classify as `source_text` unless the file name maps to `structured`.
+- **JSON truncated before first `:` or `,`:** Valid JSON whose first key exceeds the 64 KiB `head` window without reaching `:` classifies as `source_text` unless named `.json` etc.
+- **Uncompressed ZIP / uncompressed PDF / uncompressed DMG:** Carry `class = "compressed"` by format table while `payload` / `packed_bytes` reflect actual content (`stored`-only ZIP yields `packed_bytes = 0`; PDF/DMG yield `packed_bytes = null`).
+- **PE overlay with dynamic format (`zip`/`pe`):** Static payload of `zip`/`pe` is `unknown`, so `packed_bytes` returns `null` rather than guessing.
+- **Cross-branch difference on 3-byte truncated `"%PD"` PDF fixtures (`fixtures/truncated_pdf.pdf`, `fixtures/verifier/adv_truncated_pdf_3bytes.pdf`):** `main` classifies both as `compressed` (unrecognized `Unknown` falls back to `.pdf`), whereas `seedarc-r2.1` classifies both as `source_text` because frozen `seedarc-r2` rules/vectors classify 3-byte ASCII `"%PD"` as `text` (and text step 2 does not adopt `.pdf`'s `compressed` class). Accepted as-is to preserve `seedarc-r2` immutability and `main` detector behavior.
+- **10-minute libFuzzer verification (`fuzz_classify`):** Completed on WSL2 `Ubuntu-26.04` (`nightly`, `cargo-fuzz 0.13.2`, `nice -n 19`, 2 workers, `-timeout=10`, `-rss_limit_mb=2048`, `-max_total_time=600`) with `24,250,780` total executions in `602 s` (`0` crashes, `0` timeouts, `0` OOMs; `main` `e5031af` also completed `6,771,172` executions in `602 s` with `0` crashes).
 
 ---
 
