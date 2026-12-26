@@ -24,7 +24,7 @@ full-detectors = []
 zip = { version = "9.8", default-features = false, features = ["deflate"] }
 flate2 = { version = "1.0", default-features = false, features = ["rust_backend"] }
 quick-xml = "0.42"
-cfb = "0.10.0"
+cfb = "0.17"
 serde = { version = "1.0", features = ["derive"], optional = true }
 serde_json = { version = "1.0", optional = true }
 
