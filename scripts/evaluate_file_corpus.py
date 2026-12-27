@@ -16,6 +16,7 @@ from typing import Optional
 
 ROOT = Path(__file__).resolve().parents[1]
 EXPORTED = ROOT / "fixtures" / "exported"
+CORPUS_V2 = ROOT / "fixtures" / "corpus-v2"
 KNOWN_FILES = (
     ("Cargo.toml", "toml", None),
     ("Cargo.lock", "cargo_lock", None),
@@ -47,10 +48,10 @@ class Sample:
     control: bool = False
 
 
-def samples():
-    manifest = json.loads((EXPORTED / "manifest.json").read_text(encoding="utf-8"))
+def exported_samples(directory):
+    manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
     for entry in manifest:
-        path = EXPORTED / entry["file"]
+        path = directory / entry["file"]
         data = path.read_bytes()
         checksum = hashlib.sha256(data).hexdigest()
         if len(data) != entry["size_bytes"] or checksum != entry["sha256"]:
@@ -58,6 +59,12 @@ def samples():
         yield Sample(
             path.relative_to(ROOT).as_posix(), data, entry["expected_format"], entry["expected_container"]
         )
+
+
+def samples(suite):
+    yield from exported_samples(EXPORTED)
+    if suite == "v2":
+        yield from exported_samples(CORPUS_V2)
 
     for source, format_id, container_id in KNOWN_FILES:
         yield Sample(source, (ROOT / source).read_bytes(), format_id, container_id)
@@ -116,11 +123,11 @@ def run_cli(binary, *arguments):
     ).stdout
 
 
-def evaluate(binary):
+def evaluate(binary, suite):
     with tempfile.TemporaryDirectory(prefix="kindprobe-corpus-") as directory:
         paths = []
         cases = []
-        for index, sample in enumerate(samples()):
+        for index, sample in enumerate(samples(suite)):
             checksum = hashlib.sha256(sample.data).hexdigest()
             for variant, name, extension_status in variants(sample):
                 parent = Path(directory) / str(index) / variant
@@ -177,10 +184,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     executable = "kindprobe.exe" if os.name == "nt" else "kindprobe"
     parser.add_argument("--binary", type=Path, default=ROOT / "target" / "release" / executable)
-    binary = parser.parse_args().binary.resolve()
+    parser.add_argument("--suite", choices=("v1", "v2"), default="v1", help="select the original or expanded corpus")
+    args = parser.parse_args()
+    binary = args.binary.resolve()
     try:
         version = run_cli(binary, "--version").strip()
-        results = evaluate(binary)
+        results = evaluate(binary, args.suite)
     except subprocess.CalledProcessError as error:
         parser.exit(1, f"KindProbe exited with code {error.returncode}: {error.stderr.strip()}\n")
     except (OSError, ValueError, subprocess.TimeoutExpired) as error:

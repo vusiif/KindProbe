@@ -1,12 +1,12 @@
 # KindProbe 架构与工程交接文档 (HANDOFF)
 
-## 主线交接（2026-12-27）
+## 主线交接（2026-12-28）
 
 ### 分支与发布状态
 
-- 本地 `main` 和 `origin/main` 同步于 `dd33bc3`。维护版改动已汇总到 `Unreleased`。 [变更日志](../../CHANGELOG.md#unreleased)
-- 最新正式版为 `v0.3.0`（`c553902`）。Windows x64、Linux x64 和 macOS ARM64 发布包及对应的 SHA-256 校验文件均已上线。 [GitHub Release](https://github.com/vusiif/KindProbe/releases/tag/v0.3.0)
-- 维护版建议定为 `v0.3.1`，等待确认定版和发布。当前工作区另有 `.cargo_home/` 和两份本地未跟踪任务书。
+- `v0.3.1` 发布基线为 `d3b734b`。CSV/TSV 修复、ZIP 优化和 v1 语料评测随该版本发布。 [变更日志](../../CHANGELOG.md#031---2026-12-28)
+- `v0.3.1` 的 Windows x64、Linux x64 和 macOS ARM64 发布包及对应 SHA-256 校验文件已上线。 [GitHub Release](https://github.com/vusiif/KindProbe/releases/tag/v0.3.1)
+- v2 语料和夹具生成器进入本地 `main`。另有 `.cargo_home/` 和两份本地未跟踪任务书。
 
 ### 已合入主线的维护改动
 
@@ -17,15 +17,14 @@
 
 ### 验收证据
 
-- `dd33bc3` 的 Windows、Linux、macOS CI 及安全审计均通过。 [GitHub Actions](https://github.com/vusiif/KindProbe/actions/runs/52079327033)
+- 发布提交 `d3b734b` 的 Windows、Linux、macOS CI 和安全审计均通过。三平台 Release 构建、冒烟和发布也通过。 [主线 CI](https://github.com/vusiif/KindProbe/actions/runs/52137198546) · [发布工作流](https://github.com/vusiif/KindProbe/actions/runs/52137608586)
 - 维护版候选 `2aa4e32` 的 Windows 和 Ubuntu WSL 本地验收均通过 283 项全目标测试、5 项文档测试、58 个语料用例、格式检查和严格 Clippy。Ubuntu Release 另通过版本号、单文件 JSON、并行 JSONL 和二进制标准输入冒烟。
-- 本地复测语料时先运行 `cargo build --release --locked`，再执行 `python scripts/evaluate_file_corpus.py`。现有基线覆盖仓库实际文件、标准导出器样本及受控对照。
+- Windows 上用 `v0.3.1` 验证了 58 个 v1 用例和 70 个 v2 用例。v2 新增 PowerShell CSV/TSV 和两份多语言、多层目录 ZIP，12 个新增用例全部符合预期。 [v2 结果与复测命令](../../research/file-corpus-baseline-v2.md)
 
 ### 下一步
 
-1. 确认 `v0.3.1` 定版后，同步 `Cargo.toml`、`Cargo.lock`、README 和变更日志。版本提交通过三平台 CI 后，按确认的发布范围推送标签并核验三个发布包及校验文件。
-2. 扩充不同导出器生成的 CSV/TSV，以及包含多语言名称和多层目录的 ZIP。用同一套评测记录更新识别基线。
-3. 用扩充后的样本复验大 ZIP 收益和 EPUB 开销，再根据结果决定是否继续优化名称去重。
+1. 用扩充后的样本复验 ZIP 路径判定在多层和多语言目录的收益，并观察 EPUB 开销。
+2. 根据复测结果决定是否继续优化名称去重。语料复测使用 `python scripts/evaluate_file_corpus.py --suite v2`，默认套件用于重跑 v1。
 
 ## 历史交接
 
