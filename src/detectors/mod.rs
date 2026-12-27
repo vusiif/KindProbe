@@ -26,6 +26,7 @@ pub use slice::{
     detect_bytes_non_container, detect_bytes_non_container_core, detect_slice_non_container,
     detect_slice_non_container_core,
 };
+pub(crate) use stream::detect_stream_core_with_header;
 pub use stream::{detect_stream, detect_stream_core};
 
 pub(super) fn truncated_candidate_str(fmt: std::borrow::Cow<'static, str>) -> &'static str {

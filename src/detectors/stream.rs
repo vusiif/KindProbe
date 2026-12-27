@@ -83,6 +83,14 @@ pub fn detect_stream_core<R: Read + Seek>(
     reader: &mut BudgetReader<R>,
     options: &DetectOptions,
 ) -> Result<DetectionCore, DetectError> {
+    detect_stream_core_with_header(reader, options, |_, core, _, _| Ok(core))
+}
+
+pub(crate) fn detect_stream_core_with_header<R: Read + Seek, T>(
+    reader: &mut BudgetReader<R>,
+    options: &DetectOptions,
+    finish: impl FnOnce(&mut BudgetReader<R>, DetectionCore, &[u8], bool) -> Result<T, DetectError>,
+) -> Result<T, DetectError> {
     let header_cap = options
         .initial_window_size
         .min(options.max_source_bytes_read);
@@ -101,10 +109,21 @@ pub fn detect_stream_core<R: Read + Seek>(
                 total_read,
                 reached_eof,
             } => (total_read, reached_eof),
-            HeaderReadOutcome::BudgetExceeded => return Ok(DetectionCore::budget_exceeded()),
+            HeaderReadOutcome::BudgetExceeded => {
+                return finish(reader, DetectionCore::budget_exceeded(), &[], false);
+            }
         };
     let header = &header_buf[..total_read];
+    let core = probe_stream_core(reader, header, reached_eof, options)?;
+    finish(reader, core, header, reached_eof)
+}
 
+fn probe_stream_core<R: Read + Seek>(
+    reader: &mut BudgetReader<R>,
+    header: &[u8],
+    reached_eof: bool,
+    options: &DetectOptions,
+) -> Result<DetectionCore, DetectError> {
     if header.is_empty() {
         return Ok(DetectionCore::empty());
     }

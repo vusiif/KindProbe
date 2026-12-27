@@ -1,6 +1,6 @@
 //! Coarse-grained file classification (`FileClass`) by file name or by content + file name.
 //!
-//! Provides two deterministic, zero-I/O-overhead classification modes:
+//! Provides two deterministic classification modes:
 //! - Name-only: [`classify_by_name`] / [`classify_by_path`]
 //! - Content-aware: [`classify_from_detection`], [`classify_with_core`], [`classify_with_report`],
 //!   [`classify_bytes`], [`classify_path`]
@@ -23,8 +23,8 @@ pub use format_table::{format_classes, lookup_format_class};
 pub use name_table::{compound_suffixes, exact_source_text_names, extension_classes};
 pub use text_sniff::{is_json_prefix, is_xml_prefix, sniff_text_head, JSON_MAX_DEPTH};
 
-/// Maximum head bytes read by [`classify_path`] for text JSON/XML sniffing and `vmdk`/`stl`
-/// text-variant disambiguation.
+/// Maximum prefix length for JSON/XML sniffing and `vmdk`/`stl` text-variant disambiguation
+/// in [`classify_bytes`] and [`classify_path`], also bounded by the source read budget.
 pub const CLASSIFY_HEAD_BYTES: usize = 65_536;
 
 /// Coarse-grained file class.
@@ -153,25 +153,24 @@ pub fn classify_with_report(
 }
 
 /// Runs detection on `bytes` and returns the content-aware [`FileClass`].
+/// Classification examines at most [`CLASSIFY_HEAD_BYTES`] and the configured source read limit.
 pub fn classify_bytes(
     bytes: &[u8],
     file_name: Option<&str>,
     options: &DetectOptions,
 ) -> Result<FileClass, DetectError> {
     let core = crate::detect_bytes_core(bytes, options)?;
-    let head = &bytes[..bytes.len().min(CLASSIFY_HEAD_BYTES)];
+    let head = &bytes[..bytes.len().min(classification_head_limit(options))];
     Ok(classify_with_core(&core, head, file_name))
 }
 
-fn read_head_bounded<R: Read>(reader: &mut R, max_bytes: usize) -> Result<Vec<u8>, std::io::Error> {
-    let mut buf = Vec::with_capacity(max_bytes.min(8192));
-    let mut limited = reader.take(max_bytes as u64);
-    limited.read_to_end(&mut buf)?;
-    Ok(buf)
+fn classification_head_limit(options: &DetectOptions) -> usize {
+    CLASSIFY_HEAD_BYTES.min(options.max_source_bytes_read)
 }
 
 /// Opens `path` once (verifying it is a regular file on the open handle), runs content detection,
-/// and returns the content-aware [`FileClass`].
+/// and returns the content-aware [`FileClass`]. The classifier reuses the detection header and
+/// reads any required continuation within the same source budget.
 pub fn classify_path(path: &Path, options: &DetectOptions) -> Result<FileClass, DetectError> {
     let mut file = match File::open(path) {
         Ok(f) => f,
@@ -194,13 +193,37 @@ pub fn classify_path(path: &Path, options: &DetectOptions) -> Result<FileClass, 
         ));
     }
 
-    let core = crate::detect_reader_core(&mut file, options)?;
-
     let file_name = path.to_string_lossy();
+    classify_reader(&mut file, &file_name, options)
+}
 
-    // Only read head bytes when needed for vmdk/stl text-variant folding or text XML/JSON sniffing
-    // (skip when file_name already resolves a text file to SourceText or Structured).
-    let needs_head = match (core.identification, core.format_id, core.container_id) {
+fn classify_reader<R: Read + Seek>(
+    reader: &mut R,
+    file_name: &str,
+    options: &DetectOptions,
+) -> Result<FileClass, DetectError> {
+    let head_limit = classification_head_limit(options);
+    crate::detect_reader_core_with_header(reader, options, |reader, core, header, reached_eof| {
+        let head = &header[..header.len().min(head_limit)];
+        let remaining_budget = options
+            .max_source_bytes_read
+            .saturating_sub(reader.total_read_bytes());
+        let extra = (head_limit - head.len()).min(remaining_budget);
+        if reached_eof || extra == 0 || !needs_classification_head(&core, file_name) {
+            return Ok(classify_with_core(&core, head, Some(file_name)));
+        }
+
+        let mut extended_head = Vec::with_capacity(head.len() + extra.min(8192));
+        extended_head.extend_from_slice(head);
+        reader.seek(SeekFrom::Start(head.len() as u64))?;
+        reader.take(extra as u64).read_to_end(&mut extended_head)?;
+        Ok(classify_with_core(&core, &extended_head, Some(file_name)))
+    })
+}
+
+// Only extend the header for vmdk/stl text variants or text that cannot be classified by name.
+fn needs_classification_head(core: &DetectionCore, file_name: &str) -> bool {
+    match (core.identification, core.format_id, core.container_id) {
         (Identification::Format, Some(fid), container_id)
             if !matches!(container_id, Some("zip" | "cfb"))
                 && !matches!(fid, "tar.gz" | "svgz") =>
@@ -213,21 +236,65 @@ pub fn classify_path(path: &Path, options: &DetectOptions) -> Result<FileClass, 
                         && lookup_format_class(fid).is_none());
                 folds_to_text
                     && !matches!(
-                        name_table::lookup_name_class(&file_name),
+                        name_table::lookup_name_class(file_name),
                         Some(FileClass::SourceText | FileClass::Structured)
                     )
             }
         }
         _ => false,
-    };
+    }
+}
 
-    let head = if needs_head {
-        let cap = CLASSIFY_HEAD_BYTES.min(options.max_source_bytes_read);
-        file.seek(SeekFrom::Start(0)).map_err(DetectError::Io)?;
-        read_head_bounded(&mut file, cap).map_err(DetectError::Io)?
-    } else {
-        Vec::new()
-    };
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{self, Cursor};
 
-    Ok(classify_with_core(&core, &head, Some(&file_name)))
+    struct CountingReader<'a> {
+        inner: Cursor<&'a [u8]>,
+        bytes_read: usize,
+    }
+
+    impl Read for CountingReader<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            let read = self.inner.read(buf)?;
+            self.bytes_read += read;
+            Ok(read)
+        }
+    }
+
+    impl Seek for CountingReader<'_> {
+        fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
+            self.inner.seek(pos)
+        }
+    }
+
+    #[test]
+    fn classification_reuses_detection_head_within_source_budget() {
+        let bytes = format!(r#"{{"{}":1}}"#, "a".repeat(220));
+        let cases = [
+            ("input", 16, 128, FileClass::SourceText, 128),
+            ("input", 16, bytes.len(), FileClass::Structured, bytes.len()),
+            ("input", 256, 256, FileClass::Structured, bytes.len()),
+            ("input.json", 16, 256, FileClass::Structured, 16),
+        ];
+        for (name, initial_window_size, max_source_bytes_read, expected_class, expected_reads) in
+            cases
+        {
+            let options = DetectOptions {
+                initial_window_size,
+                max_source_bytes_read,
+                ..DetectOptions::default()
+            };
+            let mut reader = CountingReader {
+                inner: Cursor::new(bytes.as_bytes()),
+                bytes_read: 0,
+            };
+            assert_eq!(
+                classify_reader(&mut reader, name, &options).unwrap(),
+                expected_class
+            );
+            assert_eq!(reader.bytes_read, expected_reads);
+        }
+    }
 }

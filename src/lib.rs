@@ -246,27 +246,39 @@ pub fn detect_reader_core<R: Read + Seek>(
     reader: &mut R,
     options: &DetectOptions,
 ) -> Result<DetectionCore, DetectError> {
+    detect_reader_core_with_header(reader, options, |_, core, _, _| Ok(core))
+}
+
+fn detect_reader_core_with_header<R: Read + Seek, T>(
+    reader: R,
+    options: &DetectOptions,
+    finish: impl FnOnce(&mut BudgetReader<R>, DetectionCore, &[u8], bool) -> Result<T, DetectError>,
+) -> Result<T, DetectError> {
     let mut budget_reader = BudgetReader::new(reader, options.max_source_bytes_read)
         .with_max_seeks(options.max_entries.saturating_mul(8).max(4096));
-    let mut core = detectors::detect_stream_core(&mut budget_reader, options)?;
+    detectors::detect_stream_core_with_header(
+        &mut budget_reader,
+        options,
+        |reader, mut core, header, reached_eof| {
+            if reader.is_budget_exceeded() {
+                core.inspection = Inspection::Limited;
+                if core.warning.is_none() {
+                    core.warning = Some((
+                        "budget.source_read_exceeded",
+                        "Total source read budget exceeded during detection",
+                    ));
+                }
+            }
 
-    if budget_reader.is_budget_exceeded() {
-        core.inspection = Inspection::Limited;
-        if core.warning.is_none() {
-            core.warning = Some((
-                "budget.source_read_exceeded",
-                "Total source read budget exceeded during detection",
-            ));
-        }
-    }
-
-    if let Err(inv) = core.validate_invariants() {
-        return Err(DetectError::InvalidParameter(format!(
-            "Invariant violation: {}",
-            inv
-        )));
-    }
-    Ok(core)
+            if let Err(inv) = core.validate_invariants() {
+                return Err(DetectError::InvalidParameter(format!(
+                    "Invariant violation: {}",
+                    inv
+                )));
+            }
+            finish(reader, core, header, reached_eof)
+        },
+    )
 }
 
 /// Lightweight detection for a file path returning zero-allocation DetectionCore.

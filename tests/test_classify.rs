@@ -523,6 +523,46 @@ fn test_classify_path_bytes_core_and_report_parity_on_fixtures() {
 }
 
 #[test]
+fn test_classify_path_and_bytes_agree_at_source_budget_boundaries() {
+    use std::io::Write;
+
+    let path =
+        std::env::temp_dir().join(format!("kindprobe_classify_budget_{}", std::process::id()));
+    let bytes = format!(r#"{{"{}":1}}"#, "a".repeat(220));
+    let mut file = std::fs::File::options()
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .unwrap();
+    file.write_all(bytes.as_bytes()).unwrap();
+    drop(file);
+
+    let name = path.to_string_lossy();
+    let results = [
+        (128, FileClass::SourceText),
+        (bytes.len(), FileClass::Structured),
+    ]
+    .map(|(max_source_bytes_read, expected)| {
+        let options = DetectOptions {
+            initial_window_size: 128,
+            max_source_bytes_read,
+            ..DetectOptions::default()
+        };
+        (
+            classify_path(&path, &options),
+            classify_bytes(bytes.as_bytes(), Some(&name), &options),
+            expected,
+        )
+    });
+    std::fs::remove_file(&path).unwrap();
+
+    for (from_path, from_bytes, expected) in results {
+        assert_eq!(from_path.unwrap(), expected);
+        assert_eq!(from_bytes.unwrap(), expected);
+    }
+}
+
+#[test]
 fn test_classify_all_fixtures_no_panic_and_parity() {
     fn collect_files(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
         let mut entries: Vec<_> = std::fs::read_dir(dir)
