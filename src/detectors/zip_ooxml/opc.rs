@@ -9,33 +9,26 @@ pub const STRICT_REL_OFFICE_DOC: &str =
     "http://purl.oclc.org/ooxml/officeDocument/relationships/officeDocument";
 
 fn is_normalized_opc_path(raw: &str) -> bool {
-    if raw.is_empty() {
+    let bytes = raw.as_bytes();
+    let Some(&last) = bytes.last() else {
         return true;
-    }
-    let b = raw.as_bytes();
-    if b[0] == b'/' || b[0] == b'\\' || b[0].is_ascii_whitespace() {
-        return false;
-    }
-    let last = b[b.len() - 1];
+    };
     if last == b'/' || last == b'\\' || last.is_ascii_whitespace() {
         return false;
     }
-    let mut prev = 0u8;
-    for &c in b {
-        if c == b'\\' || c.is_ascii_whitespace() {
-            return false;
-        }
-        if c == b'/' && prev == b'/' {
-            return false;
-        }
-        prev = c;
-    }
-    for seg in raw.split('/') {
-        if seg == "." || seg == ".." {
+
+    let mut segment_start = 0;
+    for (i, &byte) in bytes.iter().enumerate() {
+        if byte == b'/' {
+            if matches!(&bytes[segment_start..i], b"" | b"." | b"..") {
+                return false;
+            }
+            segment_start = i + 1;
+        } else if byte == b'\\' || byte.is_ascii_whitespace() {
             return false;
         }
     }
-    true
+    !matches!(&bytes[segment_start..], b"." | b"..")
 }
 
 /// Normalizes an OPC relative or absolute path relative to package root.
@@ -272,4 +265,31 @@ pub fn parse_content_types<R: BufRead>(
     }
 
     Ok(None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_normalized_opc_path;
+
+    #[test]
+    fn single_pass_matches_previous_normalized_path_rules() {
+        let parts = [
+            "", ".", "..", "...", "a", "file.xml", "a b", "\t", "\n", "\u{00a0}", "资料",
+        ];
+        for first in parts {
+            for separator in ["", "/", "//", "\\", " / "] {
+                for last in parts {
+                    for path in [
+                        format!("{first}{separator}{last}"),
+                        format!("word/{first}{separator}{last}/part.xml"),
+                    ] {
+                        let expected = path.is_empty()
+                            || (!path.bytes().any(|b| b == b'\\' || b.is_ascii_whitespace())
+                                && path.split('/').all(|part| !matches!(part, "" | "." | "..")));
+                        assert_eq!(is_normalized_opc_path(&path), expected, "{path:?}");
+                    }
+                }
+            }
+        }
+    }
 }
