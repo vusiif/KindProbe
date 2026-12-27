@@ -1,6 +1,35 @@
 # KindProbe 架构与工程交接文档 (HANDOFF)
 
-## 本轮进度 · 通用文件识别
+## 主线交接（2026-12-27）
+
+### 分支与发布状态
+
+- 本地 `main` 和 `origin/main` 同步于 `dd33bc3`。维护版改动已汇总到 `Unreleased`。 [变更日志](../../CHANGELOG.md#unreleased)
+- 最新正式版为 `v0.3.0`（`c553902`）。Windows x64、Linux x64 和 macOS ARM64 发布包及对应的 SHA-256 校验文件均已上线。 [GitHub Release](https://github.com/vusiif/KindProbe/releases/tag/v0.3.0)
+- 维护版建议定为 `v0.3.1`，等待确认定版和发布。当前工作区另有 `.cargo_home/` 和两份本地未跟踪任务书。
+
+### 已合入主线的维护改动
+
+- `bdedb79` 建立文件识别语料基线，22 份内容覆盖 58 个用例，包括原名、无后缀、错后缀和预算对照。 [语料基线](../../research/file-corpus-baseline-v1.md)
+- `eb5bb3b` 修复含引号的 CSV/TSV，支持引号内的分隔符、双引号转义和跨行字段。原先识别为 `txt` 的 CSV 在三个文件名场景下均识别为 `csv`。 [文本回归测试](../../tests/test_text_extended.rs)
+- `6f263aa` 和 `18431f8` 记录容器对照及大 ZIP 分阶段计时。8,500 项样本的中央目录扫描占预检耗时的 92%–95%。 [容器复测](../../research/container-io-recheck-2026-12-27.md) · [分阶段报告](../../research/large-zip-stage-profile-2026-12-27.md)
+- `2aa4e32` 合并 ZIP/OPC 干净路径判定的两遍扫描。1,210 组输入与旧判定一致。同一份 8,500 项 ZIP 的 Windows Release 路径 P95 从 5.95 ms 降到 4.85 ms，8 轮均下降。EPUB 对照的无提示 Reader P50 增加约 0.25 µs。 [优化复测](../../research/zip-opc-path-fast-path-2026-12-27.md)
+
+### 验收证据
+
+- `dd33bc3` 的 Windows、Linux、macOS CI 及安全审计均通过。 [GitHub Actions](https://github.com/vusiif/KindProbe/actions/runs/52079327033)
+- 维护版候选 `2aa4e32` 的 Windows 和 Ubuntu WSL 本地验收均通过 283 项全目标测试、5 项文档测试、58 个语料用例、格式检查和严格 Clippy。Ubuntu Release 另通过版本号、单文件 JSON、并行 JSONL 和二进制标准输入冒烟。
+- 本地复测语料时先运行 `cargo build --release --locked`，再执行 `python scripts/evaluate_file_corpus.py`。现有基线覆盖仓库实际文件、标准导出器样本及受控对照。
+
+### 下一步
+
+1. 确认 `v0.3.1` 定版后，同步 `Cargo.toml`、`Cargo.lock`、README 和变更日志。版本提交通过三平台 CI 后，按确认的发布范围推送标签并核验三个发布包及校验文件。
+2. 扩充不同导出器生成的 CSV/TSV，以及包含多语言名称和多层目录的 ZIP。用同一套评测记录更新识别基线。
+3. 用扩充后的样本复验大 ZIP 收益和 EPUB 开销，再根据结果决定是否继续优化名称去重。
+
+## 历史交接
+
+### 2026-12-25 通用文件识别
 
 基于 main 的 506f8aa 在本地工作区完成四项工作，改动待提交。
 
