@@ -1,7 +1,10 @@
 use kindprobe::budget::DetectOptions;
 use kindprobe::extension::compare_extension;
-use kindprobe::{detect_bytes, ExtensionStatus, Identification, Inspection, Verification};
+use kindprobe::{
+    detect_bytes, detect_reader, ExtensionStatus, Identification, Inspection, Verification,
+};
 use std::ffi::OsStr;
+use std::io::Cursor;
 
 #[test]
 fn test_detect_json() {
@@ -147,6 +150,56 @@ fn test_detect_csv_and_tsv() {
         compare_extension(&rep_tsv, Some(OsStr::new("tab"))),
         ExtensionStatus::Match
     );
+}
+
+#[test]
+fn test_detect_quoted_csv_and_tsv_records() {
+    let options = DetectOptions::default();
+    let cases: &[(&[u8], &str)] = &[
+        (
+            b"item,city,count\r\n\"Square, large\",Osaka,4\r\nCircle,\"Naha, \"\"Okinawa\"\"\",7",
+            "csv",
+        ),
+        (
+            b"id,notes\n1,\"first line\ncontinued, with a comma\n\nlast line\"\n2,\"\"\n",
+            "csv",
+        ),
+        (b"id\tvalue\n1\t\"with\ta tab\"\n2\tplain\n", "tsv"),
+    ];
+
+    for &(bytes, format) in cases {
+        let reports = [
+            detect_bytes(bytes, &options).unwrap(),
+            detect_reader(&mut Cursor::new(bytes), &options).unwrap(),
+        ];
+        for report in reports {
+            assert_eq!(report.format_id.as_deref(), Some(format));
+            assert_eq!(report.verification, Verification::Structure);
+            assert_eq!(
+                compare_extension(&report, Some(OsStr::new(format))),
+                ExtensionStatus::Match
+            );
+        }
+    }
+}
+
+#[test]
+fn test_quoted_delimiters_do_not_hide_invalid_record_shapes() {
+    let options = DetectOptions::default();
+    let cases: &[&[u8]] = &[
+        b"\"a,b\"\n\"c,d\"\n",
+        b"name,count\n\"Paris, France,4",
+        b"name,count\n\"Paris, France\"x,4\n",
+        b"name,count\n\"Paris, France\",4,extra\n",
+    ];
+    for &bytes in cases {
+        assert_eq!(
+            detect_bytes(bytes, &options).unwrap().format_id.as_deref(),
+            Some("txt"),
+            "{}",
+            String::from_utf8_lossy(bytes)
+        );
+    }
 }
 
 #[test]
