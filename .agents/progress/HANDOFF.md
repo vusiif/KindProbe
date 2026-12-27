@@ -22,10 +22,11 @@
 - Windows 上用 `v0.3.1` 验证了 58 个 v1 用例和 70 个 v2 用例。v2 新增 PowerShell CSV/TSV 和两份多语言、多层目录 ZIP，12 个新增用例全部符合预期。 [v2 结果与复测命令](../../research/file-corpus-baseline-v2.md)
 - Windows 同进程 Release 对照中，8,500 项多语言 ZIP 路径 P95 的配对中位降幅为 12.29%，v2 的 96 项深目录 ZIP 为 7.05%。EPUB 未复现上一轮的亚微秒增量，五份样本在两个入口上的识别报告和 I/O 计数一致。 [v2 ZIP 复测](../../research/zip-opc-corpus-v2-recheck-2026-12-28.md)
 - 单遍判定上线后，两份 8,500 项 ZIP 的条目扫描仍占已测预检时段的 92%–96%。两次去重合计占抽样阶段的 51%–56%，规范化名称全部借用。三套 Release 构建的路径识别报告和 I/O 计数一致。 [名称处理耗时](../../research/zip-cd-name-cost-2026-12-28.md)
+- 去重优化用一次查找处理干净 ZIP 名称。Windows Release 路径 P95 在两份 8,500 项干净名称样本上分别下降 16.9% 和 14.1%，7,438 个显式目录项的样本下降 5.0%。七份样本在路径和 Reader 上的识别报告和 I/O 计数一致。 [无埋点对照](../../research/zip-clean-name-lookup-2026-12-28.md)
 
 ### 下一步
 
-1. 验证大目录的干净名称能否只做一次去重查找。保留原始重复优先、规范化冲突及预算和截断行为，用无埋点 Release 版对照两份 8,500 项 ZIP。
+1. 通过对应提交的三平台 CI 核对 ZIP、OOXML、EPUB 与读取预算回归。 [主线 CI](https://github.com/vusiif/KindProbe/actions/workflows/ci.yml?query=branch%3Amain)
 2. 语料复测使用 `python scripts/evaluate_file_corpus.py --suite v2`，默认套件用于重跑 v1。
 
 ## 历史交接

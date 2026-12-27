@@ -206,79 +206,153 @@ fn test_cfb_entries_budget_and_stats() {
         .any(|w| w.code == "budget.entries_exceeded"));
 }
 
+fn stored_zip_with_names(names: &[&[u8]]) -> Vec<u8> {
+    let mut zip = Vec::new();
+    let mut directory = Vec::new();
+    for name in names {
+        let offset = u32::try_from(zip.len()).unwrap();
+        let name_len = u16::try_from(name.len()).unwrap();
+
+        let mut local = [0; 30];
+        local[..4].copy_from_slice(b"PK\x03\x04");
+        local[4] = 20;
+        local[26..28].copy_from_slice(&name_len.to_le_bytes());
+        zip.extend_from_slice(&local);
+        zip.extend_from_slice(name);
+
+        let mut record = [0; 46];
+        record[..4].copy_from_slice(b"PK\x01\x02");
+        record[4] = 20;
+        record[6] = 20;
+        record[28..30].copy_from_slice(&name_len.to_le_bytes());
+        record[42..46].copy_from_slice(&offset.to_le_bytes());
+        directory.extend_from_slice(&record);
+        directory.extend_from_slice(name);
+    }
+
+    let count = u16::try_from(names.len()).unwrap().to_le_bytes();
+    let cd_size = u32::try_from(directory.len()).unwrap();
+    let cd_offset = u32::try_from(zip.len()).unwrap();
+    let mut end = [0; 22];
+    end[..4].copy_from_slice(b"PK\x05\x06");
+    end[8..10].copy_from_slice(&count);
+    end[10..12].copy_from_slice(&count);
+    end[12..16].copy_from_slice(&cd_size.to_le_bytes());
+    end[16..20].copy_from_slice(&cd_offset.to_le_bytes());
+    zip.extend_from_slice(&directory);
+    zip.extend_from_slice(&end);
+    zip
+}
+
 #[test]
 fn test_zip_conflicting_duplicate_entries() {
-    use kindprobe::detect_bytes;
+    let cases: &[(&[&[u8]], &str)] = &[
+        (
+            &[b"test.txt", b"test.txt"],
+            "Duplicate ZIP entry detected: 'test.txt'",
+        ),
+        (
+            &[b"dir/item", b"dir//item"],
+            "Conflicting normalized ZIP path detected: 'dir/item'",
+        ),
+        (
+            &[b"dir//item", b"dir/item"],
+            "Conflicting normalized ZIP path detected: 'dir/item'",
+        ),
+        (
+            &[b"/dir/item", b"dir//item"],
+            "Conflicting normalized ZIP path detected: 'dir/item'",
+        ),
+        (
+            &[b"dir//item", b"dir/item", b"dir/item"],
+            "Duplicate ZIP entry detected: 'dir/item'",
+        ),
+        (
+            &[b"dir/item", b"dir//item", b"dir//item"],
+            "Duplicate ZIP entry detected: 'dir//item'",
+        ),
+        (
+            &[b"other//name", b"other/name", b"a", b"a", b"b", b"b"],
+            "Duplicate ZIP entry detected: 'a'",
+        ),
+        (
+            &[b"dir/", b"dir"],
+            "Conflicting normalized ZIP path detected: 'dir'",
+        ),
+        (&[b"", b" ", b""], "Duplicate ZIP entry detected: ''"),
+        (
+            &[b"x/\x80", b"x/\x81"],
+            "Conflicting normalized ZIP path detected: 'x/�'",
+        ),
+        (
+            &[b"x/\x80", "x/�".as_bytes(), b"x/\x80"],
+            "Duplicate ZIP entry detected: 'x/�'",
+        ),
+    ];
 
-    let mut zip = Vec::new();
-    // 1. Local file header: "test.txt"
-    zip.extend_from_slice(b"PK\x03\x04");
-    zip.extend_from_slice(&[20, 0]); // version
-    zip.extend_from_slice(&[0, 0]); // flags
-    zip.extend_from_slice(&[0, 0]); // compression: none
-    zip.extend_from_slice(&[0, 0, 0, 0]); // mtime/mdate
-    zip.extend_from_slice(&[0, 0, 0, 0]); // crc32
-    zip.extend_from_slice(&[0, 0, 0, 0]); // compressed size
-    zip.extend_from_slice(&[0, 0, 0, 0]); // uncompressed size
-    zip.extend_from_slice(&8u16.to_le_bytes()); // name length
-    zip.extend_from_slice(&0u16.to_le_bytes()); // extra length
-    zip.extend_from_slice(b"test.txt"); // file name
+    for padding in [0, 30, 33] {
+        let prefix: Vec<_> = (0..padding).map(|i| format!("file_{i}.bin")).collect();
+        for &(suffix, warning) in cases {
+            let names: Vec<_> = prefix
+                .iter()
+                .map(|s| s.as_bytes())
+                .chain(suffix.iter().copied())
+                .collect();
+            let zip = stored_zip_with_names(&names);
+            let report = kindprobe::detect_bytes(&zip, &DetectOptions::default()).unwrap();
+            assert_eq!(
+                report.identification,
+                Identification::ContainerOnly,
+                "{names:?}"
+            );
+            assert_eq!(report.inspection, Inspection::Ambiguous, "{names:?}");
+            let conflict = report
+                .warnings
+                .iter()
+                .find(|w| w.code == "zip.conflicting_entries");
+            assert_eq!(
+                conflict.map(|w| w.message.as_str()),
+                Some(warning),
+                "{names:?}"
+            );
+        }
+    }
+}
 
-    let cd_offset = zip.len() as u32;
+#[test]
+fn test_zip_distinct_names_normalizing_to_empty() {
+    for padding in [0, 33] {
+        let prefix: Vec<_> = (0..padding).map(|i| format!("file_{i}.bin")).collect();
+        let empty_names: &[&[u8]] = &[b"", b" ", b"\t"];
+        let names: Vec<_> = prefix
+            .iter()
+            .map(|s| s.as_bytes())
+            .chain(empty_names.iter().copied())
+            .collect();
+        let zip = stored_zip_with_names(&names);
+        let report = kindprobe::detect_bytes(&zip, &DetectOptions::default()).unwrap();
+        assert_eq!(report.format_id.as_deref(), Some("zip"));
+        assert_eq!(report.inspection, Inspection::Complete);
+        assert!(report.warnings.is_empty());
+    }
+}
 
-    // 2. Central directory entry 1: "test.txt"
-    let cd_entry_start1 = zip.len();
-    zip.extend_from_slice(b"PK\x01\x02");
-    zip.extend_from_slice(&[20, 0, 20, 0]); // version made by / version needed
-    zip.extend_from_slice(&[0, 0, 0, 0]); // flags, compression
-    zip.extend_from_slice(&[0, 0, 0, 0]); // mtime/mdate
-    zip.extend_from_slice(&[0, 0, 0, 0]); // crc32
-    zip.extend_from_slice(&[0, 0, 0, 0]); // comp size
-    zip.extend_from_slice(&[0, 0, 0, 0]); // uncomp size
-    zip.extend_from_slice(&8u16.to_le_bytes()); // name len
-    zip.extend_from_slice(&0u16.to_le_bytes()); // extra len
-    zip.extend_from_slice(&0u16.to_le_bytes()); // comment len
-    zip.extend_from_slice(&[0, 0, 0, 0]); // disk, internal attr
-    zip.extend_from_slice(&[0, 0, 0, 0]); // external attr
-    zip.extend_from_slice(&0u32.to_le_bytes()); // local header offset
-    zip.extend_from_slice(b"test.txt");
+#[test]
+fn test_zip_underreported_directory_count_after_name_index_growth() {
+    let names: Vec<_> = (0..33).map(|i| format!("file_{i}.bin")).collect();
+    let raw_names: Vec<_> = names.iter().map(|name| name.as_bytes()).collect();
+    let mut zip = stored_zip_with_names(&raw_names);
+    let directory_end_record = zip.len() - 22;
+    let count = 32u16.to_le_bytes();
+    zip[directory_end_record + 8..directory_end_record + 10].copy_from_slice(&count);
+    zip[directory_end_record + 10..directory_end_record + 12].copy_from_slice(&count);
 
-    // 3. Central directory entry 2 (DUPLICATE): "test.txt"
-    zip.extend_from_slice(b"PK\x01\x02");
-    zip.extend_from_slice(&[20, 0, 20, 0]);
-    zip.extend_from_slice(&[0, 0, 0, 0]);
-    zip.extend_from_slice(&[0, 0, 0, 0]);
-    zip.extend_from_slice(&[0, 0, 0, 0]);
-    zip.extend_from_slice(&[0, 0, 0, 0]);
-    zip.extend_from_slice(&[0, 0, 0, 0]);
-    zip.extend_from_slice(&8u16.to_le_bytes());
-    zip.extend_from_slice(&0u16.to_le_bytes());
-    zip.extend_from_slice(&0u16.to_le_bytes());
-    zip.extend_from_slice(&[0, 0, 0, 0]);
-    zip.extend_from_slice(&[0, 0, 0, 0]);
-    zip.extend_from_slice(&0u32.to_le_bytes());
-    zip.extend_from_slice(b"test.txt");
-
-    let cd_size = (zip.len() - cd_entry_start1) as u32;
-
-    // 4. End of Central Directory
-    zip.extend_from_slice(b"PK\x05\x06");
-    zip.extend_from_slice(&[0, 0]); // disk num
-    zip.extend_from_slice(&[0, 0]); // cd disk
-    zip.extend_from_slice(&2u16.to_le_bytes()); // disk entries = 2
-    zip.extend_from_slice(&2u16.to_le_bytes()); // total entries = 2
-    zip.extend_from_slice(&cd_size.to_le_bytes()); // cd size
-    zip.extend_from_slice(&cd_offset.to_le_bytes()); // cd offset
-    zip.extend_from_slice(&[0, 0]); // comment len
-
-    let options = DetectOptions::default();
-    let rep = detect_bytes(&zip, &options).unwrap();
-    assert_eq!(rep.identification, Identification::ContainerOnly);
-    assert_eq!(rep.inspection, Inspection::Ambiguous);
-    assert!(rep
+    let report = kindprobe::detect_bytes(&zip, &DetectOptions::default()).unwrap();
+    assert_eq!(report.inspection, Inspection::Limited);
+    assert!(report
         .warnings
         .iter()
-        .any(|w| w.code == "zip.conflicting_entries"));
+        .any(|warning| warning.code == "zip.truncated_or_corrupted"));
 }
 
 #[test]

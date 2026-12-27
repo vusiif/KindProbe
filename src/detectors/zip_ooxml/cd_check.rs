@@ -1,7 +1,8 @@
 use super::opc::{normalize_opc_path, normalize_opc_path_cow};
 use crate::budget::{BudgetReader, DetectOptions};
 use crate::model::{DetectError, DetectionReport, Identification, Inspection, WarningItem};
-use std::collections::HashSet;
+use std::borrow::Cow;
+use std::collections::{hash_map::Entry, HashMap};
 use std::io::{Read, Seek, SeekFrom};
 
 #[derive(Debug, Clone)]
@@ -45,40 +46,102 @@ pub struct ZipCdPreCheckResult {
     pub xml_entries_capped: bool,
 }
 
-enum FastNameSet<T: Eq + std::hash::Hash> {
-    Small(Vec<T>),
-    Large(HashSet<T>),
+const NAME_LIST_LIMIT: usize = 32;
+
+enum ZipNameMap<K, V> {
+    Small(Vec<(K, V)>),
+    Large(HashMap<K, V>),
 }
 
-impl<T: Eq + std::hash::Hash> FastNameSet<T> {
+impl<K: Eq + std::hash::Hash, V: Copy> ZipNameMap<K, V> {
     fn with_expected_len(expected: usize) -> Self {
-        if expected <= 32 {
+        if expected <= NAME_LIST_LIMIT {
             Self::Small(Vec::with_capacity(expected))
         } else {
-            Self::Large(HashSet::with_capacity(expected))
+            Self::Large(HashMap::with_capacity(expected))
         }
     }
 
-    fn insert(&mut self, val: T) -> bool {
+    fn insert_or_update(&mut self, name: K, value: V, update: impl FnOnce(&K, V) -> V) -> bool {
         match self {
-            Self::Small(vec) => {
-                if vec.iter().any(|existing| existing == &val) {
+            Self::Small(names) => {
+                if let Some((key, seen)) = names.iter_mut().find(|(key, _)| *key == name) {
+                    *seen = update(key, *seen);
                     return false;
                 }
-                if vec.len() >= 32 {
-                    let mut set = HashSet::with_capacity(vec.len() * 2);
-                    for item in vec.drain(..) {
-                        set.insert(item);
-                    }
-                    set.insert(val);
-                    *self = Self::Large(set);
+                if names.len() == NAME_LIST_LIMIT {
+                    let mut map = HashMap::with_capacity(NAME_LIST_LIMIT * 2);
+                    map.extend(names.drain(..));
+                    map.insert(name, value);
+                    *self = Self::Large(map);
                 } else {
-                    vec.push(val);
+                    names.push((name, value));
                 }
                 true
             }
-            Self::Large(set) => set.insert(val),
+            Self::Large(names) => match names.entry(name) {
+                Entry::Occupied(mut entry) => {
+                    let updated = update(entry.key(), *entry.get());
+                    entry.insert(updated);
+                    false
+                }
+                Entry::Vacant(entry) => {
+                    entry.insert(value);
+                    true
+                }
+            },
         }
+    }
+}
+
+struct ZipNameIndex<'a> {
+    expected: usize,
+    changed_raw: Option<ZipNameMap<&'a [u8], ()>>,
+    // Each normalized path records whether an identical raw name also occurred.
+    normalized: ZipNameMap<Cow<'a, str>, bool>,
+}
+
+impl<'a> ZipNameIndex<'a> {
+    fn with_expected_len(expected: usize) -> Self {
+        Self {
+            expected,
+            changed_raw: None,
+            normalized: ZipNameMap::with_expected_len(expected),
+        }
+    }
+
+    fn record_entry(
+        &mut self,
+        raw: &'a [u8],
+        normalized: Cow<'a, str>,
+        report_conflict: bool,
+    ) -> (bool, Option<String>) {
+        // A borrowed normalized name is a subslice of raw. Equal lengths imply
+        // identical bytes, so one lookup in the normalized map can check both uses.
+        let unchanged = matches!(normalized, Cow::Borrowed(name) if !name.is_empty() && name.len() == raw.len());
+        let mut raw_duplicate = false;
+        if !unchanged {
+            // Equal raw names always normalize the same way. Only names that
+            // cannot share their normalized key need the separate raw index.
+            let changed = self
+                .changed_raw
+                .get_or_insert_with(|| ZipNameMap::with_expected_len(self.expected));
+            raw_duplicate = !changed.insert_or_update(raw, (), |_, ()| {});
+        }
+
+        let mut conflict = None;
+        if !normalized.is_empty() {
+            self.normalized
+                .insert_or_update(normalized, unchanged, |key, saw_unchanged| {
+                    raw_duplicate |= saw_unchanged && unchanged;
+                    if report_conflict && !raw_duplicate {
+                        conflict = Some(key.to_string());
+                    }
+                    saw_unchanged || unchanged
+                });
+        }
+
+        (raw_duplicate, conflict)
     }
 }
 
@@ -279,9 +342,7 @@ pub fn precheck_zip_central_directory<R: Read + Seek>(
 
     let mut pos = 0;
     let mut actual_entries = 0usize;
-    let mut seen_raw_names: FastNameSet<&[u8]> = FastNameSet::with_expected_len(cd_total_entries);
-    let mut seen_normalized_names: FastNameSet<std::borrow::Cow<str>> =
-        FastNameSet::with_expected_len(cd_total_entries);
+    let mut seen_names = ZipNameIndex::with_expected_len(cd_total_entries);
     let mut duplicate_entry: Option<String> = None;
     let mut conflicting_norm: Option<String> = None;
     let mut overlap_or_oob = false;
@@ -364,9 +425,6 @@ pub fn precheck_zip_central_directory<R: Read + Seek>(
             break;
         }
         let raw_bytes = &cd_bytes[fn_start..fn_end];
-        if !seen_raw_names.insert(raw_bytes) && duplicate_entry.is_none() {
-            duplicate_entry = Some(String::from_utf8_lossy(raw_bytes).to_string());
-        }
 
         let make_meta = |name_bytes: &[u8]| -> Option<ZipEntryMeta> {
             if (flags & 0x0001) != 0
@@ -454,18 +512,20 @@ pub fn precheck_zip_central_directory<R: Read + Seek>(
             }
         }
 
-        let norm: std::borrow::Cow<'_, str> = match std::str::from_utf8(raw_bytes) {
+        let norm = match std::str::from_utf8(raw_bytes) {
             Ok(s) => normalize_opc_path_cow(s),
-            Err(_) => {
-                std::borrow::Cow::Owned(normalize_opc_path(&String::from_utf8_lossy(raw_bytes)))
-            }
+            Err(_) => Cow::Owned(normalize_opc_path(&String::from_utf8_lossy(raw_bytes))),
         };
-        if !norm.is_empty()
-            && !seen_normalized_names.insert(norm.clone())
-            && conflicting_norm.is_none()
-            && duplicate_entry.is_none()
-        {
-            conflicting_norm = Some(norm.into_owned());
+        let (duplicates_raw, conflict) = seen_names.record_entry(
+            raw_bytes,
+            norm,
+            conflicting_norm.is_none() && duplicate_entry.is_none(),
+        );
+        if duplicates_raw && duplicate_entry.is_none() {
+            duplicate_entry = Some(String::from_utf8_lossy(raw_bytes).into_owned());
+        }
+        if conflict.is_some() {
+            conflicting_norm = conflict;
         }
         pos = next_pos;
     }
