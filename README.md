@@ -2,7 +2,9 @@
 
 > 独立离线文件真实格式识别工具与 Rust 库（依据内容证据识别格式，推荐规范扩展名）。
 
-**当前版本：`v0.2.1`（支持 1,399 项扩展名映射、776 条静态特征规则、轻量 `DetectionCore`、流式 XML 与容器防欺骗校验、SWAR 文本快筛及多核并行批量 CLI）**
+**最新主线版本标签为 `v0.2.1`。** 本文档跟随 `main`，开发中的功能见 [未发布变更](CHANGELOG.md#unreleased)。
+
+项目支持 1,399 项扩展名映射、776 条静态特征规则，并提供轻量 `DetectionCore`、流式 XML 与容器防欺骗校验、SWAR 文本快筛及多核并行批量 CLI。
 
 **项目许可证：GNU General Public License v3.0 或任何更新版本（SPDX：`GPL-3.0-or-later`），详见 [LICENSE](LICENSE)。第三方依赖与数据源保留各自许可证，见下文及 `research/`。**
 
@@ -194,6 +196,25 @@ let report_stream = detect_reader(&mut cursor, &options)?;
 let core_path = detect_path_core(Path::new("tests/sample.docx"), &options)?;
 ```
 
+### 文件分类
+
+`FileClass` 将文件归入 `source_text`（源码或普通文本）、`executable_lib`（可执行文件或库）、`structured`（结构化数据）、`other_compressible`（其他可压缩类型）和 `compressed`（压缩类格式）五类。
+
+用 `classify_by_name` 或 `classify_by_path` 仅按名称分类。用 `classify_bytes` 或 `classify_path` 先做内容识别，再结合可用的文件名信息。已经拿到检测结果时，可以把结果和文件头交给 `classify_with_core` 或 `classify_with_report`。
+
+```rust
+use kindprobe::{classify_by_name, classify_bytes, DetectError, DetectOptions, FileClass};
+
+fn main() -> Result<(), DetectError> {
+    assert_eq!(classify_by_name("src/lib.rs"), FileClass::SourceText);
+
+    let bytes = br#"{"enabled":true}"#;
+    let class = classify_bytes(bytes, None, &DetectOptions::default())?;
+    assert_eq!(class, FileClass::Structured);
+    Ok(())
+}
+```
+
 ---
 
 ## 4. CLI 用法与退出码
@@ -369,8 +390,9 @@ python3 scripts/run_acceptance.py
 ### 6.3 本地全量回归与对抗模糊测试 (In-Repo Native Suite)
 无需 Docker 环境，在任何受支持平台（Linux/Windows/macOS）直接运行：
 ```bash
-# 运行全量测试（255 个集成与单元测试函数及 5 条 doctest，覆盖数百种格式、37 项真实/标准结构样本句柄矩阵、对抗变异模糊与预算校验）
+# 运行单元测试、集成测试和文档测试，覆盖格式识别、文件样本、变异测试和读取预算
 cargo test --all-targets
+cargo test --doc
 ```
 - **真实文件样本矩阵 (`fixtures/real/`)**：包含 37 个干净合规的跨领域格式样本（FLV, AMR, AC3, CAF, DRC, MNG, XCF, EXR, FITS, ICNS, JP2, BPG, Netpbm, DICOM, PostScript, RTF, DWG, CPIO, Lzip, Cabinet, SQLite3, PCAP, Parquet, XLSX, PPTX, Wasm, ELF, PE, WebP, WAV, MP3, MP4, FLAC, Ogg, WOFF2 等），通过 `test_real_fixtures_matrix` 执行端到端真实 OS 句柄与扩展名正反校验；
 - **确定性对抗模糊套件 (`test_adversarial_fuzzing`)**：零外部依赖，使用确定性伪随机变异引擎执行数千次混沌随机流注入、魔数任意边界截断与随机位翻转，自动化守护 No-Panic、预算严格锁定与幂等不变量。

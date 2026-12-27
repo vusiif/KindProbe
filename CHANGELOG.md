@@ -1,5 +1,25 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Add `FileClass` and Rust APIs for grouping files by name or detected content.
+- Add `--stdin` to identify a single binary stream with a bounded input buffer.
+- Add `--jsonl-report` to emit full JSON v1 diagnostic reports in batch mode.
+
+### Fixes
+
+- Apply the same classification prefix limit to paths and byte slices. Path classification reuses the detection header and extends it within the remaining source read budget.
+
+### Performance
+
+- Reuse CFB precheck data and ZIP central directory bytes, and read eligible EPUB entries directly.
+
+### Maintenance
+
+- Update parsing dependencies, including `cfb` to 0.17, and add regression fixtures produced by standard file exporters.
+
 ## [0.2.1] - 2026-11-28
 
 ### Fixes
