@@ -1,5 +1,19 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixes
+
+- Recognize quoted CSV and TSV fields, including embedded delimiters, doubled quotes, and multiline records.
+
+### Performance
+
+- Check already-normalized ZIP member paths in one pass during central directory scanning.
+
+### Testing
+
+- Add a reproducible file identification baseline with original names, missing and incorrect extensions, and budget controls.
+
 ## [0.3.0] - 2026-12-27
 
 ### Added
