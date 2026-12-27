@@ -6,7 +6,7 @@
 
 - `v0.3.1` 发布基线为 `d3b734b`。CSV/TSV 修复、ZIP 优化和 v1 语料评测随该版本发布。 [变更日志](../../CHANGELOG.md#031---2026-12-28)
 - `v0.3.1` 的 Windows x64、Linux x64 和 macOS ARM64 发布包及对应 SHA-256 校验文件已上线。 [GitHub Release](https://github.com/vusiif/KindProbe/releases/tag/v0.3.1)
-- v2 语料和夹具生成器进入本地 `main`。另有 `.cargo_home/` 和两份本地未跟踪任务书。
+- v2 语料和夹具生成器随 `b7e1ea9` 进入本地 `main`。另有 `.cargo_home/` 和两份本地未跟踪任务书。
 
 ### 已合入主线的维护改动
 
@@ -20,11 +20,12 @@
 - 发布提交 `d3b734b` 的 Windows、Linux、macOS CI 和安全审计均通过。三平台 Release 构建、冒烟和发布也通过。 [主线 CI](https://github.com/vusiif/KindProbe/actions/runs/52137198546) · [发布工作流](https://github.com/vusiif/KindProbe/actions/runs/52137608586)
 - 维护版候选 `2aa4e32` 的 Windows 和 Ubuntu WSL 本地验收均通过 283 项全目标测试、5 项文档测试、58 个语料用例、格式检查和严格 Clippy。Ubuntu Release 另通过版本号、单文件 JSON、并行 JSONL 和二进制标准输入冒烟。
 - Windows 上用 `v0.3.1` 验证了 58 个 v1 用例和 70 个 v2 用例。v2 新增 PowerShell CSV/TSV 和两份多语言、多层目录 ZIP，12 个新增用例全部符合预期。 [v2 结果与复测命令](../../research/file-corpus-baseline-v2.md)
+- Windows 同进程 Release 对照中，8,500 项多语言 ZIP 路径 P95 的配对中位降幅为 12.29%，v2 的 96 项深目录 ZIP 为 7.05%。EPUB 未复现上一轮的亚微秒增量，五份样本在两个入口上的识别报告和 I/O 计数一致。 [v2 ZIP 复测](../../research/zip-opc-corpus-v2-recheck-2026-12-28.md)
 
 ### 下一步
 
-1. 用扩充后的样本复验 ZIP 路径判定在多层和多语言目录的收益，并观察 EPUB 开销。
-2. 根据复测结果决定是否继续优化名称去重。语料复测使用 `python scripts/evaluate_file_corpus.py --suite v2`，默认套件用于重跑 v1。
+1. 用两份 8,500 项 ZIP 重测单遍路径判定后的中央目录扫描，拆分名称分配、规范化和去重的成本。按复测结果决定是否修改去重结构。
+2. 语料复测使用 `python scripts/evaluate_file_corpus.py --suite v2`，默认套件用于重跑 v1。
 
 ## 历史交接
 
