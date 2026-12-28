@@ -54,6 +54,16 @@ jobs:
       - name: Run clippy
         run: cargo clippy --all-targets --all-features -- -D warnings
 
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+
+      - name: Check v2 identification corpus
+        run: >-
+          python scripts/evaluate_file_corpus.py --suite v2 --strict
+          --binary target/debug/kindprobe${{ runner.os == 'Windows' && '.exe' || '' }}
+
   audit:
     name: Security Audit
     runs-on: ubuntu-latest

@@ -15,8 +15,10 @@
 
 ```sh
 cargo build --release --locked
-python scripts/evaluate_file_corpus.py --suite v2
+python scripts/evaluate_file_corpus.py --suite v2 --strict
 ```
+
+`--strict` 在任何识别结果、检查状态或后缀诊断与预期不符时返回退出码 1，同时输出完整 JSON。预期的 XML 深度限制仍算通过。省略 `--strict` 可生成对照报告，结果差异不影响退出码。Windows、Linux 和 macOS CI 使用各自 Rust 测试构建出的 CLI 运行 v2 严格检查。 [CI 配置](../.github/workflows/ci.yml)
 
 默认套件和 `--suite v1` 都运行原有 58 个用例。用 `--binary` 可指定另一个支持 `--jsonl-report` 的 KindProbe 构建。要重新导出新样本，可在 PowerShell 7 中运行以下命令，目标目录应为新目录。
 

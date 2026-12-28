@@ -185,6 +185,9 @@ def main():
     executable = "kindprobe.exe" if os.name == "nt" else "kindprobe"
     parser.add_argument("--binary", type=Path, default=ROOT / "target" / "release" / executable)
     parser.add_argument("--suite", choices=("v1", "v2"), default="v1", help="select the original or expanded corpus")
+    parser.add_argument(
+        "--strict", action="store_true", help="exit with status 1 if any case differs from its expected result"
+    )
     args = parser.parse_args()
     binary = args.binary.resolve()
     try:
@@ -194,14 +197,18 @@ def main():
         parser.exit(1, f"KindProbe exited with code {error.returncode}: {error.stderr.strip()}\n")
     except (OSError, ValueError, subprocess.TimeoutExpired) as error:
         parser.exit(1, f"Corpus evaluation failed: {error}\n")
+    summary = summarize(results)
     print(json.dumps({
         "version": version,
         "distinct_inputs": len({case["sha256"] for case in results}),
         "case_count": len(results),
-        "summary": summarize(results),
+        "summary": summary,
         "cases": results,
     }, indent=2))
+    if args.strict and summary["matches"] != len(results):
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
