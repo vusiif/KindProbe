@@ -36,6 +36,7 @@
 ### 主线复测
 
 - 用 `python scripts/evaluate_file_corpus.py --suite v2 --strict` 复测 82 个用例。 [运行说明](../../research/file-corpus-baseline-v2.md)
+- Release 工作流在三个平台打包前用各自的 Release 二进制跑 v2 严格检查。发布任务依赖整个构建矩阵。Windows 本地通过 82 个用例，注入一个偏差时返回退出码 1。Linux 本机复测遇到 WSL 启动错误 `0x800705aa`。GitHub Actions 三平台 Release 运行待验证。 [Release 配置](../../.github/workflows/release.yml)
 
 ## 历史交接
 

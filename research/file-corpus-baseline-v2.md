@@ -24,6 +24,8 @@ python scripts/evaluate_file_corpus.py --suite v2 --strict
 
 `--strict` 在任何识别结果、检查状态或后缀诊断与预期不符时返回退出码 1，同时输出完整 JSON。预期的 XML 深度限制仍算通过。省略 `--strict` 可生成对照报告，结果差异不影响退出码。Windows、Linux 和 macOS CI 使用各自 Rust 测试构建出的 CLI 运行 v2 严格检查。 [CI 配置](../.github/workflows/ci.yml)
 
+Release 工作流在打包前用各平台的 Release CLI 运行同一套严格检查。任一平台失败时，发布任务将跳过。 [Release 配置](../.github/workflows/release.yml)
+
 默认套件和 `--suite v1` 都运行原有 58 个用例。用 `--binary` 可指定另一个支持 `--jsonl-report` 的 KindProbe 构建。评测直接读取已生成的文件。重新导出完整 v2 夹具需要 PowerShell 7、Info-ZIP 的 `zip` 和 Pandoc，目标目录应为新目录。省略 `-IncludeContainerFixtures` 可单独重生成第一批四份文件。
 
 ```powershell
