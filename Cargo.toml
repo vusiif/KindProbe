@@ -1,6 +1,6 @@
 [package]
 name = "kindprobe"
-version = "0.3.1"
+version = "0.3.2"
 edition = "2021"
 description = "Fast, bounded, content-first file format identification tool and library"
 license = "GPL-3.0-or-later"

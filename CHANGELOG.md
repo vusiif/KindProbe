@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.3.2] - 2026-12-28
+
+### Performance
+
+- Check for duplicate ZIP member names and normalized path conflicts with one lookup when normalization leaves the name unchanged.
+
+### Testing
+
+- Expand the file identification corpus to 30 inputs and 82 cases, including PowerShell CSV and TSV, multilingual and nested ZIP archives, ZIP archives with explicit directory entries, and EPUB and OpenDocument Text exports.
+- Run the v2 corpus in strict mode on Windows, Linux, and macOS CI. Fail on unexpected identification, inspection, or extension results.
+
 ## [0.3.1] - 2026-12-28
 
 ### Fixes
