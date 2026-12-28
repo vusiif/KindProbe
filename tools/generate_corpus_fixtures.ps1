@@ -1,10 +1,21 @@
 #Requires -Version 7.0
 param(
     [Parameter(Mandatory)]
-    [string] $OutputDirectory
+    [string] $OutputDirectory,
+
+    [switch] $IncludeContainerFixtures
 )
 
 $ErrorActionPreference = 'Stop'
+if ($IncludeContainerFixtures) {
+    $infoZip = (Get-Command zip -CommandType Application | Select-Object -First 1).Source
+    $pandoc = (Get-Command pandoc -CommandType Application | Select-Object -First 1).Source
+    $zipVersion = & $infoZip -v | Select-String '^This is Zip ([0-9.]+).*by Info-ZIP\.'
+    if ($LASTEXITCODE -ne 0 -or !$zipVersion) { throw 'Expected an Info-ZIP executable named zip' }
+    $infoZipExporter = 'Info-ZIP ' + $zipVersion.Matches[0].Groups[1].Value
+    $pandocVersion = & $pandoc --version
+    if ($LASTEXITCODE -ne 0) { throw 'Unable to read the Pandoc version' }
+}
 $output = [IO.Path]::GetFullPath($OutputDirectory)
 New-Item -ItemType Directory -Path $output | Out-Null
 
@@ -35,6 +46,10 @@ function New-CorpusArchive {
         foreach ($name in $Names) {
             $entry = $archive.CreateEntry($name, $Compression)
             $entry.LastWriteTime = $timestamp
+            if ($name.EndsWith('/')) {
+                $entry.ExternalAttributes = 0x10
+                continue
+            }
             $payload = [Text.Encoding]::UTF8.GetBytes('Fixture entry ' + $name + [char]10)
             $stream = $entry.Open()
             try {
@@ -74,6 +89,77 @@ $sources = @(
     @{file = 'multilingual.zip'; format = 'zip'; container = 'zip'; exporter = $zipExporter},
     @{file = 'deep-tree.zip'; format = 'zip'; container = 'zip'; exporter = $zipExporter}
 )
+
+if ($IncludeContainerFixtures) {
+    $explicitTree = foreach ($section in $sections) {
+        "$section/"
+        for ($index = 0; $index -lt 6; $index++) {
+            "$section/batch_$index/"
+        }
+        "$section/batch_0/note.txt"
+    }
+    New-CorpusArchive -Path (Join-Path $output 'dotnet-explicit-dirs.zip') -Names $explicitTree -Compression Optimal
+
+    $inputDirectory = Join-Path $output 'container-input'
+    New-Item -ItemType Directory -Path $inputDirectory | Out-Null
+    $reportDirectory = Join-Path $inputDirectory 'reports'
+    $emptyDirectory = Join-Path $reportDirectory 'empty'
+    $summary = Join-Path $reportDirectory 'summary.txt'
+    $document = Join-Path $inputDirectory 'field-notes.md'
+    $previousEpoch = $env:SOURCE_DATE_EPOCH
+    try {
+        New-Item -ItemType Directory -Path $reportDirectory, $emptyDirectory | Out-Null
+        [IO.File]::WriteAllText($summary, 'Three field markers were recorded.' + [char]10)
+        $fixedTime = [DateTime]::new(2026, 1, 1, 0, 0, 0)
+        foreach ($path in $summary, $emptyDirectory, $reportDirectory) {
+            (Get-Item -LiteralPath $path).LastWriteTime = $fixedTime
+        }
+        Push-Location -LiteralPath $inputDirectory
+        try {
+            & $infoZip -q -X -0 (Join-Path $output 'infozip-explicit-dirs.zip') 'reports/' 'reports/empty/' 'reports/summary.txt'
+            if ($LASTEXITCODE -ne 0) { throw 'Info-ZIP failed to write the directory fixture' }
+        } finally {
+            Pop-Location
+        }
+
+        $markdown = @'
+---
+title: Field Notes
+author: KindProbe Fixtures
+lang: en
+date: 2026-01-01
+identifier: 'urn:uuid:a4879d16-2875-4409-b945-40c98342ec35'
+---
+
+# Morning survey
+
+Three brass markers stood beside the rain gauge.
+The notebook labels were Café, 東京, and Reykjavík.
+'@
+        [IO.File]::WriteAllText($document, $markdown)
+        $env:SOURCE_DATE_EPOCH = '1767225600'
+        foreach ($format in @(@{writer = 'epub3'; extension = 'epub'}, @{writer = 'odt'; extension = 'odt'})) {
+            $target = Join-Path $output ('pandoc-field-notes.' + $format.extension)
+            & $pandoc --from markdown --to $format.writer --data-dir $inputDirectory --output $target $document
+            if ($LASTEXITCODE -ne 0) { throw "Pandoc failed to write $($format.extension)" }
+        }
+    } finally {
+        $env:SOURCE_DATE_EPOCH = $previousEpoch
+        [IO.File]::Delete($document)
+        [IO.File]::Delete($summary)
+        foreach ($path in $emptyDirectory, $reportDirectory, $inputDirectory) {
+            if ([IO.Directory]::Exists($path)) { [IO.Directory]::Delete($path) }
+        }
+    }
+
+    $sources += @(
+        @{file = 'infozip-explicit-dirs.zip'; format = 'zip'; container = 'zip'; exporter = $infoZipExporter},
+        @{file = 'dotnet-explicit-dirs.zip'; format = 'zip'; container = 'zip'; exporter = $zipExporter},
+        @{file = 'pandoc-field-notes.epub'; format = 'epub'; container = 'zip'; exporter = $pandocVersion[0] + ' epub3'},
+        @{file = 'pandoc-field-notes.odt'; format = 'odt'; container = 'zip'; exporter = $pandocVersion[0] + ' odt'}
+    )
+}
+
 $manifest = foreach ($source in $sources) {
     $file = Get-Item -LiteralPath (Join-Path $output $source.file)
     [ordered]@{

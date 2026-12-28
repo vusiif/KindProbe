@@ -25,10 +25,12 @@
 - 去重优化用一次查找处理干净 ZIP 名称。Windows Release 路径 P95 在两份 8,500 项干净名称样本上分别下降 16.9% 和 14.1%，7,438 个显式目录项的样本下降 5.0%。七份样本在路径和 Reader 上的识别报告和 I/O 计数一致。 [无埋点对照](../../research/zip-clean-name-lookup-2026-12-28.md)
 - 去重优化提交 `c0c7156` 的 Windows、Linux、macOS CI 和安全审计均通过。 [运行记录](https://github.com/vusiif/KindProbe/actions/runs/52148301467)
 - v2 评测的 `--strict` 已接入三平台 CI 配置。Windows 和 Linux WSL 都通过 70 个用例。Windows 再验证了六类结果偏差均以退出码 1 报告，同时保留完整 JSON。 [语料运行说明](../../research/file-corpus-baseline-v2.md)
+- `18c9490` 的 Windows、Linux 和 macOS CI 都通过 v2 严格评测的 70 个用例。 [运行记录](https://github.com/vusiif/KindProbe/actions/runs/52204979250)
+- v2 新增 Info-ZIP 和 .NET 生成的显式目录 ZIP，以及 Pandoc 从同一份原稿导出的 EPUB 和 ODT。Windows 的 Debug 和 Release 严格评测均通过 82 个用例。四份新夹具和清单均已核对。 [扩充结果](../../research/file-corpus-baseline-v2.md)
 
 ### 下一步
 
-1. 核对对应 GitHub Actions 运行中 Windows、Linux 和 macOS 的 v2 严格检查结果。 [主线 CI](https://github.com/vusiif/KindProbe/actions/workflows/ci.yml?query=branch%3Amain)
+1. 在对应的 Windows、Linux 和 macOS CI 运行中核对扩充后的 82 个 v2 用例。 [主线 CI](https://github.com/vusiif/KindProbe/actions/workflows/ci.yml?query=branch%3Amain)
 2. 本地用 `python scripts/evaluate_file_corpus.py --suite v2 --strict` 重跑门禁，用默认套件复测 v1。
 
 ## 历史交接

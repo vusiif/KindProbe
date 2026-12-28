@@ -30,5 +30,37 @@
     "size_bytes": 22708,
     "sha256": "016a4bc993e742e7089176eb381404ad35ce0c82644ffa2669c94a4b1e096eb7",
     "exporter": ".NET 11.0.0 System.IO.Compression.ZipArchive"
+  },
+  {
+    "file": "infozip-explicit-dirs.zip",
+    "expected_format": "zip",
+    "expected_container": "zip",
+    "size_bytes": 367,
+    "sha256": "a489eb1ba2d24c460065ad9e78277c9afcc9f7d073ed885d260e11cfcb3ac964",
+    "exporter": "Info-ZIP 3.0"
+  },
+  {
+    "file": "dotnet-explicit-dirs.zip",
+    "expected_format": "zip",
+    "expected_container": "zip",
+    "size_bytes": 5676,
+    "sha256": "714e532ef18063252a7f72b6a903b45cffa89c89196f27d37c5e7c87e50b9fbb",
+    "exporter": ".NET 11.0.0 System.IO.Compression.ZipArchive"
+  },
+  {
+    "file": "pandoc-field-notes.epub",
+    "expected_format": "epub",
+    "expected_container": "zip",
+    "size_bytes": 5177,
+    "sha256": "a263a72971952ccbe4b4d3fc7a20fbac145ffb39972f719dd6fd9fc4afdafe2c",
+    "exporter": "pandoc 3.8.3 epub3"
+  },
+  {
+    "file": "pandoc-field-notes.odt",
+    "expected_format": "odt",
+    "expected_container": "zip",
+    "size_bytes": 6991,
+    "sha256": "666cc566cc993e86644b69ccf23ff3191137de46982ecba9c928fca4be7cbe54",
+    "exporter": "pandoc 3.8.3 odt"
   }
 ]
