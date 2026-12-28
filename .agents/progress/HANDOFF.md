@@ -6,7 +6,7 @@
 
 - `v0.3.1` 发布基线为 `d3b734b`。CSV/TSV 修复、ZIP 优化和 v1 语料评测随该版本发布。 [变更日志](../../CHANGELOG.md#031---2026-12-28)
 - `v0.3.1` 的 Windows x64、Linux x64 和 macOS ARM64 发布包及对应 SHA-256 校验文件已上线。 [GitHub Release](https://github.com/vusiif/KindProbe/releases/tag/v0.3.1)
-- `v0.3.2` 候选按本机日期 2026-12-28 定版，Cargo 版本、README 和变更日志一致。日志包含 ZIP 去重优化和 v2 语料扩充。正式发布标签留待单独发布。 [变更日志](../../CHANGELOG.md#032---2026-12-28)
+- `v0.3.2` 已于 2026-12-28 从 `c3d10d8` 正式发布。变更包含 ZIP 去重优化、v2 语料扩充及三平台严格检查。 [变更日志](../../CHANGELOG.md#032---2026-12-28) · [GitHub Release](https://github.com/vusiif/KindProbe/releases/tag/v0.3.2)
 - v2 语料和夹具生成器随 `b7e1ea9` 进入本地 `main`。另有 `.cargo_home/` 和两份本地未跟踪任务书。
 
 ### 已合入主线的维护改动
@@ -30,11 +30,12 @@
 - v2 新增 Info-ZIP 和 .NET 生成的显式目录 ZIP，以及 Pandoc 从同一份原稿导出的 EPUB 和 ODT。Windows 的 Debug 和 Release 严格评测均通过 82 个用例。四份新夹具和清单均已核对。 [扩充结果](../../research/file-corpus-baseline-v2.md)
 - `50debb2` 的 Windows、Linux 和 macOS CI 严格评测均通过 82 个 v2 用例，安全审计通过。 [三平台 CI](https://github.com/vusiif/KindProbe/actions/runs/52207615154)
 - `v0.3.2` 本地 Windows 通过 285 项全目标测试、5 项文档测试、格式检查和严格 Clippy。Windows x64 和 Linux x64（WSL）Release 包均验证了 SHA-256，解包后二进制通过版本号、DOCX JSON、并行 JSONL、二进制标准输入及 v1 58 项、v2 82 项严格评测。Linux 上用发布流程的 AWK 脚本确认了候选发布说明可以正常提取。
+- `c3d10d8` 的 Windows、Linux、macOS CI 各通过 82 个 v2 用例，安全审计通过。 [三平台 CI](https://github.com/vusiif/KindProbe/actions/runs/52283749761)
+- `v0.3.2` 标签对应的 Windows x64、Linux x64、macOS ARM64 Release 构建和冒烟全部通过，发布页的三个归档和三个 SHA-256 文件齐全。下载后的三个归档均与发布页的校验值一致。 [发布工作流](https://github.com/vusiif/KindProbe/actions/runs/52327181341)
 
-### 下一步
+### 主线复测
 
-1. 核对 `v0.3.2` 定版提交的三平台 CI、82 个 v2 用例和安全审计。 [主线 CI](https://github.com/vusiif/KindProbe/actions/workflows/ci.yml?query=branch%3Amain)
-2. 确认发布后为已通过 CI 的提交创建并推送 `v0.3.2` 标签。Release 工作流负责三个目标的构建、版本与 DOCX 冒烟、打包和校验和验证。核对 macOS ARM64 产物及正式发布页的三个归档和三个校验文件。 [发布流程](../../.github/workflows/release.yml)
+- 用 `python scripts/evaluate_file_corpus.py --suite v2 --strict` 复测 82 个用例。 [运行说明](../../research/file-corpus-baseline-v2.md)
 
 ## 历史交接
 
