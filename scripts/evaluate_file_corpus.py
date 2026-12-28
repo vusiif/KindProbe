@@ -95,6 +95,8 @@ def variants(sample):
         wrong_suffix = ".docx"
     elif sample.container_id == "zip":
         wrong_suffix = ".zip"
+    elif sample.format_id in ("xls", "ppt"):
+        wrong_suffix = ".ppt" if sample.format_id == "xls" else ".xls"
     elif sample.format_id == "png":
         wrong_suffix = ".jpg"
     else:

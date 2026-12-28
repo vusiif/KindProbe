@@ -35,8 +35,9 @@
 
 ### 主线复测
 
-- 用 `python scripts/evaluate_file_corpus.py --suite v2 --strict` 复测 82 个用例。 [运行说明](../../research/file-corpus-baseline-v2.md)
+- 用 `python scripts/evaluate_file_corpus.py --suite v2 --strict` 复测 88 个用例。 [运行说明](../../research/file-corpus-baseline-v2.md)
 - Release 工作流在三个平台打包前用各自的 Release 二进制跑 v2 严格检查。发布任务依赖整个构建矩阵。Windows 本地通过 82 个用例，注入一个偏差时返回退出码 1。Linux 本机复测遇到 WSL 启动错误 `0x800705aa`。GitHub Actions 三平台 Release 运行待验证。 [Release 配置](../../.github/workflows/release.yml)
+- v2 已加入 Excel 和 PowerPoint 原生导出的 XLS 和 PPT。新样本覆盖原名、无后缀及两种后缀互换。Windows Debug 和 Release 严格评测均通过 88 个用例，v1 通过 58 个。扩充后的三平台 CI 待验证。 [语料报告](../../research/file-corpus-baseline-v2.md)
 
 ## 历史交接
 

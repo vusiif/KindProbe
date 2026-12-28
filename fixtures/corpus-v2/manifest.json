@@ -62,5 +62,21 @@
     "size_bytes": 6991,
     "sha256": "666cc566cc993e86644b69ccf23ff3191137de46982ecba9c928fca4be7cbe54",
     "exporter": "pandoc 3.8.3 odt"
+  },
+  {
+    "file": "excel-field-log.xls",
+    "expected_format": "xls",
+    "expected_container": "cfb",
+    "size_bytes": 25088,
+    "sha256": "399da646e228966f1c39ca9daefde132d1d3121b65878098d23a3ff524435d3b",
+    "exporter": "Microsoft Excel 16.0 Excel 97-2003 Workbook"
+  },
+  {
+    "file": "powerpoint-field-log.ppt",
+    "expected_format": "ppt",
+    "expected_container": "cfb",
+    "size_bytes": 263680,
+    "sha256": "d45c846f96a346c0844b43e7ad549cac65eafb3c110b8e9c891246d2af96e55b",
+    "exporter": "Microsoft PowerPoint 16.0 PowerPoint 97-2003 Presentation"
   }
 ]
