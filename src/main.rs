@@ -9,7 +9,10 @@ use std::time::Instant;
 
 use kindprobe::budget::DetectOptions;
 use kindprobe::detect_path;
-use kindprobe::model::{DetectError, ErrorDetails, ErrorEnvelope};
+use kindprobe::facts::{
+    inspect_encoding_facts_path, EncodingDetail, EncodingFactsReport, RecompressibilityHint,
+};
+use kindprobe::model::{DetectError, ErrorDetails, ErrorEnvelope, Identification, Inspection};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -121,6 +124,7 @@ fn print_help(lang: AppLanguage) {
 
 选项:
     --json           向标准输出输出机器可读的 JSON v1
+    --facts          输出编码与存储事实及再压缩路由提示（可配合 --json）
     --stdin          从标准输入读取一个文件（最多 8 MiB）
     --batch          启用批量模式（支持多文件/目录，使用零分配核心引擎）
     -r, --recursive  递归遍历目录（自动启用批量模式）
@@ -156,6 +160,7 @@ ARGS:
 
 OPTIONS:
     --json           Output machine-readable JSON v1 to stdout
+    --facts          Output encoding/storage facts and recompressibility hint (supports --json)
     --stdin          Read one file from standard input (up to 8 MiB)
     --batch          Enable batch mode (multiple files/dirs via zero-alloc core)
     -r, --recursive  Recursively traverse directories (implies --batch)
@@ -188,6 +193,7 @@ enum ArgErrorType {
     MissingOptionValue(String),
     ConflictingBatchOutput,
     ConflictingStdinInput,
+    ConflictingFactsMode,
     MultipleFiles,
     MissingFile,
 }
@@ -207,6 +213,9 @@ fn print_arg_error(json_mode: bool, lang: AppLanguage, err: ArgErrorType) -> i32
             }
             ArgErrorType::ConflictingStdinInput => {
                 "--stdin cannot be combined with file paths or batch options".to_string()
+            }
+            ArgErrorType::ConflictingFactsMode => {
+                "--facts cannot be combined with --batch or --stdin".to_string()
             }
             ArgErrorType::MultipleFiles => "multiple file arguments provided".to_string(),
             ArgErrorType::MissingFile => {
@@ -241,6 +250,9 @@ fn print_arg_error(json_mode: bool, lang: AppLanguage, err: ArgErrorType) -> i32
             (AppLanguage::Chinese, ArgErrorType::ConflictingStdinInput) => {
                 eprintln!("错误: --stdin 不能与文件路径或批处理选项同时使用");
             }
+            (AppLanguage::Chinese, ArgErrorType::ConflictingFactsMode) => {
+                eprintln!("错误: --facts 不能与 --batch 或 --stdin 同时使用");
+            }
             (AppLanguage::Chinese, ArgErrorType::MultipleFiles) => {
                 eprintln!("错误: 提供了多个文件参数");
             }
@@ -262,6 +274,9 @@ fn print_arg_error(json_mode: bool, lang: AppLanguage, err: ArgErrorType) -> i32
             (AppLanguage::English, ArgErrorType::ConflictingStdinInput) => {
                 eprintln!("Error: --stdin cannot be combined with file paths or batch options");
             }
+            (AppLanguage::English, ArgErrorType::ConflictingFactsMode) => {
+                eprintln!("Error: --facts cannot be combined with --batch or --stdin");
+            }
             (AppLanguage::English, ArgErrorType::MultipleFiles) => {
                 eprintln!("Error: multiple file arguments provided");
             }
@@ -281,6 +296,7 @@ fn run(args: &[OsString], json_mode: bool, is_dedicated: bool, lang: AppLanguage
     let mut batch_mode = false;
     let mut recursive = false;
     let mut json_requested = false;
+    let mut facts_mode = false;
     let mut jsonl_mode = false;
     let mut jsonl_report_mode = false;
     let mut stdin_mode = false;
@@ -298,6 +314,8 @@ fn run(args: &[OsString], json_mode: bool, is_dedicated: bool, lang: AppLanguage
             after_double_dash = true;
         } else if arg == OsStr::new("--json") {
             json_requested = true;
+        } else if arg == OsStr::new("--facts") {
+            facts_mode = true;
         } else if arg == OsStr::new("--stdin") {
             stdin_mode = true;
         } else if arg == OsStr::new("--batch") {
@@ -353,6 +371,10 @@ fn run(args: &[OsString], json_mode: bool, is_dedicated: bool, lang: AppLanguage
             }
         }
         i += 1;
+    }
+
+    if facts_mode && (batch_mode || stdin_mode) {
+        return print_arg_error(json_mode, lang, ArgErrorType::ConflictingFactsMode);
     }
 
     if stdin_mode {
@@ -414,7 +436,210 @@ fn run(args: &[OsString], json_mode: bool, is_dedicated: bool, lang: AppLanguage
         }
     };
 
+    if facts_mode {
+        return inspect_facts_single(&file_path, json_mode, lang);
+    }
+
     inspect_single(SingleInput::File(&file_path), json_mode, lang, cli_start)
+}
+
+fn format_recompress_hint_cn(hint: RecompressibilityHint) -> &'static str {
+    match hint {
+        RecompressibilityHint::HighGeneric => "高通用压缩空间（未压缩主体）",
+        RecompressibilityHint::MediumGeneric => "中等通用压缩空间（轻压缩/未压缩音轨）",
+        RecompressibilityHint::DeflateRecompressible => "Deflate 主导（适合 Deflate 预展开重压）",
+        RecompressibilityHint::JpegRecompressible => "JPEG Huffman 编码（适合专用 JPEG 无损重压）",
+        RecompressibilityHint::AlreadyCompressed => "已高熵压缩或加密（建议直接 Store）",
+        RecompressibilityHint::Mixed => "混合载荷（按各压缩法字节分账决策）",
+        RecompressibilityHint::Unknown => "未知或信息受限",
+    }
+}
+
+fn print_facts_text(display: &str, report: &EncodingFactsReport, lang: AppLanguage) {
+    match lang {
+        AppLanguage::Chinese => {
+            println!("文件: {}", display);
+            println!(
+                "识别结果: {} ({})",
+                format_identification_cn(report.identification),
+                report.format_id.as_deref().unwrap_or("none")
+            );
+            if let Some(sz) = report.file_size {
+                println!("文件大小: {} 字节", sz);
+            }
+            println!("检测程度: {}", format_inspection_cn(report.inspection));
+            println!(
+                "再压缩提示: {:?} ({})",
+                report.recompressibility,
+                format_recompress_hint_cn(report.recompressibility)
+            );
+        }
+        AppLanguage::English => {
+            println!("File: {}", display);
+            println!(
+                "Identification: {:?} ({})",
+                report.identification,
+                report.format_id.as_deref().unwrap_or("none")
+            );
+            if let Some(sz) = report.file_size {
+                println!("File Size: {} bytes", sz);
+            }
+            println!("Inspection: {:?}", report.inspection);
+            println!("Recompressibility: {:?}", report.recompressibility);
+        }
+    }
+
+    match &report.detail {
+        Some(EncodingDetail::ZipArchive(z)) => {
+            println!(
+                "ZIP Entries: {} files, {} dirs (zip64={})",
+                z.file_entries, z.dir_entries, z.is_zip64
+            );
+            println!(
+                "ZIP Payload: compressed={} B, uncompressed={} B, ratio={}",
+                z.total_compressed_bytes,
+                z.total_uncompressed_bytes,
+                z.payload_ratio_permille
+                    .map(|p| format!("{}.{}%", p / 10, p % 10))
+                    .unwrap_or_else(|| "n/a".to_string())
+            );
+            println!(
+                "ZIP Breakdown: stored={} B ({}), deflate={} B ({}), other={} B ({}), encrypted={} B ({})",
+                z.stored_bytes,
+                z.stored_entries,
+                z.deflate_compressed_bytes,
+                z.deflate_entries,
+                z.other_compressed_bytes,
+                z.other_compressed_entries,
+                z.encrypted_bytes,
+                z.encrypted_entries
+            );
+        }
+        Some(EncodingDetail::ArchiveStream(a)) => {
+            let hint_str = a
+                .uncompressed_size_hint
+                .map(|v| format!("{} B", v))
+                .unwrap_or_else(|| "n/a".to_string());
+            let enc_str = a
+                .header_encrypted
+                .map(|b| b.to_string())
+                .unwrap_or_else(|| "n/a".to_string());
+            println!(
+                "Archive Stream: encoding={:?}, uncompressed_hint={} (mod32={}), header_encrypted={}",
+                a.encoding, hint_str, a.is_size_hint_mod32, enc_str
+            );
+        }
+        Some(EncodingDetail::Image(img)) => {
+            let dims = match (img.width, img.height) {
+                (Some(w), Some(h)) => format!("{}x{}", w, h),
+                _ => "n/a".to_string(),
+            };
+            let bpp = img
+                .bits_per_pixel
+                .map(|v| v.to_string())
+                .unwrap_or_else(|| "n/a".to_string());
+            let arith = img
+                .is_arithmetic_coded
+                .map(|v| v.to_string())
+                .unwrap_or_else(|| "n/a".to_string());
+            let raw_px = img
+                .uncompressed_pixel_bytes
+                .map(|v| format!("{} B", v))
+                .unwrap_or_else(|| "n/a".to_string());
+            println!(
+                "Image: {}, bpp={}, encoding={:?}, arithmetic={}, raw_pixels={}",
+                dims, bpp, img.encoding, arith, raw_px
+            );
+        }
+        Some(EncodingDetail::Video(v)) => {
+            let dims = match (v.width, v.height) {
+                (Some(w), Some(h)) => format!("{}x{}", w, h),
+                _ => "n/a".to_string(),
+            };
+            let dur = v
+                .duration_millis
+                .map(|d| format!("{} ms", d))
+                .unwrap_or_else(|| "n/a".to_string());
+            let kbps = v
+                .bitrate_kbps
+                .map(|b| format!("{} kbps", b))
+                .unwrap_or_else(|| "n/a".to_string());
+            println!(
+                "Video: {}, duration={}, bitrate={}, video={:?}, audio={:?}, raw_video={}, raw_audio={}",
+                dims,
+                dur,
+                kbps,
+                v.video_codecs,
+                v.audio_codecs,
+                v.has_uncompressed_video,
+                v.has_uncompressed_audio
+            );
+        }
+        None => {}
+    }
+}
+
+fn inspect_facts_single(path: &Path, json_mode: bool, lang: AppLanguage) -> i32 {
+    let options = DetectOptions::default();
+    let display = path.to_string_lossy();
+    match inspect_encoding_facts_path(path, &options) {
+        Ok(report) => {
+            if json_mode {
+                match serde_json::to_string(&report) {
+                    Ok(s) => println!("{}", s),
+                    Err(e) => {
+                        eprintln!("Serialization error: {}", e);
+                        return 1;
+                    }
+                }
+            } else {
+                print_facts_text(&display, &report, lang);
+            }
+            if report.identification == Identification::Format
+                && report.inspection == Inspection::Complete
+            {
+                0
+            } else {
+                3
+            }
+        }
+        Err(err) => {
+            let (code_str, msg_str, exit_code) = match &err {
+                DetectError::Io(e) => (
+                    "io.open_failed",
+                    format!("Failed to open or read file '{}': {}", display, e),
+                    4,
+                ),
+                DetectError::NotRegularFile(_) => (
+                    "io.not_regular_file",
+                    format!(
+                        "Path '{}' is not a regular file (e.g. directory or device)",
+                        display
+                    ),
+                    4,
+                ),
+                DetectError::InvalidParameter(msg) => ("error.invalid_parameter", msg.clone(), 1),
+            };
+            if json_mode {
+                let env = ErrorEnvelope {
+                    schema_version: 1,
+                    error: ErrorDetails {
+                        code: code_str.to_string(),
+                        message: msg_str,
+                    },
+                };
+                println!(
+                    "{}",
+                    serde_json::to_string(&env).unwrap_or_else(|_| {
+                        r#"{"schema_version":1,"error":{"code":"error.serialization_failure","message":"failed to serialize error envelope"}}"#.to_string()
+                    })
+                );
+            } else {
+                eprintln!("Error [{}]: {}", code_str, msg_str);
+            }
+            exit_code
+        }
+    }
 }
 
 enum SingleInput<'a> {

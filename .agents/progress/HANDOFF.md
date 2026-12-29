@@ -50,7 +50,7 @@
 - 压缩率可作为独立的元数据检查。ZIP 中央目录已有条目声明的原始与压缩大小，可汇总有效载荷，同时单列整个归档大小。`multilingual.zip` 的原始条目合计 256 B、压缩载荷 279 B、整个归档 1,089 B。图片和视频可报告相对明确像素基线的大小比，或报告比特率。实测 PNG 的 RGB8 基线为 4,608 B，文件 250 B。生成的 H.264 视频以 YUV420p 8-bit、48 帧为基线，原始像素 4,147,200 B，视频包载荷 56,478 B，约 73.4∶1。这些指标与 SeedArc 对文件再压缩可省多少空间是不同问题。 [ZIP 预检](../../src/detectors/zip_ooxml/cd_check.rs#L370) · [PNG 规范](https://www.w3.org/TR/png-3/) · [ffprobe 文档](https://www.ffmpeg.org/ffprobe.html)
 - 逐族对照、V125 XML、生成的媒体和复测 JSON 留在本地 `.sandbox-test/pronom-v125/`。继续时从 `crosswalk.tsv` 的待核对行入手，`audit.py` 和 `review.py` 可重新生成表格，`corpus-v2.json` 和 `media-results.json` 保留识别证据。V125 XML SHA-256 为 `c7c328dd0e131947667e9b94294c5d47e0b6ec8ec3040b7fd542ac605ecc6ec5`。
 
-### 高价值格式缺口补齐与静态规则校准（2026-12-29，未提交）
+### 高价值格式缺口补齐与静态规则校准（2026-12-29，已提交 `948e7d5`）
 
 - **新增格式支持**：
   - **BMP**（[bmp.rs](../../src/detectors/images/bmp.rs)）：`BM` + 保留位全 0 + DIB 头尺寸（12/40/52/56/64/108/124）+ 宽高/planes/bpp/compression 结构校验，避免 ASCII `"BM..."` 误报。
@@ -60,7 +60,16 @@
   - **分类折叠保护**：[format_table.rs](../../src/classify/format_table.rs) 保持 563 项冻结表不变，将 `bmp`/`tga`/`psb`/`bigtiff` 显式折叠为 `None`（回退为 `OtherCompressible`），防止误落入 `"text"`。
 - **静态规则校准与防误报加固**：修复 `pro_tools_session_pts`、`claris_works_cwk`、`quark_xpress_qxd`、`ecw_compressed`、`dted_elevation`、`pea`、`zpaq` 与 PRONOM V125 权威字节签名对齐；`dex` 补齐 `040`/`041`；`pbm`/`pgm`/`ppm` 补齐 ASCII `P1`–`P3` 与 CRLF/空白校验；`cpg` 限短字符集防正文误报；重建 `static_index.rs`（787 条规则）并更新 `extension/registry.rs`（1,412 项，`hlp` 指向 `hlp`）；修正 `README.md` 中 `xar!` 的描述。
 - **验证结论**：Windows 本地通过 `cargo fmt --check`、`cargo clippy --all-targets --all-features -- -D warnings`、全量 `cargo test --all-targets` 与 `cargo test --doc`（共 **295 项测试 / 62 套件全绿**，含新增 [test_format_gaps_and_rule_fixes.rs](../../tests/test_format_gaps_and_rule_fixes.rs)）、`evaluate_file_corpus.py --suite v2 --strict` **88/88**，以及 `.sandbox-test/pronom-v125/media/` 全部 **45/45** FFmpeg 真实媒体样本（BMP/TGA 原名/无后缀/错后缀 6/6 全过）。
-- **待办**：确认并提交当前工作区改动；按需推进面向 SeedArc 再压缩空间评估的编码/容器事实探针（ZIP 按压缩方法字节拆分、JPEG 熵编码/渐进/采样、图像/视频编码格式与无压缩流识别）。
+
+### 面向压缩工具的编码与存储事实模块（2026-12-29，未提交）
+
+- **新增 `src/facts/` 子系统**（[mod.rs](../../src/facts/mod.rs)、[zip_archive.rs](../../src/facts/zip_archive.rs)、[archive_stream.rs](../../src/facts/archive_stream.rs)、[image.rs](../../src/facts/image.rs)、[video.rs](../../src/facts/video.rs)），在 [lib.rs](../../src/lib.rs) 导出 `inspect_encoding_facts_bytes` / `_reader` / `_path` / `_with_core` 与 `RecompressibilityHint`，在 [main.rs](../../src/main.rs) 新增 `--facts`（支持 `--json`）：
+  - **ZIP 家族**：支持 ZIP64 EOCD 与 extra field `0x0001`，按 `stored_bytes` / `deflate_compressed_bytes` / `other_compressed_bytes` / `encrypted_bytes` 精确分账并计算千分比 `payload_ratio_permille`。
+  - **单流归档**：覆盖 `tar` / `gzip`（尾部 ISIZE hint）/ `zstd`（RFC 8878 Frame_Content_Size）/ `xz` / `bzip2` / `7z`（NextHeader 编码标记）/ `rar`（RAR4/RAR5 加密头标记）。
+  - **图片**：覆盖 `bmp` / `tga` / `png` / `jpeg`（支持跨 4 KiB 跳超大 APPn/EXIF 段解析 SOF 区分 Baseline/Progressive/Arithmetic/Lossless 与分量数）/ `gif` / `webp` / `tiff` / `bigtiff`（解析首个 IFD `Compression` tag）/ `avif` / `heic` / `heif` / `jxl`，产出像素基线与千分比。
+  - **视频**：覆盖 `mp4`/`mov`/`m4a`/`m4b`/`3gp`/`3g2`（跳 `mdat` 定位 `moov` 提取 `mvhd`/`tkhd`/`stsd` 音视频编码与时长码率）、`mkv`/`webm`（EBML `Info`+`Tracks`）、`avi`（`hdrl`/`avih`/`strl`），显式标记 `has_uncompressed_video` 与 `has_uncompressed_audio`。
+- **验证结论**：Windows 本地通过 `cargo fmt --check`、严格 Clippy、全量测试与文档测试（**301 项测试 / 63 套件全绿**，含新增 [test_encoding_facts.rs](../../tests/test_encoding_facts.rs)）、`v2 --strict` **88/88**，以及 16 份真实 FFmpeg 图片/视频与 ZIP/DOCX 样本 `--facts --json` 实测。
+- **待办**：确认并提交当前 `src/facts/` 与 `--facts` 改动；如需进一步支持 SeedArc，可按需讨论是否将编码事实同步移植到 `seedarc-r2.1` 或接入批处理模式。
 
 ## 历史交接
 
