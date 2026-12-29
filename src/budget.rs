@@ -1,7 +1,7 @@
 use crate::model::DetectionStats;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 /// Detection budget and resource limits according to specification §9.
 #[derive(Debug, Clone)]
@@ -48,7 +48,8 @@ pub struct BudgetReader<R> {
     total_read_bytes: usize,
     seek_count: usize,
     max_seek_count: Option<usize>,
-    budget_exceeded: Arc<AtomicBool>,
+    budget_exceeded: bool,
+    budget_exceeded_shared: OnceLock<Arc<AtomicBool>>,
     window_state: Option<WindowState>,
 }
 
@@ -60,8 +61,17 @@ impl<R> BudgetReader<R> {
             total_read_bytes: 0,
             seek_count: 0,
             max_seek_count: None,
-            budget_exceeded: Arc::new(AtomicBool::new(false)),
+            budget_exceeded: false,
+            budget_exceeded_shared: OnceLock::new(),
             window_state: None,
+        }
+    }
+
+    #[inline]
+    fn mark_budget_exceeded(&mut self) {
+        self.budget_exceeded = true;
+        if let Some(shared) = self.budget_exceeded_shared.get() {
+            shared.store(true, Ordering::Relaxed);
         }
     }
 
@@ -87,7 +97,9 @@ impl<R> BudgetReader<R> {
     }
 
     pub fn budget_exceeded_handle(&self) -> Arc<AtomicBool> {
-        self.budget_exceeded.clone()
+        self.budget_exceeded_shared
+            .get_or_init(|| Arc::new(AtomicBool::new(self.budget_exceeded)))
+            .clone()
     }
 
     pub fn total_read_bytes(&self) -> usize {
@@ -99,7 +111,7 @@ impl<R> BudgetReader<R> {
     }
 
     pub fn is_budget_exceeded(&self) -> bool {
-        self.budget_exceeded.load(Ordering::Relaxed)
+        self.budget_exceeded
     }
 
     pub fn populate_stats(&self, stats: &mut DetectionStats) {
@@ -125,7 +137,7 @@ impl<R: Read> Read for BudgetReader<R> {
                 match self.inner.read(&mut probe) {
                     Ok(0) => return Ok(0),
                     Ok(_) => {
-                        self.budget_exceeded.store(true, Ordering::Relaxed);
+                        self.mark_budget_exceeded();
                         return Err(io::Error::new(
                             io::ErrorKind::UnexpectedEof,
                             "budget.source_read_exceeded: total source read budget exhausted",
@@ -176,7 +188,7 @@ impl<R: Seek> Seek for BudgetReader<R> {
     fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
         if let Some(limit) = self.max_seek_count {
             if self.seek_count >= limit {
-                self.budget_exceeded.store(true, Ordering::Relaxed);
+                self.mark_budget_exceeded();
                 return Err(io::Error::other(
                     "budget.source_read_exceeded: seek operation budget exhausted",
                 ));

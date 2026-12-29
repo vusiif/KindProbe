@@ -6,7 +6,7 @@ use crate::model::{DetectError, DetectionReport, EvidenceItem, Inspection, Warni
 
 use super::cd_check::ZipCdPreCheckResult;
 use super::direct_reader::{
-    stream_direct_xml_bounded, stream_zip_xml_bounded, DirectEntryOutcome, XmlPartSpec,
+    stream_zip_xml_bounded, DirectEntryOutcome, DirectXmlScratch, XmlPartSpec,
 };
 use super::finalize_ooxml_outcome;
 use super::opc::{parse_content_types, parse_package_relationships, resolve_target_path};
@@ -43,11 +43,12 @@ pub(super) fn try_detect_ooxml_from_cd_cache<R: Read + Seek>(
         return Ok(None);
     };
 
+    let mut scratch = DirectXmlScratch::new(cd_check.cd_offset);
+
     // Validate LFH signatures upfront so any corrupted LFH cleanly falls back without partial state.
-    let rels_parsed = match stream_direct_xml_bounded(
+    let rels_parsed = match scratch.stream_xml_bounded(
         reader,
         rels_meta,
-        cd_check.cd_offset,
         "Decompressed size of _rels/.rels exceeded single XML limit",
         options,
         report,
@@ -91,10 +92,9 @@ pub(super) fn try_detect_ooxml_from_cd_cache<R: Read + Seek>(
         }
     };
 
-    let ct_parsed = match stream_direct_xml_bounded(
+    let ct_parsed = match scratch.stream_xml_bounded(
         reader,
         ct_meta,
-        cd_check.cd_offset,
         "Decompressed size of [Content_Types].xml exceeded single XML limit",
         options,
         report,
@@ -150,10 +150,9 @@ pub(super) fn try_detect_ooxml_from_cd_cache<R: Read + Seek>(
         .iter()
         .find(|entry| entry.name == normalized_target)
     {
-        if let DirectEntryOutcome::Done(outcome_opt) = stream_direct_xml_bounded(
+        if let DirectEntryOutcome::Done(outcome_opt) = scratch.stream_xml_bounded(
             reader,
             main_meta,
-            cd_check.cd_offset,
             "Decompressed size of main part exceeded single XML limit",
             options,
             report,

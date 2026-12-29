@@ -1,11 +1,126 @@
 use flate2::read::DeflateDecoder;
-use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
+use flate2::{Decompress, FlushDecompress, Status};
+use std::io::{self, BufRead, Read, Seek, SeekFrom};
 use zip::ZipArchive;
 
 use crate::budget::{BudgetReader, DecompressLimitReader, DetectOptions};
 use crate::model::{DetectError, DetectionReport, Inspection, WarningItem};
 
 use super::cd_check::ZipEntryMeta;
+
+const SMALL_COMPRESSED_STACK_CAP: usize = 4096;
+
+/// Stack-backed `BufRead` avoiding a 4 KiB heap `BufReader` allocation per XML part.
+struct StackBufReader<'a, R> {
+    inner: R,
+    buf: &'a mut [u8; 4096],
+    pos: usize,
+    cap: usize,
+}
+
+impl<'a, R: Read> StackBufReader<'a, R> {
+    fn new(inner: R, buf: &'a mut [u8; 4096]) -> Self {
+        Self {
+            inner,
+            buf,
+            pos: 0,
+            cap: 0,
+        }
+    }
+}
+
+impl<R: Read> Read for StackBufReader<'_, R> {
+    fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+        let avail = self.fill_buf()?;
+        let n = avail.len().min(out.len());
+        out[..n].copy_from_slice(&avail[..n]);
+        self.consume(n);
+        Ok(n)
+    }
+}
+
+impl<R: Read> BufRead for StackBufReader<'_, R> {
+    fn fill_buf(&mut self) -> io::Result<&[u8]> {
+        if self.pos >= self.cap {
+            self.pos = 0;
+            self.cap = self.inner.read(&mut self.buf[..])?;
+        }
+        Ok(&self.buf[self.pos..self.cap])
+    }
+
+    fn consume(&mut self, amt: usize) {
+        self.pos = (self.pos + amt).min(self.cap);
+    }
+}
+
+/// Reusable scratch state across multiple OOXML XML parts (`_rels/.rels`, `[Content_Types].xml`,
+/// main document part) so the 32 KiB `flate2::Decompress` state is allocated at most once per file.
+pub(super) struct DirectXmlScratch {
+    cd_offset: u64,
+    decompress: Option<Decompress>,
+    xml_buf: [u8; 4096],
+}
+
+impl DirectXmlScratch {
+    pub(super) fn new(cd_offset: u64) -> Self {
+        Self {
+            cd_offset,
+            decompress: None,
+            xml_buf: [0u8; 4096],
+        }
+    }
+}
+
+struct SliceDeflateReader<'a> {
+    input: &'a [u8],
+    decomp: &'a mut Decompress,
+    eof: bool,
+}
+
+impl<'a> SliceDeflateReader<'a> {
+    fn new(input: &'a [u8], decomp: &'a mut Decompress) -> Self {
+        Self {
+            input,
+            decomp,
+            eof: false,
+        }
+    }
+}
+
+impl Read for SliceDeflateReader<'_> {
+    fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+        if self.eof || out.is_empty() {
+            return Ok(0);
+        }
+        loop {
+            let before_in = self.decomp.total_in();
+            let before_out = self.decomp.total_out();
+            let status = self
+                .decomp
+                .decompress(self.input, out, FlushDecompress::None)
+                .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+            let consumed = (self.decomp.total_in() - before_in) as usize;
+            let produced = (self.decomp.total_out() - before_out) as usize;
+            self.input = &self.input[consumed..];
+            if status == Status::StreamEnd {
+                self.eof = true;
+                return Ok(produced);
+            }
+            if produced > 0 {
+                return Ok(produced);
+            }
+            if consumed == 0 {
+                if self.input.is_empty() {
+                    return Err(io::Error::new(
+                        io::ErrorKind::UnexpectedEof,
+                        "truncated deflate stream",
+                    ));
+                }
+                return Ok(0);
+            }
+        }
+    }
+}
 
 pub(super) struct XmlPartSpec<'a> {
     pub(super) entry_name: &'a str,
@@ -14,8 +129,9 @@ pub(super) struct XmlPartSpec<'a> {
     pub(super) xml_limit_msg: &'static str,
 }
 
-fn run_bounded_xml_reader<S: Read, T, F>(
+fn run_bounded_xml_reader_with_buf<S: Read, T, F>(
     stream: S,
+    xml_buf: &mut [u8; 4096],
     xml_limit_msg: &'static str,
     options: &DetectOptions,
     report: &mut DetectionReport,
@@ -39,7 +155,7 @@ where
 
     let mut limit_reader = DecompressLimitReader::new(stream, allowed);
     let result = {
-        let mut buf_reader = BufReader::with_capacity(4096, &mut limit_reader);
+        let mut buf_reader = StackBufReader::new(&mut limit_reader, xml_buf);
         parse_fn(&mut buf_reader)
     };
     report.stats.decompressed_bytes += limit_reader.bytes_read();
@@ -92,7 +208,15 @@ where
         }
     };
 
-    run_bounded_xml_reader(entry, spec.xml_limit_msg, options, report, parse_fn)
+    let mut xml_buf = [0u8; 4096];
+    run_bounded_xml_reader_with_buf(
+        entry,
+        &mut xml_buf,
+        spec.xml_limit_msg,
+        options,
+        report,
+        parse_fn,
+    )
 }
 
 pub(super) enum DirectEntryOutcome<T> {
@@ -209,70 +333,131 @@ fn position_at_direct_entry<R: Read + Seek>(
     Ok(true)
 }
 
-pub(super) fn stream_direct_xml_bounded<R: Read + Seek, T, F>(
-    reader: &mut BudgetReader<R>,
-    meta: &ZipEntryMeta,
-    cd_offset: u64,
-    xml_limit_msg: &'static str,
-    options: &DetectOptions,
-    report: &mut DetectionReport,
-    parse_fn: F,
-) -> Result<DirectEntryOutcome<T>, DetectError>
-where
-    F: FnOnce(&mut dyn BufRead) -> Result<T, WarningItem>,
-{
-    match position_at_direct_entry(reader, meta, cd_offset) {
-        Ok(true) => {}
-        Ok(false) => {
-            if reader.is_budget_exceeded() {
-                report.inspection = Inspection::Limited;
+impl DirectXmlScratch {
+    pub(super) fn stream_xml_bounded<R: Read + Seek, T, F>(
+        &mut self,
+        reader: &mut BudgetReader<R>,
+        meta: &ZipEntryMeta,
+        xml_limit_msg: &'static str,
+        options: &DetectOptions,
+        report: &mut DetectionReport,
+        parse_fn: F,
+    ) -> Result<DirectEntryOutcome<T>, DetectError>
+    where
+        F: FnOnce(&mut dyn BufRead) -> Result<T, WarningItem>,
+    {
+        match position_at_direct_entry(reader, meta, self.cd_offset) {
+            Ok(true) => {}
+            Ok(false) => {
+                if reader.is_budget_exceeded() {
+                    report.inspection = Inspection::Limited;
+                    report.warnings.push(WarningItem::new(
+                        "budget.source_read_exceeded",
+                        "Total source read budget exceeded during detection",
+                    ));
+                    return Ok(DirectEntryOutcome::Done(None));
+                }
+                return Ok(DirectEntryOutcome::Fallback);
+            }
+            Err(e) => {
+                if reader.is_budget_exceeded() {
+                    report.inspection = Inspection::Limited;
+                    report.warnings.push(WarningItem::new(
+                        "budget.source_read_exceeded",
+                        "Total source read budget exceeded during detection",
+                    ));
+                    return Ok(DirectEntryOutcome::Done(None));
+                }
+                return Err(e);
+            }
+        }
+
+        let comp_len = meta.compressed_size as usize;
+        let parsed = match meta.compression_method {
+            0 => {
+                let compressed = (&mut *reader).take(meta.compressed_size as u64);
+                run_bounded_xml_reader_with_buf(
+                    compressed,
+                    &mut self.xml_buf,
+                    xml_limit_msg,
+                    options,
+                    report,
+                    parse_fn,
+                )
+            }
+            8 if comp_len <= SMALL_COMPRESSED_STACK_CAP => {
+                let mut comp_stack = [0u8; SMALL_COMPRESSED_STACK_CAP];
+                let slice = &mut comp_stack[..comp_len];
+                if let Err(e) = reader.read_exact(slice) {
+                    if reader.is_budget_exceeded() {
+                        report.inspection = Inspection::Limited;
+                        if !report
+                            .warnings
+                            .iter()
+                            .any(|w| w.code == "budget.source_read_exceeded")
+                        {
+                            report.warnings.push(WarningItem::new(
+                                "budget.source_read_exceeded",
+                                "Total source read budget exceeded during detection",
+                            ));
+                        }
+                        return Ok(DirectEntryOutcome::Done(None));
+                    }
+                    if e.kind() == io::ErrorKind::UnexpectedEof {
+                        return Ok(DirectEntryOutcome::Fallback);
+                    }
+                    return Err(DetectError::Io(e));
+                }
+                let DirectXmlScratch {
+                    decompress,
+                    xml_buf,
+                    ..
+                } = self;
+                let decomp = match decompress {
+                    Some(d) => {
+                        d.reset(false);
+                        d
+                    }
+                    None => decompress.insert(Decompress::new(false)),
+                };
+                let inflate = SliceDeflateReader::new(slice, decomp);
+                run_bounded_xml_reader_with_buf(
+                    inflate,
+                    xml_buf,
+                    xml_limit_msg,
+                    options,
+                    report,
+                    parse_fn,
+                )
+            }
+            8 => {
+                let compressed = (&mut *reader).take(meta.compressed_size as u64);
+                run_bounded_xml_reader_with_buf(
+                    direct_deflate_decoder(compressed, meta.compressed_size),
+                    &mut self.xml_buf,
+                    xml_limit_msg,
+                    options,
+                    report,
+                    parse_fn,
+                )
+            }
+            _ => return Ok(DirectEntryOutcome::Fallback),
+        };
+
+        if parsed.is_none() && reader.is_budget_exceeded() {
+            report.inspection = Inspection::Limited;
+            if !report
+                .warnings
+                .iter()
+                .any(|w| w.code == "budget.source_read_exceeded")
+            {
                 report.warnings.push(WarningItem::new(
                     "budget.source_read_exceeded",
                     "Total source read budget exceeded during detection",
                 ));
-                return Ok(DirectEntryOutcome::Done(None));
             }
-            return Ok(DirectEntryOutcome::Fallback);
         }
-        Err(e) => {
-            if reader.is_budget_exceeded() {
-                report.inspection = Inspection::Limited;
-                report.warnings.push(WarningItem::new(
-                    "budget.source_read_exceeded",
-                    "Total source read budget exceeded during detection",
-                ));
-                return Ok(DirectEntryOutcome::Done(None));
-            }
-            return Err(e);
-        }
+
+        Ok(DirectEntryOutcome::Done(parsed))
     }
-
-    let compressed = (&mut *reader).take(meta.compressed_size as u64);
-    let parsed = match meta.compression_method {
-        0 => run_bounded_xml_reader(compressed, xml_limit_msg, options, report, parse_fn),
-        8 => run_bounded_xml_reader(
-            direct_deflate_decoder(compressed, meta.compressed_size),
-            xml_limit_msg,
-            options,
-            report,
-            parse_fn,
-        ),
-        _ => return Ok(DirectEntryOutcome::Fallback),
-    };
-
-    if parsed.is_none() && reader.is_budget_exceeded() {
-        report.inspection = Inspection::Limited;
-        if !report
-            .warnings
-            .iter()
-            .any(|w| w.code == "budget.source_read_exceeded")
-        {
-            report.warnings.push(WarningItem::new(
-                "budget.source_read_exceeded",
-                "Total source read budget exceeded during detection",
-            ));
-        }
-    }
-
-    Ok(DirectEntryOutcome::Done(parsed))
 }

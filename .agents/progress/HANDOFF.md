@@ -111,7 +111,7 @@
   - 新增 `EncodingDetail::Audio` 文本渲染，支持 `--batch --facts`（单行摘要）与 `--batch --facts --jsonl` / `--json`（并发按序输出每文件 `facts` JSONL）；保留 `--facts --stdin` 与 `--facts --jsonl-report` 的冲突拦截（退出码 2）。
 - **验证结论**：Windows 本地通过 `cargo fmt --check`、严格 Clippy、全量 `cargo test --all-targets` + `cargo test --doc`（**311 项测试全绿**）、`v2 --strict` **88/88**，以及 11 份 FFmpeg 真实编码音频样本（PCM16/Float32/μ-law/RF64 WAV、AIFF、FLAC、VBR MP3、Vorbis、Opus、ADTS AAC、AU）的 `--batch --facts --jsonl` 实测。
 
-### 第三批高价值格式与版本变体补齐（2026-12-29，待提交）
+### 第三批高价值格式与版本变体补齐（2026-12-29，已提交 `025a6b3`）
 
 - **CFB 安装包与出版物**（[office_extra.rs](../../src/detectors/cfb/office_extra.rs)、[cfb/mod.rs](../../src/detectors/cfb/mod.rs)）：
   - **Windows Installer `.msi`/`.msp`/`.mst`/`.msm`**（`msi`）：零额外 I/O 校验 Root Storage 官方 CLSID（`000C1084`/`000C1086`/`000C1082`/`000C1085`）。
@@ -126,7 +126,23 @@
   - **版本变体补齐**：Canon RAW **`.crw`**（LE/BE CIFF）、Apache **Feather V1**（`FEA1\0\0\0\0`）、**SQLite 2**、**Real SID**（`RSID` v2–v4 + `0x007C`）、**netCDF CDF-2/CDF-5**、Deluxe Paint **PBM**（`FORM`/`PBM `）。
 - **分类折叠、Core 表与索引同步**：保持 563 项冻结分类表不变，在 [format_table.rs](../../src/classify/format_table.rs) 中将 `aup3`/`sqlite2` → `sqlite3`（`Structured`）、`feather` → `arrow`（`Structured`）、`draco` → `drc`（`Compressed`）、`one`/`onetoc2`/`aseprite`/`crw` → `None`（`OtherCompressible`）；同步 [tables.rs](../../src/model/tables.rs)、[fast_path.rs](../../src/detectors/fast_path.rs)、重建 [static_index.rs](../../src/detectors/rules/static_index.rs)（801 条规则）与 [extension/registry.rs](../../src/extension/registry.rs)（1,435 项）。
 - **验证结论**：Windows 本地通过 `cargo fmt --check`、严格 Clippy、全量 `cargo test --all-targets` + `cargo test --doc`（**314 项测试全绿**，含新增 [test_batch3_formats.rs](../../tests/test_batch3_formats.rs)）、`v2 --strict` **88/88**。
-- **待办**：确认并提交推送本批改动；后续可复测 PRONOM V125 覆盖统计、补充 `CHANGELOG.md` 准备发布 `v0.4.0`。
+
+### 热路径 I/O 与堆分配系统优化（2026-12-29，待提交）
+
+- **改动**：
+  1. **消除路径检测冗余系统调用**（[lib.rs](../../src/lib.rs)、[stream.rs](../../src/detectors/stream.rs)）：`detect_path` / `detect_path_core` 对独占 `File` 跳过头部读取后的无条件 `seek(Start(0))`，并复用 `meta.len()` 省去小文件（`< 4 KiB`）的第二次 EOF `read` 系统调用；`detect_reader` / `detect_reader_core` 保持完全向后兼容。
+  2. **`BudgetReader` 延迟 `Arc` 分配**（[budget.rs](../../src/budget.rs)）：将 `budget_exceeded` 改为内联 `bool` + `OnceLock<Arc<AtomicBool>>`，仅在调用 `budget_exceeded_handle()` 时按需分配，95%+ 文件路径彻底免除该次堆分配。
+  3. **小 ZIP/OOXML 内存重放 + EPUB/ODF 直读快路径**（[zip_ooxml/mod.rs](../../src/detectors/zip_ooxml/mod.rs)、[cd_check.rs](../../src/detectors/zip_ooxml/cd_check.rs)、[epub.rs](../../src/detectors/zip_ooxml/epub.rs)）：`reached_eof == true`（`≤ 4 KiB`）的 ZIP/DOCX 直接在已读 `header` 内存切片上零系统调用解析；新增 `check_epub_or_odf_direct` 支持带扩展字段（如 Pandoc `0x5455`）及 Deflate 压缩的 EPUB 与 ODF（`odt`/`ods`/`odp`/`odg`），绕过 `ZipArchive::new` 二次扫描。
+  4. **OOXML 跨部件复用 `flate2::Decompress` 与栈缓冲**（[direct_reader.rs](../../src/detectors/zip_ooxml/direct_reader.rs)、[ooxml_fast.rs](../../src/detectors/zip_ooxml/ooxml_fast.rs)）：新增 `DirectXmlScratch` 与 `StackBufReader`，跨 `_rels/.rels`、`[Content_Types].xml`、主文档部件复用单个 32 KiB 解压状态与 4 KiB 栈缓冲，每个 OOXML 文件减少 2 次 32 KiB 解压器与 3 次 4 KiB `BufReader` 堆分配。
+  5. **CFB 复用完整 4 KiB 头部与栈扇区缓冲**（[cfb/mod.rs](../../src/detectors/cfb/mod.rs)）：`detect_cfb_with_header` 在默认预算下将已读 4 KiB 头部直接透传至目录预检与 `CfbHeaderReader`，并用栈扇区缓冲和 16 槽线性去重数组取代 4 次预检堆分配。
+- **验证结论**：
+  - `cargo fmt --check`、严格 Clippy（0 警告）、全量 `cargo test --all-targets` + `cargo test --doc`（**314 项全绿**）、Release `v2 --strict` **88/88** 全过。
+  - **8 轮交替配对 A/B Release 基准**（`025a6b3` 基线 vs 本批优化，40 passes/round）：
+    - 混合 P50：**`57.5 µs → 44.5 µs`**（配对中位 **`-31.5%`**，8/8 轮全部下降）
+    - 混合 P95：**`126.0 µs → 114.0 µs`**（配对中位 **`-15.2%`**）
+    - 平均源读取：**`6,558.4 B → 5,328.5 B`（`-18.8%`）**；平均寻道：**`6.83 → 3.00`（`-56.1%`）**
+    - 全 12 份样本无一退化：`pandoc-field-notes.epub` P50 **`-60.7%`**（seeks `13→2`）、`pandoc-field-notes.odt` P50 **`-53.1%`**（seeks `11→2`）、`true_docx.docx` P50 **`-33.1%`**（read `2,323→859 B`, seeks `9→0`）、`infozip-explicit-dirs.zip` P50 **`-25.0%`**（seeks `3→0`）、`true_doc.doc` P50 **`-23.9%`**（read `14,848→9,728 B`, seeks `11→7`）。
+- **待办**：确认并提交推送本批性能优化；后续可整理 `CHANGELOG.md` 准备发布新版本。
 
 ## 历史交接
 

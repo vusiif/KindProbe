@@ -1,8 +1,10 @@
 use std::io::{Read, Seek, SeekFrom};
 
-use super::cfb::{detect_cfb, CFB_MAGIC};
+use super::cfb::{detect_cfb_with_header, CFB_MAGIC};
 use super::dmg::{probe_dmg_header_at_exact_eof, probe_dmg_stream_core};
-use super::fast_path::{probe_fast_path, probe_fast_path_core, FastPathCoreOutcome};
+use super::fast_path::{
+    probe_fast_path_core_with_eof, probe_fast_path_with_eof, FastPathCoreOutcome,
+};
 use super::images::tga::{
     parse_tga_header, probe_tga_header_at_exact_eof, probe_tga_stream_core, TGA_FOOTER_MAGIC_LEN,
 };
@@ -10,7 +12,7 @@ use super::models_bin::probe_binary_stl_stream_core;
 use super::signatures::{
     probe_signatures, probe_signatures_core, SignatureMatch, SignatureMatchCore,
 };
-use super::zip_ooxml::detect_zip_ooxml;
+use super::zip_ooxml::detect_zip_ooxml_with_header;
 use super::{
     can_probe_beyond_header, disks, text, truncated_candidate_str, truncated_report,
     truncated_slice_report,
@@ -29,10 +31,12 @@ enum HeaderReadOutcome {
     BudgetExceeded,
 }
 
-fn read_stream_header_and_rewind<R: Read + Seek>(
+fn read_stream_header<R: Read + Seek>(
     reader: &mut BudgetReader<R>,
     header_buf: &mut [u8],
     options: &DetectOptions,
+    rewind_header: bool,
+    known_file_len: Option<u64>,
 ) -> Result<HeaderReadOutcome, DetectError> {
     let mut total_read = 0;
     let mut reached_eof = false;
@@ -42,7 +46,16 @@ fn read_stream_header_and_rewind<R: Read + Seek>(
                 reached_eof = true;
                 break;
             }
-            Ok(bytes) => total_read += bytes,
+            Ok(bytes) => {
+                total_read += bytes;
+                if let Some(len) = known_file_len {
+                    if total_read > 0 && (total_read as u64) == len && total_read < header_buf.len()
+                    {
+                        reached_eof = true;
+                        break;
+                    }
+                }
+            }
             Err(e) => {
                 if reader.is_budget_exceeded() {
                     return Ok(HeaderReadOutcome::BudgetExceeded);
@@ -69,11 +82,13 @@ fn read_stream_header_and_rewind<R: Read + Seek>(
         }
     }
 
-    if let Err(e) = reader.seek(SeekFrom::Start(0)) {
-        if reader.is_budget_exceeded() {
-            return Ok(HeaderReadOutcome::BudgetExceeded);
+    if rewind_header {
+        if let Err(e) = reader.seek(SeekFrom::Start(0)) {
+            if reader.is_budget_exceeded() {
+                return Ok(HeaderReadOutcome::BudgetExceeded);
+            }
+            return Err(DetectError::Io(e));
         }
-        return Err(DetectError::Io(e));
     }
 
     Ok(HeaderReadOutcome::Ready {
@@ -95,6 +110,16 @@ pub(crate) fn detect_stream_core_with_header<R: Read + Seek, T>(
     options: &DetectOptions,
     finish: impl FnOnce(&mut BudgetReader<R>, DetectionCore, &[u8], bool) -> Result<T, DetectError>,
 ) -> Result<T, DetectError> {
+    detect_stream_core_with_header_opts(reader, options, true, None, finish)
+}
+
+pub(crate) fn detect_stream_core_with_header_opts<R: Read + Seek, T>(
+    reader: &mut BudgetReader<R>,
+    options: &DetectOptions,
+    rewind_header: bool,
+    known_file_len: Option<u64>,
+    finish: impl FnOnce(&mut BudgetReader<R>, DetectionCore, &[u8], bool) -> Result<T, DetectError>,
+) -> Result<T, DetectError> {
     let header_cap = options
         .initial_window_size
         .min(options.max_source_bytes_read);
@@ -108,7 +133,7 @@ pub(crate) fn detect_stream_core_with_header<R: Read + Seek, T>(
     };
 
     let (total_read, reached_eof) =
-        match read_stream_header_and_rewind(reader, header_buf, options)? {
+        match read_stream_header(reader, header_buf, options, rewind_header, known_file_len)? {
             HeaderReadOutcome::Ready {
                 total_read,
                 reached_eof,
@@ -132,7 +157,7 @@ fn probe_stream_core<R: Read + Seek>(
         return Ok(DetectionCore::empty());
     }
 
-    match probe_fast_path_core(reader, header, options)? {
+    match probe_fast_path_core_with_eof(reader, header, reached_eof, options)? {
         FastPathCoreOutcome::Core(core) => return Ok(core),
         FastPathCoreOutcome::Report(rep) => return Ok(DetectionCore::from_report(&rep)),
         FastPathCoreOutcome::None => (),
@@ -148,14 +173,14 @@ fn probe_stream_core<R: Read + Seek>(
 
     if header.len() >= 4 && (header.starts_with(b"PK\x03\x04") || header.starts_with(b"PK\x05\x06"))
     {
-        let rep = detect_zip_ooxml(reader, options)?;
+        let rep = detect_zip_ooxml_with_header(reader, header, reached_eof, options)?;
         return Ok(DetectionCore::from_report(&rep));
     } else if (header.len() >= 2 && header.starts_with(b"PK")) && header.len() < 4 {
         return Ok(DetectionCore::truncated("zip"));
     }
 
     if header.len() >= 8 && header.starts_with(CFB_MAGIC) {
-        let rep = detect_cfb(reader, options)?;
+        let rep = detect_cfb_with_header(reader, header, reached_eof, options)?;
         return Ok(DetectionCore::from_report(&rep));
     } else if header.len() >= 2 && header.starts_with(&[0xD0, 0xCF]) && header.len() < 8 {
         return Ok(DetectionCore::truncated("cfb"));
@@ -216,6 +241,15 @@ pub fn detect_stream<R: Read + Seek>(
     reader: &mut BudgetReader<R>,
     options: &DetectOptions,
 ) -> Result<DetectionReport, DetectError> {
+    detect_stream_opts(reader, options, true, None)
+}
+
+pub(crate) fn detect_stream_opts<R: Read + Seek>(
+    reader: &mut BudgetReader<R>,
+    options: &DetectOptions,
+    rewind_header: bool,
+    known_file_len: Option<u64>,
+) -> Result<DetectionReport, DetectError> {
     // Clamp header allocation to the readable budget ceiling (stack buffer up to 4 KiB)
     let header_cap = options
         .initial_window_size
@@ -229,7 +263,7 @@ pub fn detect_stream<R: Read + Seek>(
         &mut heap_buf[..]
     };
     let (total_read, reached_eof) =
-        match read_stream_header_and_rewind(reader, header_buf, options)? {
+        match read_stream_header(reader, header_buf, options, rewind_header, known_file_len)? {
             HeaderReadOutcome::Ready {
                 total_read,
                 reached_eof,
@@ -247,7 +281,7 @@ pub fn detect_stream<R: Read + Seek>(
         );
     }
 
-    if let Some(rep) = probe_fast_path(reader, header, options)? {
+    if let Some(rep) = probe_fast_path_with_eof(reader, header, reached_eof, options)? {
         return Ok(rep);
     }
 
@@ -259,13 +293,13 @@ pub fn detect_stream<R: Read + Seek>(
 
     if header.len() >= 4 && (header.starts_with(b"PK\x03\x04") || header.starts_with(b"PK\x05\x06"))
     {
-        return detect_zip_ooxml(reader, options);
+        return detect_zip_ooxml_with_header(reader, header, reached_eof, options);
     } else if (header.len() >= 2 && header.starts_with(b"PK")) && header.len() < 4 {
         return Ok(truncated_slice_report("zip", 0));
     }
 
     if header.len() >= 8 && header.starts_with(CFB_MAGIC) {
-        return detect_cfb(reader, options);
+        return detect_cfb_with_header(reader, header, reached_eof, options);
     } else if header.len() >= 2 && header.starts_with(&[0xD0, 0xCF]) && header.len() < 8 {
         return Ok(truncated_slice_report("cfb", 0));
     }

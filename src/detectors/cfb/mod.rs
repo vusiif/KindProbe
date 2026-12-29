@@ -4,7 +4,7 @@ pub mod ppt;
 pub mod xls;
 
 use std::collections::HashSet;
-use std::io::{self, Read, Seek, SeekFrom};
+use std::io::{self, Cursor, Read, Seek, SeekFrom};
 
 use crate::budget::{BudgetReader, DetectOptions};
 use crate::model::{
@@ -76,6 +76,7 @@ impl<R: Seek> Seek for CfbHeaderReader<'_, R> {
 
 fn read_cfb_sector<R: Read + Seek>(
     reader: &mut BudgetReader<R>,
+    cached_prefix: &[u8],
     sector_id: u32,
     buf: &mut [u8],
 ) -> Result<bool, DetectError> {
@@ -86,6 +87,14 @@ fn read_cfb_sector<R: Read + Seek>(
     else {
         return Ok(false);
     };
+    if let Ok(off) = usize::try_from(offset) {
+        if let Some(end) = off.checked_add(buf.len()) {
+            if end <= cached_prefix.len() {
+                buf.copy_from_slice(&cached_prefix[off..end]);
+                return Ok(true);
+            }
+        }
+    }
     if let Err(e) = reader.seek(SeekFrom::Start(offset)) {
         if reader.is_budget_exceeded() {
             return Ok(false);
@@ -106,6 +115,7 @@ fn read_cfb_sector<R: Read + Seek>(
 
 fn resolve_cfb_fat_sector<R: Read + Seek>(
     reader: &mut BudgetReader<R>,
+    cached_prefix: &[u8],
     header: &[u8; 512],
     sector_size: usize,
     fat_idx: usize,
@@ -134,7 +144,7 @@ fn resolve_cfb_fat_sector<R: Read + Seek>(
         if difat_sector > CFB_MAX_REG_SECTOR {
             return Ok(None);
         }
-        if !read_cfb_sector(reader, difat_sector, difat_buf)? {
+        if !read_cfb_sector(reader, cached_prefix, difat_sector, difat_buf)? {
             return Ok(None);
         }
         if rem < entries_per_difat {
@@ -163,27 +173,32 @@ fn resolve_cfb_fat_sector<R: Read + Seek>(
 /// materializes the entire directory tree in memory.
 fn precheck_cfb_directory_budget<R: Read + Seek>(
     reader: &mut BudgetReader<R>,
+    cached_prefix: &[u8],
     max_entries: usize,
     header: &mut [u8; CFB_HEADER_SIZE],
 ) -> Result<CfbPrecheckOutcome, DetectError> {
-    if let Err(e) = reader.seek(SeekFrom::Start(0)) {
-        if reader.is_budget_exceeded() {
-            return Ok(CfbPrecheckOutcome::SourceBudgetExceeded);
+    if cached_prefix.len() >= CFB_HEADER_SIZE {
+        header.copy_from_slice(&cached_prefix[..CFB_HEADER_SIZE]);
+    } else {
+        if let Err(e) = reader.seek(SeekFrom::Start(0)) {
+            if reader.is_budget_exceeded() {
+                return Ok(CfbPrecheckOutcome::SourceBudgetExceeded);
+            }
+            return Err(DetectError::Io(e));
         }
-        return Err(DetectError::Io(e));
-    }
 
-    if let Err(e) = reader.read_exact(header) {
-        if reader.is_budget_exceeded() {
-            return Ok(CfbPrecheckOutcome::SourceBudgetExceeded);
+        if let Err(e) = reader.read_exact(header) {
+            if reader.is_budget_exceeded() {
+                return Ok(CfbPrecheckOutcome::SourceBudgetExceeded);
+            }
+            if e.kind() == io::ErrorKind::UnexpectedEof {
+                let _ = reader.seek(SeekFrom::Start(0));
+                return Ok(CfbPrecheckOutcome::Proceed {
+                    reuse_header: false,
+                });
+            }
+            return Err(DetectError::Io(e));
         }
-        if e.kind() == io::ErrorKind::UnexpectedEof {
-            let _ = reader.seek(SeekFrom::Start(0));
-            return Ok(CfbPrecheckOutcome::Proceed {
-                reuse_header: false,
-            });
-        }
-        return Err(DetectError::Io(e));
     }
 
     let sector_shift = u16::from_le_bytes([header[30], header[31]]);
@@ -210,10 +225,14 @@ fn precheck_cfb_directory_budget<R: Read + Seek>(
 
     let mut cur_dir_sector = u32::from_le_bytes([header[48], header[49], header[50], header[51]]);
     let mut active_entries = 0usize;
-    let mut visited_dir_sectors = HashSet::new();
-    let mut dir_buf = vec![0u8; sector_size];
-    let mut fat_buf = vec![0u8; sector_size];
-    let mut difat_buf = vec![0u8; sector_size];
+    let mut small_visited = [0u32; 16];
+    let mut small_visited_len = 0usize;
+    let mut visited_overflow: Option<HashSet<u32>> = None;
+    let mut dir_stack = [0u8; 4096];
+    let mut fat_stack = [0u8; 4096];
+    let mut difat_buf = Vec::new();
+    let dir_buf = &mut dir_stack[..sector_size];
+    let fat_buf = &mut fat_stack[..sector_size];
     let mut cached_fat_sector: Option<u32> = None;
     let fat_entries_per_sector = sector_size / 4;
 
@@ -226,10 +245,25 @@ fn precheck_cfb_directory_budget<R: Read + Seek>(
                 active_entries.max(max_entries + 1),
             ));
         }
-        if !visited_dir_sectors.insert(cur_dir_sector) {
+        let is_new = if let Some(ref mut set) = visited_overflow {
+            set.insert(cur_dir_sector)
+        } else if small_visited[..small_visited_len].contains(&cur_dir_sector) {
+            false
+        } else if small_visited_len < small_visited.len() {
+            small_visited[small_visited_len] = cur_dir_sector;
+            small_visited_len += 1;
+            true
+        } else {
+            let mut set = HashSet::with_capacity(32);
+            set.extend(small_visited.iter().copied());
+            let inserted = set.insert(cur_dir_sector);
+            visited_overflow = Some(set);
+            inserted
+        };
+        if !is_new {
             break;
         }
-        if !read_cfb_sector(reader, cur_dir_sector, &mut dir_buf)? {
+        if !read_cfb_sector(reader, cached_prefix, cur_dir_sector, dir_buf)? {
             if reader.is_budget_exceeded() {
                 return Ok(CfbPrecheckOutcome::SourceBudgetExceeded);
             }
@@ -248,8 +282,17 @@ fn precheck_cfb_directory_budget<R: Read + Seek>(
 
         let fat_idx = (cur_dir_sector as usize) / fat_entries_per_sector;
         let slot_idx = (cur_dir_sector as usize) % fat_entries_per_sector;
-        let Some(fat_sector_id) =
-            resolve_cfb_fat_sector(reader, header, sector_size, fat_idx, &mut difat_buf)?
+        if fat_idx >= 109 && difat_buf.is_empty() {
+            difat_buf.resize(sector_size, 0);
+        }
+        let Some(fat_sector_id) = resolve_cfb_fat_sector(
+            reader,
+            cached_prefix,
+            header,
+            sector_size,
+            fat_idx,
+            &mut difat_buf,
+        )?
         else {
             if reader.is_budget_exceeded() {
                 return Ok(CfbPrecheckOutcome::SourceBudgetExceeded);
@@ -260,7 +303,7 @@ fn precheck_cfb_directory_budget<R: Read + Seek>(
             break;
         }
         if cached_fat_sector != Some(fat_sector_id) {
-            if !read_cfb_sector(reader, fat_sector_id, &mut fat_buf)? {
+            if !read_cfb_sector(reader, cached_prefix, fat_sector_id, fat_buf)? {
                 if reader.is_budget_exceeded() {
                     return Ok(CfbPrecheckOutcome::SourceBudgetExceeded);
                 }
@@ -277,19 +320,41 @@ fn precheck_cfb_directory_budget<R: Read + Seek>(
         ]);
     }
 
-    if let Err(e) = reader.seek(SeekFrom::Start(0)) {
-        if reader.is_budget_exceeded() {
-            return Ok(CfbPrecheckOutcome::SourceBudgetExceeded);
-        }
-        return Err(DetectError::Io(e));
-    }
-
     Ok(CfbPrecheckOutcome::Proceed { reuse_header: true })
 }
 
-/// Detects CFB compound file structure and specific formats (DOC, XLS, PPT).
+/// Detects CFB compound file structure and specific formats (DOC, XLS, PPT, MSG, VSD, MSI, PUB).
 pub fn detect_cfb<R: Read + Seek>(
     reader: &mut BudgetReader<R>,
+    options: &DetectOptions,
+) -> Result<DetectionReport, DetectError> {
+    detect_cfb_inner(reader, &[], options)
+}
+
+/// Detects CFB compound file structure while reusing the already-read initial header window.
+pub(crate) fn detect_cfb_with_header<R: Read + Seek>(
+    reader: &mut BudgetReader<R>,
+    initial_header: &[u8],
+    reached_eof: bool,
+    options: &DetectOptions,
+) -> Result<DetectionReport, DetectError> {
+    let default_budget = DetectOptions::default().max_source_bytes_read;
+    if options.max_source_bytes_read >= default_budget {
+        if reached_eof && !initial_header.is_empty() {
+            let mut mem_reader = BudgetReader::new(Cursor::new(initial_header), usize::MAX)
+                .with_max_seeks(options.max_entries.saturating_mul(8).max(4096));
+            return detect_cfb_inner(&mut mem_reader, initial_header, options);
+        }
+        if initial_header.len() >= CFB_HEADER_SIZE {
+            return detect_cfb_inner(reader, initial_header, options);
+        }
+    }
+    detect_cfb_inner(reader, &[], options)
+}
+
+fn detect_cfb_inner<R: Read + Seek>(
+    reader: &mut BudgetReader<R>,
+    cached_prefix: &[u8],
     options: &DetectOptions,
 ) -> Result<DetectionReport, DetectError> {
     let mut report = DetectionReport {
@@ -310,22 +375,48 @@ pub fn detect_cfb<R: Read + Seek>(
     };
 
     let mut header = [0u8; CFB_HEADER_SIZE];
-    let reuse_header =
-        match precheck_cfb_directory_budget(reader, options.max_entries, &mut header)? {
-            CfbPrecheckOutcome::Proceed { reuse_header } => reuse_header,
-            CfbPrecheckOutcome::EntriesExceeded(entries_count) => {
-                report.stats.entries_inspected = entries_count;
-                report.inspection = Inspection::Limited;
-                report.warnings.push(WarningItem::new(
-                    "budget.entries_exceeded",
-                    format!(
-                        "CFB entry count ({}) exceeded budget limit ({})",
-                        entries_count, options.max_entries
-                    ),
-                ));
-                return Ok(report);
-            }
-            CfbPrecheckOutcome::SourceBudgetExceeded => {
+    let reuse_header = match precheck_cfb_directory_budget(
+        reader,
+        cached_prefix,
+        options.max_entries,
+        &mut header,
+    )? {
+        CfbPrecheckOutcome::Proceed { reuse_header } => reuse_header,
+        CfbPrecheckOutcome::EntriesExceeded(entries_count) => {
+            report.stats.entries_inspected = entries_count;
+            report.inspection = Inspection::Limited;
+            report.warnings.push(WarningItem::new(
+                "budget.entries_exceeded",
+                format!(
+                    "CFB entry count ({}) exceeded budget limit ({})",
+                    entries_count, options.max_entries
+                ),
+            ));
+            return Ok(report);
+        }
+        CfbPrecheckOutcome::SourceBudgetExceeded => {
+            report.inspection = Inspection::Limited;
+            report.warnings.push(WarningItem::new(
+                "budget.source_read_exceeded",
+                "Total source read budget exceeded during detection",
+            ));
+            return Ok(report);
+        }
+    };
+
+    let budget_handle = reader.budget_exceeded_handle();
+    // Keep the original sequence of source reads for smaller caller budgets.
+    let reuse_header = reuse_header
+        && options.max_source_bytes_read >= DetectOptions::default().max_source_bytes_read;
+    let replay_slice: &[u8] = if reuse_header {
+        if cached_prefix.len() >= CFB_HEADER_SIZE {
+            cached_prefix
+        } else {
+            &header
+        }
+    } else {
+        if let Err(e) = reader.seek(SeekFrom::Start(0)) {
+            if reader.is_budget_exceeded() {
                 report.inspection = Inspection::Limited;
                 report.warnings.push(WarningItem::new(
                     "budget.source_read_exceeded",
@@ -333,17 +424,15 @@ pub fn detect_cfb<R: Read + Seek>(
                 ));
                 return Ok(report);
             }
-        };
-
-    let budget_handle = reader.budget_exceeded_handle();
-    // Keep the original sequence of source reads for smaller caller budgets.
-    let reuse_header = reuse_header
-        && options.max_source_bytes_read >= DetectOptions::default().max_source_bytes_read;
+            return Err(DetectError::Io(e));
+        }
+        &[]
+    };
     let header_reader = CfbHeaderReader {
         source: reader,
-        header: if reuse_header { &header } else { &[] },
+        header: replay_slice,
         position: 0,
-        needs_seek: false,
+        needs_seek: reuse_header,
     };
     let mut comp = match cfb::OpenOptions::new()
         .max_buffer_size(CFB_STREAM_MAX_BUFFER_SIZE)

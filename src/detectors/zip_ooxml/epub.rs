@@ -1,8 +1,9 @@
+use flate2::read::DeflateDecoder;
 use std::io::{Read, Seek, SeekFrom};
 use zip::ZipArchive;
 
 use super::cd_check::ZipCdPreCheckResult;
-use crate::budget::BudgetReader;
+use crate::budget::{BudgetReader, DetectOptions};
 use crate::detectors::archives::crc32::crc32_ieee;
 use crate::model::{DetectionReport, EvidenceItem, Identification, Inspection, Verification};
 
@@ -10,6 +11,31 @@ const EPUB_MIMETYPE: &[u8] = b"application/epub+zip";
 const CONTAINER_NAME: &[u8] = b"META-INF/container.xml";
 const LOCAL_HEADER_LEN: usize = 30;
 const CD_HEADER_LEN: usize = 46;
+const MAX_MIMETYPE_BYTES: usize = 80;
+const MAX_DIRECT_MIMETYPE_COMPRESSED: u32 = 512;
+
+const ODF_TYPES: &[(&str, &str, &[&str])] = &[
+    (
+        "application/vnd.oasis.opendocument.text",
+        "odt",
+        &["odt", "ott"],
+    ),
+    (
+        "application/vnd.oasis.opendocument.spreadsheet",
+        "ods",
+        &["ods", "ots"],
+    ),
+    (
+        "application/vnd.oasis.opendocument.presentation",
+        "odp",
+        &["odp", "otp"],
+    ),
+    (
+        "application/vnd.oasis.opendocument.graphics",
+        "odg",
+        &["odg", "otg"],
+    ),
+];
 
 /// Checks the canonical EPUB layout after the ordinary central-directory validation.
 /// Leave extra fields and nonstandard disk metadata for ZipArchive to interpret.
@@ -55,10 +81,164 @@ fn apply_epub(report: &mut DetectionReport, has_container: bool) {
     }
 }
 
+fn apply_odf(report: &mut DetectionReport, fid: &str, exts: &[&str]) {
+    report.identification = Identification::Format;
+    report.format_id = Some(fid.to_string());
+    report.category = "document".to_string();
+    report.container_id = Some("zip".to_string());
+    report.verification = Verification::Structure;
+    report.inspection = Inspection::Complete;
+    report.recommended_extension = Some(fid.to_string());
+    report.accepted_extensions = exts.iter().map(|s| s.to_string()).collect();
+    report.evidence.push(EvidenceItem::new("odf.mimetype"));
+}
+
+fn read_at_cached<R: Read + Seek>(
+    reader: &mut BudgetReader<R>,
+    initial_header: &[u8],
+    offset: u64,
+    out: &mut [u8],
+) -> bool {
+    if let Ok(off) = usize::try_from(offset) {
+        if let Some(end) = off.checked_add(out.len()) {
+            if end <= initial_header.len() {
+                out.copy_from_slice(&initial_header[off..end]);
+                return true;
+            }
+        }
+    }
+    reader.seek(SeekFrom::Start(offset)).is_ok() && reader.read_exact(out).is_ok()
+}
+
+/// Handles EPUB (stored or deflated, with or without extra fields) and ODF (`odt`/`ods`/`odp`/`odg`)
+/// directly from the prechecked central directory and already-read header without opening `ZipArchive`.
+/// Non-standard or corrupted layouts fall back cleanly to `ZipArchive`.
+pub(super) fn check_epub_or_odf_direct<R: Read + Seek>(
+    reader: &mut BudgetReader<R>,
+    initial_header: &[u8],
+    cd: &ZipCdPreCheckResult,
+    _options: &DetectOptions,
+    report: &mut DetectionReport,
+) -> bool {
+    if cd.is_zip64 {
+        return false;
+    }
+
+    // Ultra-fast path for canonical stored EPUB with zero extra fields
+    if check_epub_direct(reader, initial_header, cd, report) {
+        return true;
+    }
+
+    let Some(meta) = cd.mimetype_entry.as_ref() else {
+        return false;
+    };
+    if meta.compressed_size > MAX_DIRECT_MIMETYPE_COMPRESSED
+        || (meta.compression_method != 0 && meta.compression_method != 8)
+    {
+        return false;
+    }
+
+    let lfh_offset = u64::from(meta.local_header_offset);
+    let mut lfh = [0u8; LOCAL_HEADER_LEN + 8];
+    if lfh_offset + (lfh.len() as u64) > cd.cd_offset
+        || !read_at_cached(reader, initial_header, lfh_offset, &mut lfh)
+    {
+        return false;
+    }
+    if &lfh[..4] != b"PK\x03\x04"
+        || lfh[8..10] != meta.compression_method.to_le_bytes()
+        || lfh[26..28] != [8, 0]
+        || &lfh[LOCAL_HEADER_LEN..] != b"mimetype"
+    {
+        return false;
+    }
+
+    let extra_len = u64::from(u16::from_le_bytes([lfh[28], lfh[29]]));
+    let data_offset = lfh_offset + (LOCAL_HEADER_LEN as u64) + 8 + extra_len;
+    let comp_len = meta.compressed_size as usize;
+    if data_offset + (comp_len as u64) > cd.cd_offset {
+        return false;
+    }
+
+    let mut comp_buf = [0u8; MAX_DIRECT_MIMETYPE_COMPRESSED as usize];
+    let comp_slice = &mut comp_buf[..comp_len];
+    if !read_at_cached(reader, initial_header, data_offset, comp_slice) {
+        return false;
+    }
+
+    let mut raw_buf = [0u8; MAX_MIMETYPE_BYTES];
+    let raw_len = if meta.compression_method == 0 {
+        let n = comp_len.min(MAX_MIMETYPE_BYTES);
+        raw_buf[..n].copy_from_slice(&comp_slice[..n]);
+        n
+    } else {
+        let mut decoder = DeflateDecoder::new(&comp_slice[..]);
+        let mut filled = 0usize;
+        while filled < MAX_MIMETYPE_BYTES {
+            match decoder.read(&mut raw_buf[filled..]) {
+                Ok(0) => break,
+                Ok(n) => filled += n,
+                Err(_) => return false,
+            }
+        }
+        filled
+    };
+
+    let Ok(mime_str) = std::str::from_utf8(&raw_buf[..raw_len]) else {
+        return false;
+    };
+    let mime = mime_str.trim();
+
+    if mime.eq_ignore_ascii_case("application/epub+zip") {
+        if cd.has_epub_container {
+            let Some(container_meta) = cd
+                .xml_entries
+                .iter()
+                .find(|entry| entry.name.as_bytes() == CONTAINER_NAME)
+            else {
+                return false;
+            };
+            let offset = u64::from(container_meta.local_header_offset);
+            let mut chdr = [0u8; LOCAL_HEADER_LEN + CONTAINER_NAME.len()];
+            let end = offset + (chdr.len() as u64) + u64::from(container_meta.compressed_size);
+            if end > cd.cd_offset
+                || !read_at_cached(reader, initial_header, offset, &mut chdr)
+                || &chdr[..4] != b"PK\x03\x04"
+                || chdr[8..10] != container_meta.compression_method.to_le_bytes()
+                || chdr[26..28] != (CONTAINER_NAME.len() as u16).to_le_bytes()
+                || &chdr[LOCAL_HEADER_LEN..] != CONTAINER_NAME
+                || end + u64::from(u16::from_le_bytes([chdr[28], chdr[29]])) > cd.cd_offset
+            {
+                return false;
+            }
+        }
+        report.stats.entries_inspected = cd.cd_total_entries;
+        report
+            .evidence
+            .push(EvidenceItem::new("zip.central_directory"));
+        apply_epub(report, cd.has_epub_container);
+        return true;
+    }
+
+    for &(expected_mime, fid, exts) in ODF_TYPES {
+        if mime.eq_ignore_ascii_case(expected_mime) {
+            report.stats.entries_inspected = cd.cd_total_entries;
+            report
+                .evidence
+                .push(EvidenceItem::new("zip.central_directory"));
+            apply_odf(report, fid, exts);
+            return true;
+        }
+    }
+
+    false
+}
+
 /// Handles a canonical stored EPUB mimetype using the prechecked central directory.
 /// Other layouts and inconsistent local headers remain on the ZipArchive path.
 pub(super) fn check_epub_direct<R: Read + Seek>(
     reader: &mut BudgetReader<R>,
+    initial_header: &[u8],
     cd: &ZipCdPreCheckResult,
     report: &mut DetectionReport,
 ) -> bool {
@@ -66,10 +246,7 @@ pub(super) fn check_epub_direct<R: Read + Seek>(
         return false;
     };
     let mut entry = [0u8; LOCAL_HEADER_LEN + 8 + EPUB_MIMETYPE.len()];
-    if entry.len() as u64 > cd.cd_offset
-        || reader.seek(SeekFrom::Start(0)).is_err()
-        || reader.read_exact(&mut entry).is_err()
-    {
+    if entry.len() as u64 > cd.cd_offset || !read_at_cached(reader, initial_header, 0, &mut entry) {
         return false;
     }
     let mime_size = (EPUB_MIMETYPE.len() as u32).to_le_bytes();
@@ -99,8 +276,7 @@ pub(super) fn check_epub_direct<R: Read + Seek>(
         let end = offset + header.len() as u64 + u64::from(meta.compressed_size);
         if meta.flags & !0x0800 != 0
             || end > cd.cd_offset
-            || reader.seek(SeekFrom::Start(offset)).is_err()
-            || reader.read_exact(&mut header).is_err()
+            || !read_at_cached(reader, initial_header, offset, &mut header)
             || &header[..4] != b"PK\x03\x04"
             || header[6..8] != meta.flags.to_le_bytes()
             || header[8..10] != meta.compression_method.to_le_bytes()
@@ -148,40 +324,9 @@ pub fn check_epub_or_odf<R: Read + std::io::Seek>(
         return true;
     }
 
-    const ODF_TYPES: &[(&str, &str, &[&str])] = &[
-        (
-            "application/vnd.oasis.opendocument.text",
-            "odt",
-            &["odt", "ott"],
-        ),
-        (
-            "application/vnd.oasis.opendocument.spreadsheet",
-            "ods",
-            &["ods", "ots"],
-        ),
-        (
-            "application/vnd.oasis.opendocument.presentation",
-            "odp",
-            &["odp", "otp"],
-        ),
-        (
-            "application/vnd.oasis.opendocument.graphics",
-            "odg",
-            &["odg", "otg"],
-        ),
-    ];
-
     for &(m, fid, exts) in ODF_TYPES {
         if mime == m {
-            report.identification = Identification::Format;
-            report.format_id = Some(fid.to_string());
-            report.category = "document".to_string();
-            report.container_id = Some("zip".to_string());
-            report.verification = Verification::Structure;
-            report.inspection = Inspection::Complete;
-            report.recommended_extension = Some(fid.to_string());
-            report.accepted_extensions = exts.iter().map(|s| s.to_string()).collect();
-            report.evidence.push(EvidenceItem::new("odf.mimetype"));
+            apply_odf(report, fid, exts);
             return true;
         }
     }

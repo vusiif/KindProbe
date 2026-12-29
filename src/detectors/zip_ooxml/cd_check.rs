@@ -33,6 +33,7 @@ pub struct ZipCdPreCheckResult {
     pub has_jar_manifest: bool,
     pub has_kmz_kml: bool,
     pub has_mimetype: bool,
+    pub mimetype_entry: Option<ZipEntryMeta>,
     pub epub_mimetype_flags: Option<u16>,
     pub has_epub_container: bool,
     pub has_whl_dist_info: bool,
@@ -278,6 +279,7 @@ pub fn precheck_zip_central_directory<R: Read + Seek>(
     let mut has_jar_manifest = false;
     let mut has_kmz_kml = false;
     let mut has_mimetype = false;
+    let mut mimetype_entry: Option<ZipEntryMeta> = None;
     let mut has_epub_container = false;
     let mut has_whl_dist_info = false;
     let mut has_vsix_manifest = false;
@@ -506,6 +508,9 @@ pub fn precheck_zip_central_directory<R: Read + Seek>(
                 has_kmz_kml = true;
             } else if raw_bytes == b"mimetype" {
                 has_mimetype = true;
+                if mimetype_entry.is_none() {
+                    mimetype_entry = make_meta(raw_bytes);
+                }
             } else if raw_bytes == b"META-INF/container.xml" {
                 has_epub_container = true;
             } else if raw_bytes.ends_with(b".dist-info/WHEEL") {
@@ -621,6 +626,7 @@ pub fn precheck_zip_central_directory<R: Read + Seek>(
         has_jar_manifest,
         has_kmz_kml,
         has_mimetype,
+        mimetype_entry,
         epub_mimetype_flags: if contiguous_single_disk && has_mimetype && !any_zip64 {
             super::epub::precheck_mimetype(cd_bytes)
         } else {

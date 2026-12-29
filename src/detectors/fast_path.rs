@@ -1,7 +1,7 @@
 use super::archives::{
     probe_archive_signatures, probe_archive_signatures_core, ArchiveMatch, ArchiveMatchCore,
 };
-use super::cfb::{detect_cfb, CFB_MAGIC};
+use super::cfb::CFB_MAGIC;
 use super::databases::{
     probe_database_signatures, probe_database_signatures_core, DatabaseMatch, DatabaseMatchCore,
 };
@@ -19,7 +19,6 @@ use super::media::{
 };
 use super::rules::{probe_rule_by_format, probe_rule_by_format_core};
 use super::signatures::{make_pdf_core, make_pdf_report, PDF_SIGNATURE};
-use super::zip_ooxml::detect_zip_ooxml;
 use crate::budget::{BudgetReader, DetectOptions};
 use crate::extension::find_registered_format;
 use crate::model::{DetectionCore, DetectionReport, ExtensionStatus};
@@ -79,6 +78,7 @@ fn is_container_fid(fid: &str) -> bool {
 fn check_zip_or_cfb<R: Read + Seek>(
     reader: &mut BudgetReader<R>,
     header: &[u8],
+    reached_eof: bool,
     options: &DetectOptions,
     fid: &str,
 ) -> Result<Option<DetectionReport>, crate::model::DetectError> {
@@ -117,7 +117,8 @@ fn check_zip_or_cfb<R: Read + Seek>(
         && header.len() >= 4
         && (header.starts_with(b"PK\x03\x04") || header.starts_with(b"PK\x05\x06"))
     {
-        let rep = detect_zip_ooxml(reader, options)?;
+        let rep =
+            super::zip_ooxml::detect_zip_ooxml_with_header(reader, header, reached_eof, options)?;
         return Ok(Some(rep));
     } else if matches!(
         fid,
@@ -125,7 +126,7 @@ fn check_zip_or_cfb<R: Read + Seek>(
     ) && header.len() >= 8
         && header.starts_with(CFB_MAGIC)
     {
-        let rep = detect_cfb(reader, options)?;
+        let rep = super::cfb::detect_cfb_with_header(reader, header, reached_eof, options)?;
         return Ok(Some(rep));
     }
     Ok(None)
@@ -209,15 +210,26 @@ pub fn probe_fast_path_core<R: Read + Seek>(
     header: &[u8],
     options: &DetectOptions,
 ) -> Result<FastPathCoreOutcome, crate::model::DetectError> {
+    probe_fast_path_core_with_eof(reader, header, false, options)
+}
+
+pub(crate) fn probe_fast_path_core_with_eof<R: Read + Seek>(
+    reader: &mut BudgetReader<R>,
+    header: &[u8],
+    reached_eof: bool,
+    options: &DetectOptions,
+) -> Result<FastPathCoreOutcome, crate::model::DetectError> {
     let Some(hint) = normalize_hint(options) else {
         return Ok(FastPathCoreOutcome::None);
     };
     let fid = find_registered_format(&hint).unwrap_or(&hint);
     if is_container_fid(fid) {
-        return Ok(match check_zip_or_cfb(reader, header, options, fid)? {
-            Some(rep) => FastPathCoreOutcome::Report(rep),
-            None => FastPathCoreOutcome::None,
-        });
+        return Ok(
+            match check_zip_or_cfb(reader, header, reached_eof, options, fid)? {
+                Some(rep) => FastPathCoreOutcome::Report(rep),
+                None => FastPathCoreOutcome::None,
+            },
+        );
     }
     if fid == "pdf" {
         // Only short-circuit PDF when %PDF- is anchored at byte 0; offset %PDF- must run full binary/container checks first.
@@ -241,12 +253,21 @@ pub fn probe_fast_path<R: Read + Seek>(
     header: &[u8],
     options: &DetectOptions,
 ) -> Result<Option<DetectionReport>, crate::model::DetectError> {
+    probe_fast_path_with_eof(reader, header, false, options)
+}
+
+pub(crate) fn probe_fast_path_with_eof<R: Read + Seek>(
+    reader: &mut BudgetReader<R>,
+    header: &[u8],
+    reached_eof: bool,
+    options: &DetectOptions,
+) -> Result<Option<DetectionReport>, crate::model::DetectError> {
     let Some(hint) = normalize_hint(options) else {
         return Ok(None);
     };
     let fid = find_registered_format(&hint).unwrap_or(&hint);
     if is_container_fid(fid) {
-        return check_zip_or_cfb(reader, header, options, fid);
+        return check_zip_or_cfb(reader, header, reached_eof, options, fid);
     }
     if fid == "pdf" {
         return Ok(if header.starts_with(PDF_SIGNATURE) {

@@ -8,7 +8,7 @@ pub mod packages;
 pub mod schemas;
 pub mod xml;
 
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{Cursor, Read, Seek, SeekFrom};
 use zip::ZipArchive;
 
 use crate::budget::{BudgetReader, DetectOptions};
@@ -22,7 +22,7 @@ use cd_check::precheck_zip_central_directory;
 use direct_reader::{
     stream_zip_xml_bounded, verify_apk_manifest_direct, DirectManifestOutcome, XmlPartSpec,
 };
-use epub::{check_epub_direct, check_epub_or_odf};
+use epub::{check_epub_or_odf, check_epub_or_odf_direct};
 use ooxml_fast::try_detect_ooxml_from_cd_cache;
 use opc::{parse_content_types, parse_package_relationships, resolve_target_path};
 use packages::{apply_apk, check_cd_packages, check_zip_packages_with_options};
@@ -128,6 +128,31 @@ pub fn detect_zip_ooxml<R: Read + Seek>(
     reader: &mut BudgetReader<R>,
     options: &DetectOptions,
 ) -> Result<DetectionReport, DetectError> {
+    detect_zip_ooxml_inner(reader, &[], options)
+}
+
+/// Detects ZIP/OOXML/EPUB/ODF while reusing the already-read initial header window.
+/// When `reached_eof` is true, the entire archive is already in `initial_header`, so parsing
+/// runs directly in memory with zero additional OS reads or seeks.
+pub(crate) fn detect_zip_ooxml_with_header<R: Read + Seek>(
+    reader: &mut BudgetReader<R>,
+    initial_header: &[u8],
+    reached_eof: bool,
+    options: &DetectOptions,
+) -> Result<DetectionReport, DetectError> {
+    if reached_eof && !initial_header.is_empty() {
+        let mut mem_reader = BudgetReader::new(Cursor::new(initial_header), usize::MAX)
+            .with_max_seeks(options.max_entries.saturating_mul(8).max(4096));
+        return detect_zip_ooxml_inner(&mut mem_reader, initial_header, options);
+    }
+    detect_zip_ooxml_inner(reader, initial_header, options)
+}
+
+fn detect_zip_ooxml_inner<R: Read + Seek>(
+    reader: &mut BudgetReader<R>,
+    initial_header: &[u8],
+    options: &DetectOptions,
+) -> Result<DetectionReport, DetectError> {
     let mut report = DetectionReport {
         schema_version: 1,
         format_id: None,
@@ -197,7 +222,7 @@ pub fn detect_zip_ooxml<R: Read + Seek>(
     if !has_content_types
         && !has_rels
         && !has_ooxml_subdirs
-        && check_epub_direct(reader, &cd_check, &mut report)
+        && check_epub_or_odf_direct(reader, initial_header, &cd_check, options, &mut report)
     {
         return Ok(report);
     }

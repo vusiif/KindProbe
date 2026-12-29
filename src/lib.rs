@@ -97,7 +97,7 @@ pub fn detect_path(path: &Path, options: &DetectOptions) -> Result<DetectionRepo
         local_opts.extension_hint = path_ext.and_then(|s| s.to_str()).map(|s| s.to_string());
     }
 
-    let mut report = detect_reader(&mut file, &local_opts)?;
+    let mut report = detect_reader_opts(&mut file, &local_opts, false, Some(meta.len()))?;
 
     // Perform independent extension diagnosis
     report.extension_status = compare_extension(&report, path_ext);
@@ -261,11 +261,23 @@ fn detect_reader_core_with_header<R: Read + Seek, T>(
     options: &DetectOptions,
     finish: impl FnOnce(&mut BudgetReader<R>, DetectionCore, &[u8], bool) -> Result<T, DetectError>,
 ) -> Result<T, DetectError> {
+    detect_reader_core_with_header_opts(reader, options, true, None, finish)
+}
+
+fn detect_reader_core_with_header_opts<R: Read + Seek, T>(
+    reader: R,
+    options: &DetectOptions,
+    rewind_header: bool,
+    known_file_len: Option<u64>,
+    finish: impl FnOnce(&mut BudgetReader<R>, DetectionCore, &[u8], bool) -> Result<T, DetectError>,
+) -> Result<T, DetectError> {
     let mut budget_reader = BudgetReader::new(reader, options.max_source_bytes_read)
         .with_max_seeks(options.max_entries.saturating_mul(8).max(4096));
-    detectors::detect_stream_core_with_header(
+    detectors::detect_stream_core_with_header_opts(
         &mut budget_reader,
         options,
+        rewind_header,
+        known_file_len,
         |reader, mut core, header, reached_eof| {
             if reader.is_budget_exceeded() {
                 core.inspection = Inspection::Limited;
@@ -318,11 +330,23 @@ pub fn detect_path_core(
         if let Some(ext) = resolve_path_extension(path).and_then(|s| s.to_str()) {
             let mut local_opts = options.clone();
             local_opts.extension_hint = Some(ext.to_string());
-            return detect_reader_core(&mut file, &local_opts);
+            return detect_reader_core_with_header_opts(
+                &mut file,
+                &local_opts,
+                false,
+                Some(meta.len()),
+                |_, core, _, _| Ok(core),
+            );
         }
     }
 
-    detect_reader_core(&mut file, options)
+    detect_reader_core_with_header_opts(
+        &mut file,
+        options,
+        false,
+        Some(meta.len()),
+        |_, core, _, _| Ok(core),
+    )
 }
 
 /// Detects the format of a seekable reader using content-first structural analysis.
@@ -342,11 +366,21 @@ pub fn detect_reader<R: Read + Seek>(
     reader: &mut R,
     options: &DetectOptions,
 ) -> Result<DetectionReport, DetectError> {
+    detect_reader_opts(reader, options, true, None)
+}
+
+fn detect_reader_opts<R: Read + Seek>(
+    reader: &mut R,
+    options: &DetectOptions,
+    rewind_header: bool,
+    known_file_len: Option<u64>,
+) -> Result<DetectionReport, DetectError> {
     let start = Instant::now();
     let mut budget_reader = BudgetReader::new(reader, options.max_source_bytes_read)
         .with_max_seeks(options.max_entries.saturating_mul(8).max(4096));
 
-    let mut report = detectors::detect_stream(&mut budget_reader, options)?;
+    let mut report =
+        detectors::detect_stream_opts(&mut budget_reader, options, rewind_header, known_file_len)?;
 
     // Populate I/O stats
     budget_reader.populate_stats(&mut report.stats);
