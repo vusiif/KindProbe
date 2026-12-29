@@ -252,15 +252,30 @@ pub fn inspect_encoding_facts_path(
     path: &Path,
     options: &DetectOptions,
 ) -> Result<EncodingFactsReport, DetectError> {
-    // Verify the path refers to a regular file before open(2) so POSIX FIFOs never block.
-    let pre_meta = std::fs::metadata(path).map_err(DetectError::Io)?;
-    if !pre_meta.is_file() {
-        return Err(DetectError::NotRegularFile(
-            path.to_string_lossy().to_string(),
-        ));
+    // On Unix, verify regular file before open(2) so POSIX FIFOs never block.
+    #[cfg(unix)]
+    {
+        let pre_meta = std::fs::metadata(path).map_err(DetectError::Io)?;
+        if !pre_meta.is_file() {
+            return Err(DetectError::NotRegularFile(
+                path.to_string_lossy().to_string(),
+            ));
+        }
     }
 
-    let mut file = File::open(path).map_err(DetectError::Io)?;
+    let mut file = match File::open(path) {
+        Ok(f) => f,
+        Err(e) => {
+            if let Ok(meta) = path.metadata() {
+                if !meta.is_file() {
+                    return Err(DetectError::NotRegularFile(
+                        path.to_string_lossy().to_string(),
+                    ));
+                }
+            }
+            return Err(DetectError::Io(e));
+        }
+    };
 
     // Re-check metadata on the opened descriptor to guard against TOCTOU replacement.
     let meta = file.metadata().map_err(DetectError::Io)?;

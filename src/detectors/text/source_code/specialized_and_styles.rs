@@ -1,7 +1,10 @@
 use super::make_source_core;
 use crate::model::{DetectionCore, Verification};
 
-pub(super) fn probe_specialized_and_styles(window: &str, w_bytes: &[u8]) -> Option<DetectionCore> {
+pub(super) fn probe_specialized_and_styles(
+    window: &super::WindowView<'_>,
+    w_bytes: &[u8],
+) -> Option<DetectionCore> {
     // GNU Autoconf (configure.ac)
     if window.contains("AC_INIT(") && (window.contains("AC_OUTPUT") || window.contains("AC_PROG_"))
     {

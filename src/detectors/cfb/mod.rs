@@ -22,6 +22,57 @@ pub const CFB_MAGIC: &[u8] = &[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
 const CFB_HEADER_SIZE: usize = 512;
 const CFB_STREAM_MAX_BUFFER_SIZE: usize = 4096;
 const CFB_MAX_REG_SECTOR: u32 = 0xFFFFFFFA;
+const CFB_MAX_CACHED_SECTORS: usize = 32;
+
+/// Small bounded cache of FAT/directory sectors already read during CFB precheck so
+/// `cfb::CompoundFile` replays them from memory without repeating OS seeks or reads.
+struct CfbSectorCache {
+    sector_size: usize,
+    offsets: Vec<u64>,
+    data: Vec<u8>,
+}
+
+impl CfbSectorCache {
+    fn new() -> Self {
+        Self {
+            sector_size: 0,
+            offsets: Vec::new(),
+            data: Vec::new(),
+        }
+    }
+
+    fn insert(&mut self, offset: u64, sector: &[u8]) {
+        if self.offsets.len() >= CFB_MAX_CACHED_SECTORS {
+            return;
+        }
+        if self.sector_size == 0 {
+            self.sector_size = sector.len();
+        } else if self.sector_size != sector.len() {
+            return;
+        }
+        if self.offsets.contains(&offset) {
+            return;
+        }
+        self.offsets.push(offset);
+        self.data.extend_from_slice(sector);
+    }
+
+    #[inline]
+    fn find_slice(&self, pos: u64) -> Option<&[u8]> {
+        let sz = self.sector_size as u64;
+        if sz == 0 {
+            return None;
+        }
+        for (idx, &off) in self.offsets.iter().enumerate() {
+            if pos >= off && pos < off + sz {
+                let start = idx * self.sector_size + (pos - off) as usize;
+                let end = (idx + 1) * self.sector_size;
+                return Some(&self.data[start..end]);
+            }
+        }
+        None
+    }
+}
 
 enum CfbPrecheckOutcome {
     Proceed { reuse_header: bool },
@@ -29,13 +80,15 @@ enum CfbPrecheckOutcome {
     SourceBudgetExceeded,
 }
 
-/// Replays the already budgeted CFB header. Other reads and all physical seeks
-/// still go through BudgetReader, with no speculative sector reads.
+/// Replays the already budgeted CFB header and prechecked FAT/directory sectors.
+/// Defers physical seeks until a cache-miss read occurs so cached sectors require zero OS seeks.
 struct CfbHeaderReader<'a, R> {
     source: &'a mut BudgetReader<R>,
     header: &'a [u8],
+    sectors: Option<&'a CfbSectorCache>,
     position: u64,
     needs_seek: bool,
+    lazy_seek: bool,
 }
 
 impl<R: Read + Seek> Read for CfbHeaderReader<'_, R> {
@@ -43,6 +96,13 @@ impl<R: Read + Seek> Read for CfbHeaderReader<'_, R> {
         if self.position < self.header.len() as u64 {
             let mut cached = &self.header[self.position as usize..];
             let count = cached.read(buf)?;
+            self.position += count as u64;
+            self.needs_seek |= count != 0;
+            return Ok(count);
+        }
+        if let Some(cached) = self.sectors.and_then(|s| s.find_slice(self.position)) {
+            let mut slice = cached;
+            let count = slice.read(buf)?;
             self.position += count as u64;
             self.needs_seek |= count != 0;
             return Ok(count);
@@ -59,6 +119,24 @@ impl<R: Read + Seek> Read for CfbHeaderReader<'_, R> {
 
 impl<R: Seek> Seek for CfbHeaderReader<'_, R> {
     fn seek(&mut self, requested: SeekFrom) -> io::Result<u64> {
+        if self.lazy_seek {
+            match requested {
+                SeekFrom::Start(pos) => {
+                    self.position = pos;
+                    self.needs_seek = true;
+                    return Ok(pos);
+                }
+                SeekFrom::Current(offset) => {
+                    let pos = self.position.checked_add_signed(offset).ok_or_else(|| {
+                        io::Error::new(io::ErrorKind::InvalidInput, "invalid CFB seek offset")
+                    })?;
+                    self.position = pos;
+                    self.needs_seek = true;
+                    return Ok(pos);
+                }
+                SeekFrom::End(_) => {}
+            }
+        }
         let requested = match requested {
             SeekFrom::Current(offset) if self.needs_seek => {
                 let position = self.position.checked_add_signed(offset).ok_or_else(|| {
@@ -77,6 +155,7 @@ impl<R: Seek> Seek for CfbHeaderReader<'_, R> {
 fn read_cfb_sector<R: Read + Seek>(
     reader: &mut BudgetReader<R>,
     cached_prefix: &[u8],
+    sector_cache: &mut CfbSectorCache,
     sector_id: u32,
     buf: &mut [u8],
 ) -> Result<bool, DetectError> {
@@ -95,6 +174,12 @@ fn read_cfb_sector<R: Read + Seek>(
             }
         }
     }
+    if let Some(cached) = sector_cache.find_slice(offset) {
+        if cached.len() == buf.len() {
+            buf.copy_from_slice(cached);
+            return Ok(true);
+        }
+    }
     if let Err(e) = reader.seek(SeekFrom::Start(offset)) {
         if reader.is_budget_exceeded() {
             return Ok(false);
@@ -110,12 +195,14 @@ fn read_cfb_sector<R: Read + Seek>(
         }
         return Err(DetectError::Io(e));
     }
+    sector_cache.insert(offset, buf);
     Ok(true)
 }
 
 fn resolve_cfb_fat_sector<R: Read + Seek>(
     reader: &mut BudgetReader<R>,
     cached_prefix: &[u8],
+    sector_cache: &mut CfbSectorCache,
     header: &[u8; 512],
     sector_size: usize,
     fat_idx: usize,
@@ -144,7 +231,7 @@ fn resolve_cfb_fat_sector<R: Read + Seek>(
         if difat_sector > CFB_MAX_REG_SECTOR {
             return Ok(None);
         }
-        if !read_cfb_sector(reader, cached_prefix, difat_sector, difat_buf)? {
+        if !read_cfb_sector(reader, cached_prefix, sector_cache, difat_sector, difat_buf)? {
             return Ok(None);
         }
         if rem < entries_per_difat {
@@ -174,6 +261,7 @@ fn resolve_cfb_fat_sector<R: Read + Seek>(
 fn precheck_cfb_directory_budget<R: Read + Seek>(
     reader: &mut BudgetReader<R>,
     cached_prefix: &[u8],
+    sector_cache: &mut CfbSectorCache,
     max_entries: usize,
     header: &mut [u8; CFB_HEADER_SIZE],
 ) -> Result<CfbPrecheckOutcome, DetectError> {
@@ -263,7 +351,7 @@ fn precheck_cfb_directory_budget<R: Read + Seek>(
         if !is_new {
             break;
         }
-        if !read_cfb_sector(reader, cached_prefix, cur_dir_sector, dir_buf)? {
+        if !read_cfb_sector(reader, cached_prefix, sector_cache, cur_dir_sector, dir_buf)? {
             if reader.is_budget_exceeded() {
                 return Ok(CfbPrecheckOutcome::SourceBudgetExceeded);
             }
@@ -288,6 +376,7 @@ fn precheck_cfb_directory_budget<R: Read + Seek>(
         let Some(fat_sector_id) = resolve_cfb_fat_sector(
             reader,
             cached_prefix,
+            sector_cache,
             header,
             sector_size,
             fat_idx,
@@ -303,7 +392,7 @@ fn precheck_cfb_directory_budget<R: Read + Seek>(
             break;
         }
         if cached_fat_sector != Some(fat_sector_id) {
-            if !read_cfb_sector(reader, cached_prefix, fat_sector_id, fat_buf)? {
+            if !read_cfb_sector(reader, cached_prefix, sector_cache, fat_sector_id, fat_buf)? {
                 if reader.is_budget_exceeded() {
                     return Ok(CfbPrecheckOutcome::SourceBudgetExceeded);
                 }
@@ -375,9 +464,11 @@ fn detect_cfb_inner<R: Read + Seek>(
     };
 
     let mut header = [0u8; CFB_HEADER_SIZE];
+    let mut sector_cache = CfbSectorCache::new();
     let reuse_header = match precheck_cfb_directory_budget(
         reader,
         cached_prefix,
+        &mut sector_cache,
         options.max_entries,
         &mut header,
     )? {
@@ -431,8 +522,14 @@ fn detect_cfb_inner<R: Read + Seek>(
     let header_reader = CfbHeaderReader {
         source: reader,
         header: replay_slice,
+        sectors: if reuse_header {
+            Some(&sector_cache)
+        } else {
+            None
+        },
         position: 0,
         needs_seek: reuse_header,
+        lazy_seek: reuse_header,
     };
     let mut comp = match cfb::OpenOptions::new()
         .max_buffer_size(CFB_STREAM_MAX_BUFFER_SIZE)

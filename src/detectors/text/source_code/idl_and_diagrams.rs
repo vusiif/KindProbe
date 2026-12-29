@@ -1,7 +1,10 @@
 use super::make_source_core;
 use crate::model::{DetectionCore, Verification};
 
-pub(super) fn probe_idl_and_diagrams(window: &str, w_bytes: &[u8]) -> Option<DetectionCore> {
+pub(super) fn probe_idl_and_diagrams(
+    window: &super::WindowView<'_>,
+    w_bytes: &[u8],
+) -> Option<DetectionCore> {
     // Mermaid diagram (.mmd / .mermaid)
     let trimmed_mmd = window.trim_start();
     if (trimmed_mmd.starts_with("flowchart ")

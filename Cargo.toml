@@ -26,3 +26,7 @@ path = "src/lib.rs"
 [[bin]]
 name = "kindprobe"
 path = "src/main.rs"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

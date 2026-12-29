@@ -1,7 +1,10 @@
 use super::make_source_core;
 use crate::model::{DetectionCore, Verification};
 
-pub(super) fn probe_devops_and_idl(window: &str, w_bytes: &[u8]) -> Option<DetectionCore> {
+pub(super) fn probe_devops_and_idl(
+    window: &super::WindowView<'_>,
+    w_bytes: &[u8],
+) -> Option<DetectionCore> {
     // Dockerfile detection: first non-comment line starts with FROM <image> + instruction
     if let Some(first_inst) = window
         .lines()

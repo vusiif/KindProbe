@@ -1,7 +1,7 @@
 use super::make_source_core;
 use crate::model::{DetectionCore, Verification};
 
-pub(super) fn probe_token_scan(window: &str) -> Option<DetectionCore> {
+pub(super) fn probe_token_scan(window: &super::WindowView<'_>) -> Option<DetectionCore> {
     let mut has_v_module = false;
     let mut has_v_end = false;
     let mut has_rs_fn = false;

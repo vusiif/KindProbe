@@ -1,14 +1,37 @@
 # KindProbe 架构与工程交接文档 (HANDOFF)
 
-## 主线交接（2026-12-29，当前 HEAD `001c112`）
+## 主线交接（2026-12-29，5 项 Release 性能优化）
 
 ### 分支与发布状态
 
-- 当前本地 `main` 位于 `001c112`，与 `origin/main` 同步；`Cargo.toml` 仍为 `0.3.2`，较标签 `v0.3.2`（`c3d10d8`）领先 **12 个提交**（5 个发布后续/CI/语料/基准提交 + 7 个功能/性能提交），下一版本尚未切出。
+- 当前本地 `main` 已包含 `02c4a5e` 审查修复与本轮 **5 项 Release 性能优化**（较 `v0.3.2` 领先 **14 个提交**，待视需要切出下一版本）。
 - `v0.3.1` 发布基线为 `d3b734b`。CSV/TSV 修复、ZIP 优化和 v1 语料评测随该版本发布。 [变更日志](../../CHANGELOG.md#031---2026-12-28)
 - `v0.3.1` 的 Windows x64、Linux x64 和 macOS ARM64 发布包及对应 SHA-256 校验文件已上线。 [GitHub Release](https://github.com/vusiif/KindProbe/releases/tag/v0.3.1)
 - `v0.3.2` 已于 2026-12-28 从 `c3d10d8` 正式发布。变更包含 ZIP 去重优化、v2 语料扩充及三平台严格检查。 [变更日志](../../CHANGELOG.md#032---2026-12-28) · [GitHub Release](https://github.com/vusiif/KindProbe/releases/tag/v0.3.2)
 - v2 语料和夹具生成器已随 `b7e1ea9` 合入并推送，并在 `6179e23` 扩展至 88 个用例。当前工作区未跟踪文件为 `.cargo_home/`、`docs/KindProbe与WorDF_cfb升级任务书.md` 和 `docs/kindprobe-requirements-r1.md`。
+
+### 5 项全链路 Release 性能优化（2026-12-29，基于 `02c4a5e`）
+
+- **改动范围（14 文件，+495 / -124）**：
+  1. **Windows 消除开文件前冗余 `metadata(path)` 系统调用**（[lib.rs](../../src/lib.rs)、[facts/mod.rs](../../src/facts/mod.rs)）：仅在 `#[cfg(unix)]` 下执行 `File::open` 前的 `std::fs::metadata(path)`（防 POSIX FIFO 阻塞）；Windows 直接 `File::open` 后走句柄 `file.metadata()`，目录分支在 `Err` 路径回退识别，消除全文件约 22 µs/文件的内核路径解析开销。
+  2. **Release LTO + 单代码生成单元**（[Cargo.toml](../../Cargo.toml)）：新增 `[profile.release]`（`lto = "thin"`, `codegen-units = 1`），强化跨 crate 内联与死代码消除。
+  3. **文本/源码 847 处 `.contains()` 零漏报位图预过滤**（[source_code/mod.rs](../../src/detectors/text/source_code/mod.rs) 及全部 8 个子模块）：新增 `WindowView<'a>`（单遍构建 2048-bit 双字节位图 `[u64; 32]` + 128-bit 精确 ASCII 位图 `u128`，通过 `Deref<Target = str>` 与 `FastNeedle` 无感拦截 `&str`/`&&str`/`char` 子串查找），无任何规则语义改动、数学上零漏报。
+  4. **ZIP 中央目录快速指标分发与随机种子快速哈希**（[cd_check.rs](../../src/detectors/zip_ooxml/cd_check.rs)）：将 `ZipNameMap::Large` 的 `SipHash` 替换为按归档从 `RandomState` 随机播种的 64 位乘法旋转 `FastBuildHasher`（`as_chunks::<8>()`），并用首字节 OOXML 子目录门控 + 末字节 `match raw_bytes.last()` 替代顺序全量字符串匹配。
+  5. **CFB 预检扇区缓存与延迟寻道**（[cfb/mod.rs](../../src/detectors/cfb/mod.rs)）：新增 `CfbSectorCache`（最多缓存 32 个预检已读 FAT/目录扇区）并在 `CfbHeaderReader` 启用 `lazy_seek`（`SeekFrom::Start`/`Current` 延迟至缓存未命中 `read` 时才落盘，仅在默认预算 `reuse_header == true` 下启用以保持小预算测试语义）。
+- **验证结论（2026-12-29，Windows Release）**：
+  - `cargo fmt --check`、`cargo clippy --all-targets --all-features -- -D warnings`（0 警告）通过。
+  - `cargo test --all-targets` + `cargo test --doc`：**67 套件 / 333 项测试全部通过**（0 失败，0 忽略）。
+  - `scripts/evaluate_file_corpus.py --binary target/release/kindprobe.exe --suite v2 --strict`：**88/88 通过**（`misidentified=0`, `missed=0`, `limited=1`, `unexpected_limited=0`, `extension_differences=0`）。
+  - **8 轮交替配对 A/B Release 基准（`02c4a5e` vs 当前工作区，40 passes/round）**：
+    - 混合语料 P50：**`64.0 µs → 37.0 µs`**（配对中位 **`-41.6%`**，8/8 轮全降）
+    - 混合语料 P95：**`127.0 µs → 86.5 µs`**（配对中位 **`-30.8%`**）
+    - 平均源读取：**`5,328.5 B → 5,115.2 B`（`-4.0%`）**；平均寻道：**`3.00 → 2.00`（`-33.3%`）**
+    - 12 份混合样本全线下降（无一退化）：`infozip-explicit-dirs.zip` `-48.9%`、`data.json` `-48.3%`、`powershell.csv` `-48.3%`、`excel-field-log.xls` `-41.9%`（read `6656→5632B`, seeks `8→4`）、`true_doc.doc` `-39.1%`（seeks `7→3`）、`powerpoint-field-log.ppt` `-31.9%`（read `17408→15872B`, seeks `14→10`）、`true_docx.docx` `-31.0%`。
+    - 6 份专项负载全线下降：`plain_4k.txt` **`116 → 45 µs (-60.8%)`**、`png (magic)` **`55 → 22 µs (-56.6%)`**、`app_4k.log` **`90 → 42 µs (-55.4%)`**、`sample.rs` **`52 → 30 µs (-42.5%)`**、`random_64k.bin` **`46 → 30 µs (-40.3%)`**、`zip_2000.zip` **`493 → 366 µs (-21.2%)`**。
+    - Release 二进制体积：`2,467,840 B → 2,520,576 B`（`+52.7 KB` / `+2.1%`）。
+- **待办与下一步**：
+  1. 决定是否切出下一版本（如 `v0.4.0`），并按需扩充 v2 语料覆盖第 1–3 批新格式与 `--facts`。
+  2. 保留但不提交本地未跟踪文件：`.cargo_home/`、`docs/KindProbe与WorDF_cfb升级任务书.md`、`docs/kindprobe-requirements-r1.md`。
 
 ### 项目全量代码审查（2026-12-29，Swarm / Helium）
 
@@ -27,7 +50,7 @@
   2. 决定是否切出下一版本（如 `v0.4.0`），并按需扩充 v2 语料覆盖第 1–3 批新格式与 `--facts`。
   3. 按需清理未跟踪缓存 `.cargo_home/` 及 `.sandbox-test/toss/`（不纳入提交）。
 
-### 审查发现 P0/P1/P2 修复（2026-12-29，4 路 Helium Swarm 并行完成，待提交）
+### 审查发现 P0/P1/P2 修复（2026-12-29，已提交 `02c4a5e`）
 
 - **P0（9 项 High 全部清零）**：
   1. **JPEG 扫描防系统调用风暴**（[image.rs](../../src/facts/image.rs)）：改为 512 B 栈缓冲 `JpegScanner` 并限制连续 `0xFF` 填充字节 `<= 64`。

@@ -1,7 +1,10 @@
 use super::make_source_core;
 use crate::model::{DetectionCore, Verification};
 
-pub(super) fn probe_specialized_extra(window: &str, w_bytes: &[u8]) -> Option<DetectionCore> {
+pub(super) fn probe_specialized_extra(
+    window: &super::WindowView<'_>,
+    w_bytes: &[u8],
+) -> Option<DetectionCore> {
     // Common Lisp (.lisp / .lsp / .cl)
     if window.contains("(defun ")
         && (window.contains("(defparameter ")

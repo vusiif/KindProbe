@@ -1,7 +1,10 @@
 use super::make_source_core;
 use crate::model::{DetectionCore, Verification};
 
-pub(super) fn probe_infra_configs(window: &str, w_bytes: &[u8]) -> Option<DetectionCore> {
+pub(super) fn probe_infra_configs(
+    window: &super::WindowView<'_>,
+    w_bytes: &[u8],
+) -> Option<DetectionCore> {
     // yarn.lock
     if window.contains("yarn lockfile v1") && window.contains("resolved \"") {
         return Some(make_source_core(

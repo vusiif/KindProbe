@@ -1,7 +1,10 @@
 use super::make_source_core;
 use crate::model::{DetectionCore, Verification};
 
-pub(super) fn probe_infra_and_langs(window: &str, w_bytes: &[u8]) -> Option<DetectionCore> {
+pub(super) fn probe_infra_and_langs(
+    window: &super::WindowView<'_>,
+    w_bytes: &[u8],
+) -> Option<DetectionCore> {
     // D programming language (.d)
     if window.contains("import std.")
         && (window.contains("void main(")

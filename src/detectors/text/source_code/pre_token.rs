@@ -21,7 +21,7 @@ fn shebang_interpreter(first_line: &str) -> Option<&str> {
 
 pub(super) fn probe_shebang_and_pretoken(
     text: &str,
-    window: &str,
+    window: &super::WindowView<'_>,
     w_bytes: &[u8],
 ) -> Option<DetectionCore> {
     // 1. Shebang check (deterministic, matches parsed interpreter basename)

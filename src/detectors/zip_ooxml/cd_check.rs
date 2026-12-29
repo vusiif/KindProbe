@@ -2,7 +2,11 @@ use super::opc::{normalize_opc_path, normalize_opc_path_cow};
 use crate::budget::{BudgetReader, DetectOptions};
 use crate::model::{DetectError, DetectionReport, Identification, Inspection, WarningItem};
 use std::borrow::Cow;
-use std::collections::{hash_map::Entry, HashMap};
+use std::collections::{
+    hash_map::{Entry, RandomState},
+    HashMap,
+};
+use std::hash::{BuildHasher, Hasher};
 use std::io::{Read, Seek, SeekFrom};
 
 #[derive(Debug, Clone)]
@@ -52,9 +56,61 @@ pub struct ZipCdPreCheckResult {
 
 const NAME_LIST_LIMIT: usize = 32;
 
+#[derive(Clone, Copy)]
+struct FastBuildHasher {
+    seed: u64,
+}
+
+impl FastBuildHasher {
+    fn new() -> Self {
+        Self {
+            seed: RandomState::new().hash_one(0x9E37_79B9_7F4A_7C15u64),
+        }
+    }
+}
+
+struct FastHasher {
+    state: u64,
+}
+
+impl Hasher for FastHasher {
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        let mut h = self.state;
+        let (chunks, rem) = bytes.as_chunks::<8>();
+        for chunk in chunks {
+            let v = u64::from_ne_bytes(*chunk);
+            h = (h ^ v).wrapping_mul(0x9E37_79B9_7F4A_7C15).rotate_left(27);
+        }
+        for &b in rem {
+            h = (h ^ u64::from(b)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        }
+        h ^= bytes.len() as u64;
+        self.state = h;
+    }
+
+    #[inline]
+    fn finish(&self) -> u64 {
+        let mut h = self.state;
+        h ^= h >> 33;
+        h = h.wrapping_mul(0xFF51_AFD7_ED55_8CCD);
+        h ^= h >> 33;
+        h
+    }
+}
+
+impl BuildHasher for FastBuildHasher {
+    type Hasher = FastHasher;
+
+    #[inline]
+    fn build_hasher(&self) -> Self::Hasher {
+        FastHasher { state: self.seed }
+    }
+}
+
 enum ZipNameMap<K, V> {
     Small(Vec<(K, V)>),
-    Large(HashMap<K, V>),
+    Large(HashMap<K, V, FastBuildHasher>),
 }
 
 impl<K: Eq + std::hash::Hash, V: Copy> ZipNameMap<K, V> {
@@ -62,7 +118,10 @@ impl<K: Eq + std::hash::Hash, V: Copy> ZipNameMap<K, V> {
         if expected <= NAME_LIST_LIMIT {
             Self::Small(Vec::with_capacity(expected))
         } else {
-            Self::Large(HashMap::with_capacity(expected))
+            Self::Large(HashMap::with_capacity_and_hasher(
+                expected,
+                FastBuildHasher::new(),
+            ))
         }
     }
 
@@ -74,7 +133,10 @@ impl<K: Eq + std::hash::Hash, V: Copy> ZipNameMap<K, V> {
                     return false;
                 }
                 if names.len() == NAME_LIST_LIMIT {
-                    let mut map = HashMap::with_capacity(NAME_LIST_LIMIT * 2);
+                    let mut map = HashMap::with_capacity_and_hasher(
+                        NAME_LIST_LIMIT * 2,
+                        FastBuildHasher::new(),
+                    );
                     map.extend(names.drain(..));
                     map.insert(name, value);
                     *self = Self::Large(map);
@@ -627,89 +689,139 @@ pub fn precheck_zip_central_directory<R: Read + Seek>(
                 })
         };
 
-        // Check OOXML, package, and container indicators on raw bytes without string conversion
-        if raw_bytes == b"[Content_Types].xml" {
-            has_content_types = true;
-            if content_types_entry.is_none() {
-                content_types_entry = make_meta(raw_bytes);
-            }
-        } else if raw_bytes == b"_rels/.rels" {
-            has_rels = true;
-            if rels_entry.is_none() {
-                rels_entry = make_meta(raw_bytes);
-            }
-        } else {
-            if raw_bytes.len() > 4 && raw_bytes[raw_bytes.len() - 4..].eq_ignore_ascii_case(b".xml")
-            {
-                if xml_entries.len() < MAX_CACHED_XML_ENTRIES {
-                    if let Some(meta) = make_meta(raw_bytes) {
-                        xml_entries.push(meta);
-                    } else {
-                        xml_entries_capped = true;
+        // Check OOXML, package, and container indicators on raw bytes via first/last-byte dispatch
+        if let Some(&last_b) = raw_bytes.last() {
+            if !has_ooxml_subdirs {
+                if let Some(&first_b) = raw_bytes.first() {
+                    if matches!(first_b, b'w' | b'x' | b'p' | b'v' | b'c' | b'd')
+                        && (raw_bytes.starts_with(b"word/")
+                            || raw_bytes.starts_with(b"xl/")
+                            || raw_bytes.starts_with(b"ppt/")
+                            || raw_bytes.starts_with(b"visio/")
+                            || raw_bytes.starts_with(b"customXml/")
+                            || raw_bytes.starts_with(b"docProps/"))
+                    {
+                        has_ooxml_subdirs = true;
                     }
-                } else {
-                    xml_entries_capped = true;
                 }
             }
-            if raw_bytes.starts_with(b"word/")
-                || raw_bytes.starts_with(b"xl/")
-                || raw_bytes.starts_with(b"ppt/")
-                || raw_bytes.starts_with(b"visio/")
-                || raw_bytes.starts_with(b"customXml/")
-                || raw_bytes.starts_with(b"docProps/")
-            {
-                has_ooxml_subdirs = true;
-            } else if raw_bytes == b"AndroidManifest.xml" {
-                has_apk_manifest = true;
-                if apk_manifest_entry.is_none() {
-                    apk_manifest_entry = make_meta(raw_bytes);
+
+            match last_b {
+                b'l' | b'L' => {
+                    if raw_bytes == b"[Content_Types].xml" {
+                        has_content_types = true;
+                        if content_types_entry.is_none() {
+                            content_types_entry = make_meta(raw_bytes);
+                        }
+                    } else if raw_bytes.len() > 4
+                        && raw_bytes[raw_bytes.len() - 4..].eq_ignore_ascii_case(b".xml")
+                    {
+                        if xml_entries.len() < MAX_CACHED_XML_ENTRIES {
+                            if let Some(meta) = make_meta(raw_bytes) {
+                                xml_entries.push(meta);
+                            } else {
+                                xml_entries_capped = true;
+                            }
+                        } else {
+                            xml_entries_capped = true;
+                        }
+                        if raw_bytes == b"AndroidManifest.xml" {
+                            has_apk_manifest = true;
+                            if apk_manifest_entry.is_none() {
+                                apk_manifest_entry = make_meta(raw_bytes);
+                            }
+                        } else if raw_bytes == b"META-INF/container.xml" {
+                            has_epub_container = true;
+                        } else if raw_bytes == b"AppxManifest.xml" {
+                            has_msix_manifest = true;
+                        }
+                    } else if raw_bytes == b"doc.kml" {
+                        has_kmz_kml = true;
+                    } else if raw_bytes == b"index.apxl" {
+                        has_keynote_apxl = true;
+                    } else if !has_whl_dist_info && raw_bytes.ends_with(b".dist-info/WHEEL") {
+                        has_whl_dist_info = true;
+                    }
                 }
-            } else if raw_bytes == b"classes.dex" {
-                has_apk_dex = true;
-            } else if raw_bytes == b"BundleConfig.pb" {
-                has_aab_bundle = true;
-            } else if raw_bytes.ends_with(b".npy") {
-                has_npz_array = true;
-            } else if raw_bytes.starts_with(b"Payload/") && raw_bytes.ends_with(b".app/Info.plist")
-            {
-                has_ipa_payload = true;
-            } else if raw_bytes == b"META-INF/MANIFEST.MF" {
-                has_jar_manifest = true;
-            } else if raw_bytes == b"doc.kml" {
-                has_kmz_kml = true;
-            } else if raw_bytes == b"mimetype" {
-                has_mimetype = true;
-                if mimetype_entry.is_none() {
-                    mimetype_entry = make_meta(raw_bytes);
+                b's' => {
+                    if raw_bytes == b"_rels/.rels" {
+                        has_rels = true;
+                        if rels_entry.is_none() {
+                            rels_entry = make_meta(raw_bytes);
+                        }
+                    }
                 }
-            } else if raw_bytes == b"META-INF/container.xml" {
-                has_epub_container = true;
-            } else if raw_bytes.ends_with(b".dist-info/WHEEL") {
-                has_whl_dist_info = true;
-            } else if raw_bytes == b"extension.vsixmanifest" {
-                has_vsix_manifest = true;
-            } else if raw_bytes.ends_with(b".nuspec") && !raw_bytes.contains(&b'/') {
-                has_nupkg_nuspec = true;
-            } else if raw_bytes == b"install.rdf" || raw_bytes == b"META-INF/mozilla.rsa" {
-                has_xpi_manifest = true;
-            } else if raw_bytes == b"AppxManifest.xml" {
-                has_msix_manifest = true;
-            } else if raw_bytes == b"index.apxl" {
-                has_keynote_apxl = true;
-            } else if raw_bytes == b"Index/Document.iwa" {
-                has_iwork_doc_iwa = true;
-            } else if raw_bytes.starts_with(b"Index/Slide") && raw_bytes.ends_with(b".iwa")
-                || raw_bytes.starts_with(b"Index/MasterSlide") && raw_bytes.ends_with(b".iwa")
-            {
-                has_iwork_slide_iwa = true;
-            } else if raw_bytes.starts_with(b"Index/CalculationEngine")
-                && raw_bytes.ends_with(b".iwa")
-            {
-                has_iwork_calc_iwa = true;
-            } else if raw_bytes == b"Metadata/Properties.plist"
-                || raw_bytes == b"Metadata/BuildVersionHistory.plist"
-            {
-                has_iwork_metadata = true;
+                b'x' => {
+                    if raw_bytes == b"classes.dex" {
+                        has_apk_dex = true;
+                    }
+                }
+                b'b' => {
+                    if raw_bytes == b"BundleConfig.pb" {
+                        has_aab_bundle = true;
+                    }
+                }
+                b'y' => {
+                    if !has_npz_array && raw_bytes.ends_with(b".npy") {
+                        has_npz_array = true;
+                    }
+                }
+                b't' => {
+                    if !has_ipa_payload
+                        && raw_bytes.starts_with(b"Payload/")
+                        && raw_bytes.ends_with(b".app/Info.plist")
+                    {
+                        has_ipa_payload = true;
+                    } else if raw_bytes == b"extension.vsixmanifest" {
+                        has_vsix_manifest = true;
+                    } else if raw_bytes == b"Metadata/Properties.plist"
+                        || raw_bytes == b"Metadata/BuildVersionHistory.plist"
+                    {
+                        has_iwork_metadata = true;
+                    }
+                }
+                b'F' => {
+                    if raw_bytes == b"META-INF/MANIFEST.MF" {
+                        has_jar_manifest = true;
+                    }
+                }
+                b'e' => {
+                    if raw_bytes == b"mimetype" {
+                        has_mimetype = true;
+                        if mimetype_entry.is_none() {
+                            mimetype_entry = make_meta(raw_bytes);
+                        }
+                    }
+                }
+                b'c' => {
+                    if !has_nupkg_nuspec
+                        && raw_bytes.ends_with(b".nuspec")
+                        && !raw_bytes.contains(&b'/')
+                    {
+                        has_nupkg_nuspec = true;
+                    }
+                }
+                b'f' => {
+                    if raw_bytes == b"install.rdf" {
+                        has_xpi_manifest = true;
+                    }
+                }
+                b'a' => {
+                    if raw_bytes == b"META-INF/mozilla.rsa" {
+                        has_xpi_manifest = true;
+                    } else if raw_bytes == b"Index/Document.iwa" {
+                        has_iwork_doc_iwa = true;
+                    } else if raw_bytes.ends_with(b".iwa") {
+                        if raw_bytes.starts_with(b"Index/Slide")
+                            || raw_bytes.starts_with(b"Index/MasterSlide")
+                        {
+                            has_iwork_slide_iwa = true;
+                        } else if raw_bytes.starts_with(b"Index/CalculationEngine") {
+                            has_iwork_calc_iwa = true;
+                        }
+                    }
+                }
+                _ => {}
             }
         }
 

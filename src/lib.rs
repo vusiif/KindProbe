@@ -64,13 +64,17 @@ fn resolve_path_extension(path: &Path) -> Option<&OsStr> {
 pub fn detect_path(path: &Path, options: &DetectOptions) -> Result<DetectionReport, DetectError> {
     let start = Instant::now();
 
-    // Check metadata before File::open so non-regular files such as POSIX FIFOs
-    // do not block indefinitely inside open(2).
-    let pre_meta = std::fs::metadata(path).map_err(DetectError::Io)?;
-    if !pre_meta.is_file() {
-        return Err(DetectError::NotRegularFile(
-            path.to_string_lossy().to_string(),
-        ));
+    // On Unix, check metadata before File::open so non-regular files such as POSIX FIFOs
+    // do not block indefinitely inside open(2). Windows has no blocking POSIX FIFOs and
+    // checks is_file() on the opened handle (or in the Err branch for directories).
+    #[cfg(unix)]
+    {
+        let pre_meta = std::fs::metadata(path).map_err(DetectError::Io)?;
+        if !pre_meta.is_file() {
+            return Err(DetectError::NotRegularFile(
+                path.to_string_lossy().to_string(),
+            ));
+        }
     }
 
     let mut file = match File::open(path) {
@@ -314,13 +318,17 @@ pub fn detect_path_core(
     path: &Path,
     options: &DetectOptions,
 ) -> Result<DetectionCore, DetectError> {
-    // Check metadata before File::open so non-regular files such as POSIX FIFOs
-    // do not block indefinitely inside open(2).
-    let pre_meta = std::fs::metadata(path).map_err(DetectError::Io)?;
-    if !pre_meta.is_file() {
-        return Err(DetectError::NotRegularFile(
-            path.to_string_lossy().to_string(),
-        ));
+    // On Unix, check metadata before File::open so non-regular files such as POSIX FIFOs
+    // do not block indefinitely inside open(2). Windows has no blocking POSIX FIFOs and
+    // checks is_file() on the opened handle (or in the Err branch for directories).
+    #[cfg(unix)]
+    {
+        let pre_meta = std::fs::metadata(path).map_err(DetectError::Io)?;
+        if !pre_meta.is_file() {
+            return Err(DetectError::NotRegularFile(
+                path.to_string_lossy().to_string(),
+            ));
+        }
     }
 
     let mut file = match File::open(path) {
