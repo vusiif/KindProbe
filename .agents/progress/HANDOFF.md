@@ -39,6 +39,7 @@
 - Release 工作流在三个平台打包前用各自的 Release 二进制跑 v2 严格检查。发布任务依赖整个构建矩阵。Windows 本地通过 82 个用例，注入一个偏差时返回退出码 1。Linux 本机复测遇到 WSL 启动错误 `0x800705aa`。GitHub Actions 三平台 Release 运行待验证。 [Release 配置](../../.github/workflows/release.yml)
 - v2 已加入 Excel 和 PowerPoint 原生导出的 XLS 和 PPT。`6179e23` 的 Windows、Linux 和 macOS CI 各通过 88 个用例，安全审计通过。 [语料报告](../../research/file-corpus-baseline-v2.md) · [三平台 CI](https://github.com/vusiif/KindProbe/actions/runs/52333742544)
 - 已建立固定混合负载的 Release 基线，覆盖 12 份 ZIP、EPUB、ODT、OOXML、CFB 和文本输入。Windows 的混合 P95 为 144 和 157 µs，WSL tmpfs 为 126 和 123 µs。同一 Linux 二进制在 `/mnt/c` 上的路径延迟另行记录。全部环境的源读取量和 Seek 一致，PPT 占这组输入源读取量约 75%。 [混合基准](../../research/mixed-corpus-baseline-2026-12-29.md)
+- Windows 剖析发现，PPT 的 8 B 文档头探针读入了整个 203,187 B 的流。4 KiB 流缓冲原型把该样本的源读取量从 217,011 B 降至 17,920 B，八轮路径 P95 的配对中位降幅为 25.9%，并通过 v2 严格评测的 88 个用例。小读取预算下，PPT 和 XLS 的检查状态或诊断发生变化。原型处于实验阶段，下一步先明确这些预算结果的兼容性要求。 [CFB 分阶段报告](../../research/cfb-office-stream-profile-2026-12-29.md)
 
 ## 历史交接
 
