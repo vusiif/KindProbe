@@ -2,7 +2,6 @@ pub mod doc;
 pub mod ppt;
 pub mod xls;
 
-use cfb::CompoundFile;
 use std::collections::HashSet;
 use std::io::{self, Read, Seek, SeekFrom};
 
@@ -17,6 +16,7 @@ pub use xls::verify_cfb_xls;
 
 pub const CFB_MAGIC: &[u8] = &[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
 const CFB_HEADER_SIZE: usize = 512;
+const CFB_STREAM_MAX_BUFFER_SIZE: usize = 4096;
 const CFB_MAX_REG_SECTOR: u32 = 0xFFFFFFFA;
 
 enum CfbPrecheckOutcome {
@@ -341,7 +341,10 @@ pub fn detect_cfb<R: Read + Seek>(
         position: 0,
         needs_seek: false,
     };
-    let mut comp = match CompoundFile::open(header_reader) {
+    let mut comp = match cfb::OpenOptions::new()
+        .max_buffer_size(CFB_STREAM_MAX_BUFFER_SIZE)
+        .open_with(header_reader)
+    {
         Ok(c) => c,
         Err(e) => {
             if budget_handle.load(std::sync::atomic::Ordering::Relaxed) {

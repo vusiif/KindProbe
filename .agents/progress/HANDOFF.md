@@ -61,7 +61,7 @@
 - **静态规则校准与防误报加固**：修复 `pro_tools_session_pts`、`claris_works_cwk`、`quark_xpress_qxd`、`ecw_compressed`、`dted_elevation`、`pea`、`zpaq` 与 PRONOM V125 权威字节签名对齐；`dex` 补齐 `040`/`041`；`pbm`/`pgm`/`ppm` 补齐 ASCII `P1`–`P3` 与 CRLF/空白校验；`cpg` 限短字符集防正文误报；重建 `static_index.rs`（787 条规则）并更新 `extension/registry.rs`（1,412 项，`hlp` 指向 `hlp`）；修正 `README.md` 中 `xar!` 的描述。
 - **验证结论**：Windows 本地通过 `cargo fmt --check`、`cargo clippy --all-targets --all-features -- -D warnings`、全量 `cargo test --all-targets` 与 `cargo test --doc`（共 **295 项测试 / 62 套件全绿**，含新增 [test_format_gaps_and_rule_fixes.rs](../../tests/test_format_gaps_and_rule_fixes.rs)）、`evaluate_file_corpus.py --suite v2 --strict` **88/88**，以及 `.sandbox-test/pronom-v125/media/` 全部 **45/45** FFmpeg 真实媒体样本（BMP/TGA 原名/无后缀/错后缀 6/6 全过）。
 
-### 面向压缩工具的编码与存储事实模块（2026-12-29，未提交）
+### 面向压缩工具的编码与存储事实模块（2026-12-29，已提交 `9c8999d`）
 
 - **新增 `src/facts/` 子系统**（[mod.rs](../../src/facts/mod.rs)、[zip_archive.rs](../../src/facts/zip_archive.rs)、[archive_stream.rs](../../src/facts/archive_stream.rs)、[image.rs](../../src/facts/image.rs)、[video.rs](../../src/facts/video.rs)），在 [lib.rs](../../src/lib.rs) 导出 `inspect_encoding_facts_bytes` / `_reader` / `_path` / `_with_core` 与 `RecompressibilityHint`，在 [main.rs](../../src/main.rs) 新增 `--facts`（支持 `--json`）：
   - **ZIP 家族**：支持 ZIP64 EOCD 与 extra field `0x0001`，按 `stored_bytes` / `deflate_compressed_bytes` / `other_compressed_bytes` / `encrypted_bytes` 精确分账并计算千分比 `payload_ratio_permille`。
@@ -69,7 +69,17 @@
   - **图片**：覆盖 `bmp` / `tga` / `png` / `jpeg`（支持跨 4 KiB 跳超大 APPn/EXIF 段解析 SOF 区分 Baseline/Progressive/Arithmetic/Lossless 与分量数）/ `gif` / `webp` / `tiff` / `bigtiff`（解析首个 IFD `Compression` tag）/ `avif` / `heic` / `heif` / `jxl`，产出像素基线与千分比。
   - **视频**：覆盖 `mp4`/`mov`/`m4a`/`m4b`/`3gp`/`3g2`（跳 `mdat` 定位 `moov` 提取 `mvhd`/`tkhd`/`stsd` 音视频编码与时长码率）、`mkv`/`webm`（EBML `Info`+`Tracks`）、`avi`（`hdrl`/`avih`/`strl`），显式标记 `has_uncompressed_video` 与 `has_uncompressed_audio`。
 - **验证结论**：Windows 本地通过 `cargo fmt --check`、严格 Clippy、全量测试与文档测试（**301 项测试 / 63 套件全绿**，含新增 [test_encoding_facts.rs](../../tests/test_encoding_facts.rs)）、`v2 --strict` **88/88**，以及 16 份真实 FFmpeg 图片/视频与 ZIP/DOCX 样本 `--facts --json` 实测。
-- **待办**：确认并提交当前 `src/facts/` 与 `--facts` 改动；如需进一步支持 SeedArc，可按需讨论是否将编码事实同步移植到 `seedarc-r2.1` 或接入批处理模式。
+
+### CFB 4 KiB 流缓冲优化与 PPT 预算修复（2026-12-29，未提交）
+
+- **改动**：
+  - [src/detectors/cfb/mod.rs](../../src/detectors/cfb/mod.rs)：将 `CompoundFile::open(header_reader)` 切换为 `cfb::OpenOptions::new().max_buffer_size(4096).open_with(header_reader)`，避免 8 B/16 B 流头探针触发默认 1 MiB 整段预读。
+  - [src/detectors/cfb/ppt.rs](../../src/detectors/cfb/ppt.rs)：修复读取 `Current User` 流时若触发 `budget_handle` 超限被 `if let Ok(...)` 静默吞掉的缺陷，确保预算耗尽时严格标记 `Inspection::Limited` + `budget.source_read_exceeded` 且不误确认 `ppt`。
+  - [tests/test_cfb_extended.rs](../../tests/test_cfb_extended.rs)：新增 256 KiB PPT / 128 KiB XLS 源读取上限回归测试与 4/8/16/64 KiB 小预算边界回归测试。
+- **验证结论**：
+  - `cargo fmt --check`、`cargo clippy --all-targets --all-features -- -D warnings`、全量 `cargo test --all-targets` + `cargo test --doc`（**303 项测试 / 63 套件全绿**）、`v2 --strict` **88/88** 全过。
+  - Release 混合基准（`scripts/benchmark_mixed_corpus.py`）：12 份混合负载平均源读取从 **24,086 B** 降至 **6,558.42 B（总读取降 72.8%）**；`powerpoint-field-log.ppt` 读取 `217,011 → 17,920 B (-91.7%)`，`excel-field-log.xls` 读取 `21,996 → 10,752 B (-51.1%)`，混合 P95 为 `141 µs`（轮次范围 `109–163 µs`）。
+- **待办**：确认并提交当前 CFB 优化改动；后续可继续推进第二批格式补齐（Outlook MSG / Visio / 加密 OOXML / Ogg 子流 / RF64 / ASCII DXF&FBX / Binary STL）或音频 `facts` 与 `--batch --facts`。
 
 ## 历史交接
 

@@ -79,21 +79,44 @@ pub fn verify_cfb_ppt<R: Read + std::io::Seek>(
     }
 
     if has_current_user {
-        if let Ok(mut cu_stream) = comp.open_stream(Path::new("/Current User")) {
-            let mut cu_buf = [0u8; 16];
-            if cu_stream.read_exact(&mut cu_buf).is_ok() {
-                let cu_type = u16::from_le_bytes([cu_buf[2], cu_buf[3]]);
-                let header_token =
-                    u32::from_le_bytes([cu_buf[12], cu_buf[13], cu_buf[14], cu_buf[15]]);
-                if cu_type != 0x0FF6 || (header_token != 0xE391_C05F && header_token != 0xF3D1_C4DF)
-                {
-                    report.warnings.push(WarningItem::new(
-                        "cfb.invalid_powerpoint_stream",
-                        "Invalid CurrentUserAtom header in Current User stream",
-                    ));
-                    return Ok(false);
+        match comp.open_stream(Path::new("/Current User")) {
+            Ok(mut cu_stream) => {
+                let mut cu_buf = [0u8; 16];
+                match cu_stream.read_exact(&mut cu_buf) {
+                    Ok(()) => {
+                        let cu_type = u16::from_le_bytes([cu_buf[2], cu_buf[3]]);
+                        let header_token =
+                            u32::from_le_bytes([cu_buf[12], cu_buf[13], cu_buf[14], cu_buf[15]]);
+                        if cu_type != 0x0FF6
+                            || (header_token != 0xE391_C05F && header_token != 0xF3D1_C4DF)
+                        {
+                            report.warnings.push(WarningItem::new(
+                                "cfb.invalid_powerpoint_stream",
+                                "Invalid CurrentUserAtom header in Current User stream",
+                            ));
+                            return Ok(false);
+                        }
+                    }
+                    Err(_) if budget_handle.load(Ordering::Relaxed) => {
+                        report.inspection = Inspection::Limited;
+                        report.warnings.push(WarningItem::new(
+                            "budget.source_read_exceeded",
+                            "Total source read budget exceeded during detection",
+                        ));
+                        return Ok(false);
+                    }
+                    Err(_) => {}
                 }
             }
+            Err(_) if budget_handle.load(Ordering::Relaxed) => {
+                report.inspection = Inspection::Limited;
+                report.warnings.push(WarningItem::new(
+                    "budget.source_read_exceeded",
+                    "Total source read budget exceeded during detection",
+                ));
+                return Ok(false);
+            }
+            Err(_) => {}
         }
     }
 
