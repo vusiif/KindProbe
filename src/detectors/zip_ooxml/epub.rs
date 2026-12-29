@@ -21,7 +21,17 @@ const ODF_TYPES: &[(&str, &str, &[&str])] = &[
         &["odt", "ott"],
     ),
     (
+        "application/vnd.oasis.opendocument.text-template",
+        "odt",
+        &["odt", "ott"],
+    ),
+    (
         "application/vnd.oasis.opendocument.spreadsheet",
+        "ods",
+        &["ods", "ots"],
+    ),
+    (
+        "application/vnd.oasis.opendocument.spreadsheet-template",
         "ods",
         &["ods", "ots"],
     ),
@@ -31,7 +41,17 @@ const ODF_TYPES: &[(&str, &str, &[&str])] = &[
         &["odp", "otp"],
     ),
     (
+        "application/vnd.oasis.opendocument.presentation-template",
+        "odp",
+        &["odp", "otp"],
+    ),
+    (
         "application/vnd.oasis.opendocument.graphics",
+        "odg",
+        &["odg", "otg"],
+    ),
+    (
+        "application/vnd.oasis.opendocument.graphics-template",
         "odg",
         &["odg", "otg"],
     ),
@@ -128,6 +148,9 @@ pub(super) fn check_epub_or_odf_direct<R: Read + Seek>(
     if check_epub_direct(reader, initial_header, cd, report) {
         return true;
     }
+    if reader.is_budget_exceeded() {
+        return false;
+    }
 
     let Some(meta) = cd.mimetype_entry.as_ref() else {
         return false;
@@ -166,20 +189,25 @@ pub(super) fn check_epub_or_odf_direct<R: Read + Seek>(
         return false;
     }
 
-    let mut raw_buf = [0u8; MAX_MIMETYPE_BYTES];
+    let mut raw_buf = [0u8; MAX_MIMETYPE_BYTES + 1];
     let raw_len = if meta.compression_method == 0 {
-        let n = comp_len.min(MAX_MIMETYPE_BYTES);
-        raw_buf[..n].copy_from_slice(&comp_slice[..n]);
-        n
+        if comp_len > MAX_MIMETYPE_BYTES {
+            return false;
+        }
+        raw_buf[..comp_len].copy_from_slice(comp_slice);
+        comp_len
     } else {
         let mut decoder = DeflateDecoder::new(&comp_slice[..]);
         let mut filled = 0usize;
-        while filled < MAX_MIMETYPE_BYTES {
+        while filled < raw_buf.len() {
             match decoder.read(&mut raw_buf[filled..]) {
                 Ok(0) => break,
                 Ok(n) => filled += n,
                 Err(_) => return false,
             }
+        }
+        if filled > MAX_MIMETYPE_BYTES {
+            return false;
         }
         filled
     };
@@ -305,9 +333,21 @@ pub fn check_epub_or_odf<R: Read + std::io::Seek>(
     let mut mimetype_content = None;
 
     if let Ok(mut entry) = archive.by_name("mimetype") {
-        let mut buf = [0u8; 80];
-        if let Ok(n) = entry.read(&mut buf) {
-            if let Ok(s) = std::str::from_utf8(&buf[..n]) {
+        let mut buf = [0u8; MAX_MIMETYPE_BYTES + 1];
+        let mut filled = 0usize;
+        let mut read_ok = true;
+        while filled < buf.len() {
+            match entry.read(&mut buf[filled..]) {
+                Ok(0) => break,
+                Ok(n) => filled += n,
+                Err(_) => {
+                    read_ok = false;
+                    break;
+                }
+            }
+        }
+        if read_ok && filled <= MAX_MIMETYPE_BYTES {
+            if let Ok(s) = std::str::from_utf8(&buf[..filled]) {
                 mimetype_content = Some(s.trim().to_ascii_lowercase());
             }
         }

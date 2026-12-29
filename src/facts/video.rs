@@ -27,7 +27,7 @@ fn is_uncompressed_isobmff_audio(fourcc: &str) -> bool {
 fn is_uncompressed_avi_video(fourcc: &str) -> bool {
     matches!(
         fourcc,
-        "RGB" | "DIB " | "RAW " | "YUY2" | "UYVY" | "I420" | "YV12" | "IYUV" | "v210"
+        "RGB" | "DIB" | "RAW" | "YUY2" | "UYVY" | "I420" | "YV12" | "IYUV" | "v210"
     )
 }
 
@@ -214,7 +214,10 @@ fn parse_moov_payload(moov: &[u8], file_size: Option<u64>) -> VideoEncodingFacts
                                                     s_body[p + 3],
                                                 ])
                                                     as usize;
-                                                if sz < 8 || p + sz > s_body.len() {
+                                                if sz < 8
+                                                    || p.checked_add(sz)
+                                                        .is_none_or(|end| end > s_body.len())
+                                                {
                                                     break;
                                                 }
                                                 if let Ok(cf) = s_body[p + 4..p + 8].try_into() {

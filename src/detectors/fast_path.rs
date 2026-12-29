@@ -170,8 +170,7 @@ fn probe_by_fid_core(header: &[u8], fid: &str) -> Option<DetectionCore> {
                 _ => None,
             }
         }
-        "elf" | "pe" | "wasm" | "macho" | "class" => match probe_executable_signatures_core(header)
-        {
+        "pe" | "wasm" | "macho" | "class" => match probe_executable_signatures_core(header) {
             ExecutableMatchCore::Confirmed(c) => Some(c),
             _ => None,
         },
@@ -193,6 +192,11 @@ fn probe_by_fid_core(header: &[u8], fid: &str) -> Option<DetectionCore> {
             EbookMatchCore::Confirmed(c) => Some(c),
             _ => None,
         },
+        // Hints that can overlap modern_binary or higher-priority signatures must fall through
+        // to full signature probing so content priority stays identical with or without extensions.
+        "tiff" | "bigtiff" | "elf" | "3ds" | "crx" | "cr2" | "nef" | "arw" | "dng" | "appimage" => {
+            None
+        }
         // Text/config/source hints must not preempt binary signatures, ISO, or declarative rules.
         _ => probe_rule_by_format_core(header, fid),
     }
@@ -322,7 +326,7 @@ fn probe_by_fid(header: &[u8], fid: &str) -> Option<DetectionReport> {
                 _ => None,
             }
         }
-        "elf" | "pe" | "wasm" | "macho" | "class" => match probe_executable_signatures(header) {
+        "pe" | "wasm" | "macho" | "class" => match probe_executable_signatures(header) {
             ExecutableMatch::Confirmed(r) => Some(*r),
             _ => None,
         },
@@ -344,6 +348,11 @@ fn probe_by_fid(header: &[u8], fid: &str) -> Option<DetectionReport> {
             EbookMatch::Confirmed(r) => Some(*r),
             _ => None,
         },
+        // Hints that can overlap modern_binary or higher-priority signatures must fall through
+        // to full signature probing so content priority stays identical with or without extensions.
+        "tiff" | "bigtiff" | "elf" | "3ds" | "crx" | "cr2" | "nef" | "arw" | "dng" | "appimage" => {
+            None
+        }
         // Text/config/source hints must not preempt binary signatures, ISO, or declarative rules.
         _ => probe_rule_by_format(header, fid),
     }

@@ -4,7 +4,7 @@
 
 **当前主线版本为 `v0.3.2`。** 详见 [版本记录](CHANGELOG.md)。
 
-项目支持 1,399 项扩展名映射、776 条静态特征规则，并提供轻量 `DetectionCore`、流式 XML 与容器防欺骗校验、SWAR 文本快筛及多核并行批量 CLI。
+项目支持 1,435 项扩展名映射、801 条静态特征规则（60 个生成领域模块 + 20 条核心声明规则），并提供轻量 `DetectionCore`、有界编码/再压缩事实检查 (`--facts`)、流式 XML 与容器防欺骗校验、SWAR 文本快筛及多核并行批量 CLI。
 
 **项目许可证：GNU General Public License v3.0 或任何更新版本（SPDX：`GPL-3.0-or-later`），详见 [LICENSE](LICENSE)。第三方依赖与数据源保留各自许可证，见下文及 `research/`。**
 
@@ -160,6 +160,32 @@ KindProbe 是一个离线、本地、只读的 Rust CLI 与核心库（依规格
 | **Autodesk DWF 设计图纸** | `dwf` | `null` | **Supported (Codegen)** | `(DWF V` 头部特征核验 |
 | **Microsoft Write 旧式文档** | `wri` | `null` | **Supported (Codegen)** | `\x31\xBE\x00\x00` 4 字节魔数核验 |
 | **eXtensible ARchive (XAR)** | `xar` | `null` | **Supported (Codegen)** | `xar!` 4 字节魔数核验 |
+| **BMP 位图图像** | `bmp` | `null` | **Supported** | `BM` 魔数 + DIB 头尺寸（12/40/52/56/64/108/124）、位深、平面数与压缩字段结构核验（支持 `.bmp`/`.dib`） |
+| **Truevision TGA 图像** | `tga` | `null` | **Supported** | 18 字节头部结构 + 尺寸估算或 v2 尾部 `TRUEVISION-XFILE.\0` 签名联合核验（支持 `.tga`/`.icb`/`.vda`/`.vst`） |
+| **Photoshop 大型文档 (PSB)** | `psb` | `null` | **Supported** | `8BPS\0\x02` 魔数与版本 2 结构核验 |
+| **BigTIFF 图像格式** | `bigtiff` | `null` | **Supported** | 小端 `II+\0` 与大端 `MM\0+` 魔数 + 偏移尺寸与保留字段结构核验 |
+| **Excel 二进制工作簿 (XLSB)** | `xlsb` | `zip` | **Supported** | ECMA-376 OPC 验证：`sheet.binary.macroEnabled.main` 内容类型与二进制主部件核验 |
+| **Visio Open XML 图表** | `vsdx`/`vsdm` | `zip` | **Supported** | ECMA-376 OPC 验证：`ms-visio` 内容类型 + `<VisioDocument>` 2012 命名空间根元素（支持 `.vsdx`/`.vstx`/`.vssx`/`.vsdm`/`.vstm`/`.vssm`） |
+| **加密 OOXML 容器** | `ooxml_encrypted` | `cfb` | **Supported** | CFB 容器 + `EncryptionInfo` / `EncryptedPackage` 流核验（支持 `.docx`/`.xlsx`/`.pptx`/`.docm`/`.xlsm`/`.pptm`/`.xlsb`） |
+| **Outlook 邮件/模板 (MSG/OFT)** | `msg` | `cfb` | **Supported** | MS-OXMSG CFB 容器 + `__properties_version1.0` 保留零头与伴生存储核验（支持 `.msg`/`.oft`） |
+| **Visio 97-2010 二进制图表** | `vsd` | `cfb` | **Supported** | CFB 容器 + Visio 文档流结构核验（支持 `.vsd`/`.vss`/`.vst`） |
+| **Windows Installer 安装包** | `msi` | `cfb` | **Supported** | CFB 根存储官方 Windows Installer CLSID 核验（支持 `.msi`/`.msp`/`.mst`/`.msm`） |
+| **Microsoft Publisher 文档** | `pub` | `cfb` | **Supported** | CFB 根存储 Publisher CLSID 或 `/Quill` + `/Contents` 流结构核验 |
+| **Apple iWork 文档** | `pages`/`numbers`/`keynote` | `zip` | **Supported** | ZIP 容器内 `Index/Document.iwa`、`Index/CalculationEngine.iwa`、`Index/Slide*.iwa` 等 iWork 结构特征核验（支持 `.pages`/`.template`/`.numbers`/`.key`） |
+| **RF64 广播音频 (WAV)** | `wav` | `riff` | **Supported** | `RF64` + `WAVE` 容器标志与 `fmt ` 块核验（支持 `.wav`/`.wave`/`.rf64`） |
+| **Ogg Opus 音频** | `opus` | `ogg` | **Supported** | `OggS` BOS 页内 `OpusHead` 标识核验（支持 `.opus`/`.ogg`/`.oga`） |
+| **AutoCAD ASCII DXF 图纸** | `dxf` | `null` | **Supported** | 跳过可选 `999` 注释组对后核验 ASCII DXF 组码头部结构 |
+| **Autodesk ASCII FBX 模型** | `fbx` | `null` | **Supported (Codegen)** | `; FBX ` 文本头部与 ASCII FBX 特征校验 |
+| **Binary STL 3D 模型** | `stl` | `null` | **Supported** | 84 字节头 + 三角面片数量（50 B/面片）与文件长度一致性核验 |
+| **Microsoft OneNote** | `one`/`onetoc2` | `null` | **Supported (Codegen)** | 16 字节 GUID 魔数（`.one` / `.onetoc2`）+ 48 字节头部校验 |
+| **Aseprite 像素画工程** | `aseprite` | `null` | **Supported (Codegen)** | 偏移 4 处 `0xA5E0` 魔数与 128 字节头部结构校验 |
+| **Google Draco 3D 压缩网格** | `draco` | `null` | **Supported (Codegen)** | `DRACO` 5 字节魔数 + 头部版本/编码方法校验 |
+| **Audacity 3.x 音频工程** | `aup3` | `null` | **Supported** | SQLite 3 容器内 `AUDY` Application ID 子类型核验（支持 `.aup3`/`.sqlite3`） |
+| **Canon CRW RAW 图像** | `crw` | `null` | **Supported (Codegen)** | 小端 `II\x1a\0\0\0HEAPCCDR` 与大端 `MM\0\0\0\x1aHEAPCCDR` 魔数核验 |
+| **Apache Feather V1** | `feather` | `null` | **Supported (Codegen)** | `FEA1\0\0\0\0` 8 字节魔数核验 |
+| **SQLite 2.1 数据库** | `sqlite2` | `null` | **Supported (Codegen)** | `** This file contains an SQLite 2.1 database **` 48 字节头部核验（支持 `.sqlite`/`.db`） |
+| **Commodore 64 Real SID** | `sid` | `null` | **Supported (Codegen)** | `RSID` 4 字节魔数与头部校验（补充既有 `PSID` 支持） |
+| **netCDF CDF-2 / CDF-5** | `netcdf` | `null` | **Supported (Codegen)** | `CDF\x02` 与 `CDF\x05` 4 字节魔数核验（补充既有 `CDF\x01` 支持） |
 
 **支持平台验证状态**：
 - Linux x86_64 (`ubuntu-latest` CI / Debian): **Verified (PASS)**
@@ -194,6 +220,24 @@ let ext_status = compare_extension_core(&core, Some(OsStr::new("png")));
 let mut cursor = std::io::Cursor::new(bytes);
 let report_stream = detect_reader(&mut cursor, &options)?;
 let core_path = detect_path_core(Path::new("tests/sample.docx"), &options)?;
+```
+
+### 编码与再压缩事实 API (`facts`)
+
+在格式识别基础上，`inspect_encoding_facts_*` 在严格 `BudgetReader` 资源预算内解析 ZIP、非 ZIP 归档流、位图图像、视频容器与音频流的内部编码/存储统计，并给出确定性 `RecompressibilityHint`（`high_generic` / `medium_generic` / `deflate_recompressible` / `jpeg_recompressible` / `already_compressed` / `mixed` / `unknown`）：
+
+- `inspect_encoding_facts_bytes(bytes, options)`
+- `inspect_encoding_facts_reader(reader, options)`
+- `inspect_encoding_facts_path(path, options)`
+- `inspect_encoding_facts_with_core(core, reader, file_size, options)`（复用已有 `DetectionCore`）
+
+```rust
+use kindprobe::{inspect_encoding_facts_path, DetectOptions, RecompressibilityHint};
+use std::path::Path;
+
+let facts = inspect_encoding_facts_path(Path::new("sample.jpg"), &DetectOptions::default())?;
+assert_eq!(facts.schema_version, 1);
+assert_eq!(facts.recompressibility, RecompressibilityHint::JpegRecompressible);
 ```
 
 ### 文件分类
@@ -236,6 +280,12 @@ kindprobe --batch -r -j 4 ./samples
 
 # 批量输出完整诊断，包括扩展名匹配、证据、警告和预算统计
 kindprobe --jsonl-report -r ./samples
+
+# 有界编码与存储事实检查（支持单文件与批量输出）
+kindprobe --facts sample.docx
+kindprobe --facts --json sample.docx
+kindprobe --batch --facts -r ./samples
+kindprobe --batch --facts --jsonl -r -j 4 ./samples
 
 # 支持 -- 安全分隔以处理前导连字符文件名
 kindprobe --json -- -document.docx
@@ -337,12 +387,12 @@ CLI 错误输出信封（退出码 4 或 1，使用 `--json` 时输出）：
 
 | 依赖 crate | 版本（Cargo.lock） | 许可证 | 用途 |
 |---|---|---|---|
-| `zip` | 9.8.2 | MIT | ZIP 中央目录解析（受 `BudgetReader` 严格限制） |
-| `flate2` | 1.1.10 | MIT / Apache-2.0 | Gzip 流式预览解压（`tar.gz` / `svgz`） |
-| `quick-xml` | 0.42.0 | MIT | 流式 XML pull parser（限制深度 <= 64） |
-| `cfb` | 0.10.0 | MIT | OLE2 扇区与流导航（附带 FIB/BIFF/PPT 自研校验层） |
-| `serde` | 1.0.229 | MIT / Apache-2.0 | 结构化模型序列化 |
-| `serde_json` | 1.0.154 | MIT / Apache-2.0 | CLI JSON v1 输出格式 |
+| `zip` | 9.10.1 | MIT | ZIP 中央目录解析（受 `BudgetReader` 严格限制） |
+| `flate2` | 1.1.11 | MIT / Apache-2.0 | Gzip 流式预览解压（`tar.gz` / `svgz`） |
+| `quick-xml` | 0.43.0 | MIT | 流式 XML pull parser（限制深度 <= 64） |
+| `cfb` | 0.17.0 | MIT | OLE2 扇区与流导航（流缓冲上限 4 KiB，附带 FIB/BIFF/PPT/MSG/VSD/MSI/PUB 自研校验层） |
+| `serde` | 1.0.230 | MIT / Apache-2.0 | 结构化模型序列化 |
+| `serde_json` | 1.0.157 | MIT / Apache-2.0 | CLI JSON v1 输出格式 |
 
 第三方数据源与调研工具：
 - **Apache Tika**: Apache-2.0，官方 `tika-mimetypes.xml` 作为权威特征与扩展名数据库来源（见 `tools/data/`）。
@@ -352,9 +402,9 @@ CLI 错误输出信封（退出码 4 或 1，使用 `--json` 时输出）：
 
 ### 5.1 离线代码生成管线与手工规则分卷
 
-仓库保留了早期离线代码生成脚本 `tools/codegen.py`（对应初期 8 个大类分卷与 `SORTED_EXTENSION_REGISTRY`）；随着多轮格式扩展，当前生产规则已扩充至 `src/detectors/rules/generated/` 下 **60 个领域模块与核心声明规则（合计 776 条静态特征规则，已通过 `test_static_rule_index_invariants` 守护无重复与索引完整）** 及 `src/extension/registry.rs` 中 **1,399 项 `EXTENSION_REGISTRY` 映射**：
+仓库保留了早期离线代码生成脚本 `tools/codegen.py`（对应初期 8 个大类分卷与 `SORTED_EXTENSION_REGISTRY`）；随着多轮格式扩展，当前生产规则已扩充至 `src/detectors/rules/generated/` 下 **60 个领域模块（781 条规则）与 `src/detectors/rules/registry.rs` 的 20 条核心声明规则（合计 801 条静态特征规则，已通过 `test_static_rule_index_invariants` 守护无重复与索引完整）** 及 `src/extension/registry.rs` 中 **1,435 项 `EXTENSION_REGISTRY` 映射**：
 - **纯固定偏移与预算控制**：所有声明式规则均为固定偏移与紧凑字节模式（当前最大结束偏移 `1084` 字节），适配 `BudgetReader` 默认 `4096` 字节初始窗口；
-- **编译期分桶索引**：静态规则与扩展名注册表均通过编译期 256 桶索引及字典序二分检索（`test_registry_is_strictly_sorted_without_duplicates`、`test_all_declarative_rule_extensions_registered` 守护）实现零堆分配匹配；`tools/codegen.py` 目前仅作历史生成参考，切勿直接覆盖现有 59 模块产物。
+- **编译期分桶索引**：静态规则与扩展名注册表均通过编译期 256 桶索引及字典序二分检索（`test_registry_is_strictly_sorted_without_duplicates`、`test_all_declarative_rule_extensions_registered` 守护）实现零堆分配匹配；`tools/codegen.py` 目前仅作历史生成参考，切勿直接覆盖现有 60 模块产物。
 
 ---
 

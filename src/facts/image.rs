@@ -9,7 +9,95 @@ use super::{
 };
 
 const MAX_JPEG_SEGMENTS: usize = 64;
+const MAX_JPEG_FF_RUN: usize = 64;
+const JPEG_SCAN_BUF_SIZE: usize = 512;
 const MAX_TIFF_IFD_ENTRIES: usize = 128;
+
+fn read_up_to<R: Read + Seek>(
+    reader: &mut BudgetReader<R>,
+    buf: &mut [u8],
+) -> Result<usize, DetectError> {
+    let mut filled = 0;
+    while filled < buf.len() {
+        match reader.read(&mut buf[filled..]) {
+            Ok(0) => break,
+            Ok(n) => filled += n,
+            Err(e) => {
+                if reader.is_budget_exceeded() {
+                    break;
+                }
+                return Err(DetectError::Io(e));
+            }
+        }
+    }
+    Ok(filled)
+}
+
+struct JpegScanner<'a, R> {
+    reader: &'a mut BudgetReader<R>,
+    buf: [u8; JPEG_SCAN_BUF_SIZE],
+    pos: usize,
+    len: usize,
+}
+
+impl<'a, R: Read + Seek> JpegScanner<'a, R> {
+    fn new(reader: &'a mut BudgetReader<R>) -> Self {
+        Self {
+            reader,
+            buf: [0u8; JPEG_SCAN_BUF_SIZE],
+            pos: 0,
+            len: 0,
+        }
+    }
+
+    fn next_byte(&mut self) -> Option<u8> {
+        if self.pos >= self.len {
+            let n = self.reader.read(&mut self.buf).ok()?;
+            if n == 0 {
+                return None;
+            }
+            self.pos = 0;
+            self.len = n;
+        }
+        let b = self.buf[self.pos];
+        self.pos += 1;
+        Some(b)
+    }
+
+    fn read_exact(&mut self, out: &mut [u8]) -> bool {
+        let mut written = 0;
+        while written < out.len() {
+            let avail = self.len - self.pos;
+            if avail > 0 {
+                let take = (out.len() - written).min(avail);
+                out[written..written + take].copy_from_slice(&self.buf[self.pos..self.pos + take]);
+                self.pos += take;
+                written += take;
+            } else {
+                let n = match self.reader.read(&mut self.buf) {
+                    Ok(0) | Err(_) => return false,
+                    Ok(n) => n,
+                };
+                self.pos = 0;
+                self.len = n;
+            }
+        }
+        true
+    }
+
+    fn skip(&mut self, count: usize) -> bool {
+        let avail = self.len - self.pos;
+        if count <= avail {
+            self.pos += count;
+            true
+        } else {
+            let rem = count - avail;
+            self.pos = 0;
+            self.len = 0;
+            self.reader.seek(SeekFrom::Current(rem as i64)).is_ok()
+        }
+    }
+}
 
 fn calc_pixel_bytes(width: Option<u32>, height: Option<u32>, bpp: Option<u16>) -> Option<u64> {
     let w = u64::from(width?);
@@ -287,18 +375,19 @@ fn inspect_jpeg<R: Read + Seek>(
         });
     }
 
+    let mut scanner = JpegScanner::new(reader);
+
     for _ in 0..MAX_JPEG_SEGMENTS {
-        // Skip padding 0xFF bytes to locate marker byte.
-        let mut byte = [0u8; 1];
+        // Skip up to 16 non-0xFF padding bytes to locate marker prefix.
         let mut found_ff = false;
         for _ in 0..16 {
-            if reader.read_exact(&mut byte).is_err() {
+            let Some(b) = scanner.next_byte() else {
                 return Ok(FactsOutcome::Limited {
                     hint: RecompressibilityHint::Unknown,
                     detail: None,
                 });
-            }
-            if byte[0] == 0xFF {
+            };
+            if b == 0xFF {
                 found_ff = true;
                 break;
             }
@@ -310,16 +399,25 @@ fn inspect_jpeg<R: Read + Seek>(
             });
         }
 
-        let marker = loop {
-            if reader.read_exact(&mut byte).is_err() {
+        // Bound consecutive 0xFF fill bytes to prevent scanning adversarial files.
+        let mut marker_opt = None;
+        for _ in 0..MAX_JPEG_FF_RUN {
+            let Some(b) = scanner.next_byte() else {
                 return Ok(FactsOutcome::Limited {
                     hint: RecompressibilityHint::Unknown,
                     detail: None,
                 });
+            };
+            if b != 0xFF {
+                marker_opt = Some(b);
+                break;
             }
-            if byte[0] != 0xFF {
-                break byte[0];
-            }
+        }
+        let Some(marker) = marker_opt else {
+            return Ok(FactsOutcome::Limited {
+                hint: RecompressibilityHint::Unknown,
+                detail: None,
+            });
         };
 
         // Standalone markers without length payload
@@ -332,7 +430,7 @@ fn inspect_jpeg<R: Read + Seek>(
         }
 
         let mut len_buf = [0u8; 2];
-        if reader.read_exact(&mut len_buf).is_err() {
+        if !scanner.read_exact(&mut len_buf) {
             return Ok(FactsOutcome::Limited {
                 hint: RecompressibilityHint::Unknown,
                 detail: None,
@@ -365,7 +463,7 @@ fn inspect_jpeg<R: Read + Seek>(
                 break;
             }
             let mut sof = [0u8; 6];
-            if reader.read_exact(&mut sof).is_err() {
+            if !scanner.read_exact(&mut sof) {
                 return Ok(FactsOutcome::Limited {
                     hint: RecompressibilityHint::Unknown,
                     detail: None,
@@ -424,7 +522,7 @@ fn inspect_jpeg<R: Read + Seek>(
             ));
         }
 
-        if reader.seek(SeekFrom::Current(payload_len as i64)).is_err() {
+        if !scanner.skip(payload_len) {
             return Ok(FactsOutcome::Limited {
                 hint: RecompressibilityHint::Unknown,
                 detail: None,
@@ -534,6 +632,7 @@ fn inspect_tiff<R: Read + Seek>(
     let mut compression: u16 = 1; // TIFF default is 1 (uncompressed)
     let mut samples_per_pixel: u16 = 1;
     let mut bits_per_sample: Option<u16> = None;
+    let mut bits_per_pixel_sum: Option<u16> = None;
 
     for chunk in table.chunks_exact(entry_len) {
         let tag = read_u16_endian(&chunk[0..2], le);
@@ -561,12 +660,43 @@ fn inspect_tiff<R: Read + Seek>(
         match tag {
             256 if count == 1 => width = inline_u32(),
             257 if count == 1 => height = inline_u32(),
-            258 if count == 1 && field_type == 3 => {
-                bits_per_sample = Some(read_u16_endian(&val_bytes[0..2], le));
+            258 if field_type == 3 && (1..=16).contains(&count) => {
+                let c = count as usize;
+                if c == 1 {
+                    bits_per_sample = Some(read_u16_endian(&val_bytes[0..2], le));
+                } else {
+                    let inline_cap = if is_bigtiff { 4 } else { 2 };
+                    let mut raw = [0u8; 32];
+                    let byte_len = c * 2;
+                    let ok = if c <= inline_cap {
+                        raw[..byte_len].copy_from_slice(&val_bytes[..byte_len]);
+                        true
+                    } else {
+                        let offset = if is_bigtiff {
+                            read_u64_endian(val_bytes, le)
+                        } else {
+                            u64::from(read_u32_endian(val_bytes, le))
+                        };
+                        reader.seek(SeekFrom::Start(offset)).is_ok()
+                            && reader.read_exact(&mut raw[..byte_len]).is_ok()
+                    };
+                    if ok {
+                        let mut sum = 0u16;
+                        for idx in 0..c {
+                            let bps = read_u16_endian(&raw[idx * 2..idx * 2 + 2], le);
+                            sum = sum.saturating_add(bps);
+                        }
+                        if sum > 0 {
+                            bits_per_pixel_sum = Some(sum);
+                        }
+                    }
+                }
             }
             259 if count == 1 => {
                 if let Some(v) = inline_u32() {
-                    compression = v as u16;
+                    if let Ok(c) = u16::try_from(v) {
+                        compression = c;
+                    }
                 }
             }
             277 if count == 1 => {
@@ -578,8 +708,8 @@ fn inspect_tiff<R: Read + Seek>(
         }
     }
 
-    let bpp = bits_per_sample
-        .map(|bps| bps.saturating_mul(samples_per_pixel))
+    let bpp = bits_per_pixel_sum
+        .or_else(|| bits_per_sample.map(|bps| bps.saturating_mul(samples_per_pixel)))
         .or_else(|| Some(8u16.saturating_mul(samples_per_pixel)));
 
     let (encoding, hint) = match compression {
@@ -627,18 +757,13 @@ pub(crate) fn inspect_image_facts<R: Read + Seek>(
     }
 
     let mut header = [0u8; 64];
-    let n = match reader.read(&mut header) {
-        Ok(n) => n,
-        Err(e) => {
-            if reader.is_budget_exceeded() {
-                return Ok(FactsOutcome::Limited {
-                    hint: RecompressibilityHint::Unknown,
-                    detail: None,
-                });
-            }
-            return Err(DetectError::Io(e));
-        }
-    };
+    let n = read_up_to(reader, &mut header)?;
+    if reader.is_budget_exceeded() {
+        return Ok(FactsOutcome::Limited {
+            hint: RecompressibilityHint::Unknown,
+            detail: None,
+        });
+    }
     let head = &header[..n];
 
     let outcome = match fid {

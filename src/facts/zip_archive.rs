@@ -33,9 +33,8 @@ fn find_zip_cd<R: Read + Seek>(
         return Ok(None);
     }
 
-    let search_len = (file_len as usize)
-        .min(EOCD_SEARCH_MAX)
-        .min(options.max_zip_directory_window);
+    let max_search = EOCD_SEARCH_MAX.min(options.max_zip_directory_window);
+    let search_len = usize::try_from(file_len.min(max_search as u64)).unwrap_or(max_search);
     if search_len < 22 {
         return Ok(None);
     }
@@ -53,7 +52,7 @@ fn find_zip_cd<R: Read + Seek>(
     for pos in (0..=tail.len() - 22).rev() {
         if &tail[pos..pos + 4] == b"PK\x05\x06" {
             let comment_len = u16::from_le_bytes([tail[pos + 20], tail[pos + 21]]) as usize;
-            if pos + 22 + comment_len == tail.len() {
+            if pos.checked_add(22).and_then(|v| v.checked_add(comment_len)) == Some(tail.len()) {
                 eocd_rel = Some(pos);
                 break;
             }
@@ -94,7 +93,9 @@ fn find_zip_cd<R: Read + Seek>(
             tail[pos - 6],
             tail[pos - 5],
         ]);
-        if z64_eocd_off.saturating_add(56) <= file_len
+        if z64_eocd_off
+            .checked_add(56)
+            .is_some_and(|end| end <= file_len)
             && reader.seek(SeekFrom::Start(z64_eocd_off)).is_ok()
         {
             let mut z64 = [0u8; 56];
@@ -113,7 +114,10 @@ fn find_zip_cd<R: Read + Seek>(
         }
     }
 
-    if cd_offset.saturating_add(cd_size) > file_len {
+    if cd_offset
+        .checked_add(cd_size)
+        .is_none_or(|end| end > file_len)
+    {
         return Ok(None);
     }
 
@@ -131,11 +135,14 @@ fn parse_zip64_extra(
     need_compressed: bool,
 ) -> (Option<u64>, Option<u64>) {
     let mut pos = 0usize;
-    while pos + 4 <= extra.len() {
+    while pos.checked_add(4).is_some_and(|end| end <= extra.len()) {
         let header_id = u16::from_le_bytes([extra[pos], extra[pos + 1]]);
         let data_size = u16::from_le_bytes([extra[pos + 2], extra[pos + 3]]) as usize;
         pos += 4;
-        if pos + data_size > extra.len() {
+        if pos
+            .checked_add(data_size)
+            .is_none_or(|end| end > extra.len())
+        {
             break;
         }
         if header_id == 0x0001 {
@@ -187,7 +194,7 @@ fn classify_zip_hint(facts: &ZipEncodingFacts) -> RecompressibilityHint {
         .saturating_add(facts.encrypted_bytes);
 
     if total_payload == 0 {
-        return RecompressibilityHint::AlreadyCompressed;
+        return RecompressibilityHint::Unknown;
     }
 
     let stored_permille = compute_ratio_permille(facts.stored_bytes, total_payload).unwrap_or(0);
@@ -235,7 +242,13 @@ pub(crate) fn inspect_zip_facts<R: Read + Seek>(
             detail: None,
         });
     }
-    let mut cd_bytes = vec![0u8; loc.cd_size as usize];
+    let Ok(cd_size_usize) = usize::try_from(loc.cd_size) else {
+        return Ok(FactsOutcome::Limited {
+            hint: RecompressibilityHint::Unknown,
+            detail: None,
+        });
+    };
+    let mut cd_bytes = vec![0u8; cd_size_usize];
     if reader.read_exact(&mut cd_bytes).is_err() {
         return Ok(FactsOutcome::Limited {
             hint: RecompressibilityHint::Unknown,
@@ -262,7 +275,7 @@ pub(crate) fn inspect_zip_facts<R: Read + Seek>(
     let mut pos = 0usize;
     let mut total_entries = 0usize;
 
-    while pos + 46 <= cd_bytes.len() {
+    while pos.checked_add(46).is_some_and(|end| end <= cd_bytes.len()) {
         if &cd_bytes[pos..pos + 4] != b"PK\x01\x02" {
             return Ok(FactsOutcome::Limited {
                 hint: RecompressibilityHint::Unknown,
@@ -295,7 +308,12 @@ pub(crate) fn inspect_zip_facts<R: Read + Seek>(
         let extra_len = u16::from_le_bytes([cd_bytes[pos + 30], cd_bytes[pos + 31]]) as usize;
         let comment_len = u16::from_le_bytes([cd_bytes[pos + 32], cd_bytes[pos + 33]]) as usize;
 
-        let fn_start = pos + 46;
+        let Some(fn_start) = pos.checked_add(46) else {
+            return Ok(FactsOutcome::Limited {
+                hint: RecompressibilityHint::Unknown,
+                detail: None,
+            });
+        };
         let Some(fn_end) = fn_start.checked_add(fn_len) else {
             return Ok(FactsOutcome::Limited {
                 hint: RecompressibilityHint::Unknown,

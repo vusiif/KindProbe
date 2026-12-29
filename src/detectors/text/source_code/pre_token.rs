@@ -1,63 +1,81 @@
 use super::make_source_core;
 use crate::model::{DetectionCore, Verification};
 
+fn shebang_interpreter(first_line: &str) -> Option<&str> {
+    let rest = first_line.trim_start().strip_prefix("#!")?.trim_start();
+    let mut parts = rest.split_ascii_whitespace();
+    let cmd = parts.next()?;
+    let base = cmd.rsplit('/').next().unwrap_or(cmd);
+    if base == "env" {
+        for arg in parts {
+            if arg.starts_with('-') || arg.contains('=') {
+                continue;
+            }
+            return Some(arg.rsplit('/').next().unwrap_or(arg));
+        }
+        None
+    } else {
+        Some(base)
+    }
+}
+
 pub(super) fn probe_shebang_and_pretoken(
     text: &str,
     window: &str,
     w_bytes: &[u8],
 ) -> Option<DetectionCore> {
-    // 1. Shebang check (deterministic, zero false-positives)
-    if let Some(first_line) = text.lines().next() {
-        let trimmed = first_line.trim_start();
-        if trimmed.starts_with("#!") {
-            if trimmed.contains("python") {
-                return Some(make_source_core(
-                    "py",
-                    &["py", "pyw"],
-                    "sig.text.shebang",
-                    Verification::Signature,
-                ));
-            }
-            if trimmed.contains("bash") || trimmed.contains("sh") || trimmed.contains("zsh") {
-                return Some(make_source_core(
-                    "sh",
-                    &["sh", "bash", "zsh"],
-                    "sig.text.shebang",
-                    Verification::Signature,
-                ));
-            }
-            if trimmed.contains("node") {
-                return Some(make_source_core(
-                    "js",
-                    &["js", "mjs", "cjs"],
-                    "sig.text.shebang",
-                    Verification::Signature,
-                ));
-            }
-            if trimmed.contains("perl") {
-                return Some(make_source_core(
-                    "pl",
-                    &["pl", "pm"],
-                    "sig.text.shebang",
-                    Verification::Signature,
-                ));
-            }
-            if trimmed.contains("ruby") {
-                return Some(make_source_core(
-                    "rb",
-                    &["rb"],
-                    "sig.text.shebang",
-                    Verification::Signature,
-                ));
-            }
-            if trimmed.contains("sed") {
-                return Some(make_source_core(
-                    "sed",
-                    &["sed"],
-                    "sig.text.shebang",
-                    Verification::Signature,
-                ));
-            }
+    // 1. Shebang check (deterministic, matches parsed interpreter basename)
+    if let Some(interp) = text.lines().next().and_then(shebang_interpreter) {
+        if interp.starts_with("python") {
+            return Some(make_source_core(
+                "py",
+                &["py", "pyw"],
+                "sig.text.shebang",
+                Verification::Signature,
+            ));
+        }
+        if matches!(
+            interp,
+            "sh" | "bash" | "zsh" | "dash" | "ash" | "ksh" | "mksh"
+        ) {
+            return Some(make_source_core(
+                "sh",
+                &["sh", "bash", "zsh"],
+                "sig.text.shebang",
+                Verification::Signature,
+            ));
+        }
+        if matches!(interp, "node" | "nodejs" | "deno" | "bun") {
+            return Some(make_source_core(
+                "js",
+                &["js", "mjs", "cjs"],
+                "sig.text.shebang",
+                Verification::Signature,
+            ));
+        }
+        if interp.starts_with("perl") {
+            return Some(make_source_core(
+                "pl",
+                &["pl", "pm"],
+                "sig.text.shebang",
+                Verification::Signature,
+            ));
+        }
+        if interp.starts_with("ruby") {
+            return Some(make_source_core(
+                "rb",
+                &["rb"],
+                "sig.text.shebang",
+                Verification::Signature,
+            ));
+        }
+        if interp == "sed" || interp == "gsed" {
+            return Some(make_source_core(
+                "sed",
+                &["sed"],
+                "sig.text.shebang",
+                Verification::Signature,
+            ));
         }
     }
 

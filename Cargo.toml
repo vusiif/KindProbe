@@ -9,7 +9,7 @@ documentation = "https://docs.rs/kindprobe"
 readme = "README.md"
 keywords = ["file-format", "magic-bytes", "mime", "ooxml", "content-inspection"]
 categories = ["filesystem", "parsing", "command-line-utilities"]
-exclude = [".agents/", ".github/", "scripts/", "tools/", "research/"]
+exclude = [".agents/", ".github/", "docs/", "fuzz/", "research/", "scripts/", "tasks/", "tools/"]
 
 [dependencies]
 zip = { version = "9.8", default-features = false, features = ["deflate"] }

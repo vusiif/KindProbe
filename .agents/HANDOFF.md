@@ -1,3 +1,8 @@
+> [!NOTE]
+> **已归档（`toss-integration` 分支历史交接，2026-12-25 / `506f8aa`）**  
+> 本文件记录的是旧 `toss-integration` 分支状态，其中提及的 `docs/TOSS_INTEGRATION_DELIVERY.md` 等文件不在当前 `main` 分支上。  
+> 当前 `main` 分支（`001c112`）的主线交接文档请查阅 [`.agents/progress/HANDOFF.md`](progress/HANDOFF.md) 及最新全量审查报告 [`research/project-review-2026-12-29.md`](../research/project-review-2026-12-29.md)。
+
 # KindProbe `toss-integration` Handoff
 
 ## [已完成] (Completed)

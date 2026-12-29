@@ -64,6 +64,15 @@ fn resolve_path_extension(path: &Path) -> Option<&OsStr> {
 pub fn detect_path(path: &Path, options: &DetectOptions) -> Result<DetectionReport, DetectError> {
     let start = Instant::now();
 
+    // Check metadata before File::open so non-regular files such as POSIX FIFOs
+    // do not block indefinitely inside open(2).
+    let pre_meta = std::fs::metadata(path).map_err(DetectError::Io)?;
+    if !pre_meta.is_file() {
+        return Err(DetectError::NotRegularFile(
+            path.to_string_lossy().to_string(),
+        ));
+    }
+
     let mut file = match File::open(path) {
         Ok(f) => f,
         Err(e) => {
@@ -281,7 +290,7 @@ fn detect_reader_core_with_header_opts<R: Read + Seek, T>(
         |reader, mut core, header, reached_eof| {
             if reader.is_budget_exceeded() {
                 core.inspection = Inspection::Limited;
-                if core.warning.is_none() {
+                if core.warning.is_none() || matches!(core.warning, Some(("format.unknown", _))) {
                     core.warning = Some((
                         "budget.source_read_exceeded",
                         "Total source read budget exceeded during detection",
@@ -305,6 +314,15 @@ pub fn detect_path_core(
     path: &Path,
     options: &DetectOptions,
 ) -> Result<DetectionCore, DetectError> {
+    // Check metadata before File::open so non-regular files such as POSIX FIFOs
+    // do not block indefinitely inside open(2).
+    let pre_meta = std::fs::metadata(path).map_err(DetectError::Io)?;
+    if !pre_meta.is_file() {
+        return Err(DetectError::NotRegularFile(
+            path.to_string_lossy().to_string(),
+        ));
+    }
+
     let mut file = match File::open(path) {
         Ok(f) => f,
         Err(e) => {

@@ -97,14 +97,9 @@ pub fn probe_config_core(text: &str) -> Option<DetectionCore> {
         }
     }
 
-    // 2. YAML detection: Starts with document marker "---" (excluding Astro/Markdown frontmatter) or structured key: value pairs
-    if trimmed.starts_with("---")
-        && !((trimmed.contains("import ") || trimmed.contains("const "))
-            && trimmed[3..].contains("\n---")
-            && trimmed.contains('<'))
-        && !(trimmed[3..].contains("\n---")
-            && (trimmed.contains("\n# ") || trimmed.contains("\n## ") || trimmed.contains("\n```")))
-    {
+    // 2. YAML detection: Starts with document marker "---" (excluding unified diff, bare dividers,
+    //    and Astro/Markdown frontmatter) or structured key: value pairs.
+    if is_yaml_doc_start(trimmed) {
         return Some(make_config_core("yaml", &["yaml", "yml"], "sig.text.yaml"));
     }
 
@@ -144,6 +139,58 @@ pub fn probe_config_core(text: &str) -> Option<DetectionCore> {
     }
 
     None
+}
+
+fn is_yaml_doc_start(trimmed: &str) -> bool {
+    let Some(after) = trimmed.strip_prefix("---") else {
+        return false;
+    };
+    if after.starts_with(" a/") || after.starts_with(" b/") {
+        return false;
+    }
+    if (after.starts_with(' ') || after.starts_with('\t')) && trimmed.contains("\n+++ ") {
+        return false;
+    }
+    if trimmed.contains("\n---") {
+        let is_astro =
+            (trimmed.contains("import ") || trimmed.contains("const ")) && trimmed.contains('<');
+        let is_md_frontmatter =
+            trimmed.contains("\n# ") || trimmed.contains("\n## ") || trimmed.contains("\n```");
+        if is_astro || is_md_frontmatter {
+            return false;
+        }
+    }
+    if let Some(rest) = after
+        .strip_prefix("\r\n")
+        .or_else(|| after.strip_prefix('\n'))
+    {
+        return rest
+            .lines()
+            .map(str::trim)
+            .find(|l| !l.is_empty())
+            .is_some_and(|l| {
+                l.starts_with("- ")
+                    || l.starts_with('#')
+                    || l.starts_with('{')
+                    || l.starts_with('[')
+                    || l.split_once(':').is_some_and(|(k, v)| {
+                        let k = k.trim();
+                        !k.is_empty()
+                            && !k.contains(' ')
+                            && k.chars()
+                                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+                            && (v.is_empty() || v.starts_with(' ') || v.starts_with('\t'))
+                    })
+            });
+    }
+    if let Some(rest) = after.strip_prefix(' ').or_else(|| after.strip_prefix('\t')) {
+        let r = rest.trim_start();
+        return r.starts_with('#')
+            || r.starts_with('{')
+            || r.starts_with('[')
+            || r.starts_with("- ");
+    }
+    false
 }
 
 /// Probes whether the text represents a YAML or TOML configuration document.

@@ -1,13 +1,54 @@
 # KindProbe 架构与工程交接文档 (HANDOFF)
 
-## 主线交接（2026-12-28）
+## 主线交接（2026-12-29，当前 HEAD `001c112`）
 
 ### 分支与发布状态
 
+- 当前本地 `main` 位于 `001c112`，与 `origin/main` 同步；`Cargo.toml` 仍为 `0.3.2`，较标签 `v0.3.2`（`c3d10d8`）领先 **12 个提交**（5 个发布后续/CI/语料/基准提交 + 7 个功能/性能提交），下一版本尚未切出。
 - `v0.3.1` 发布基线为 `d3b734b`。CSV/TSV 修复、ZIP 优化和 v1 语料评测随该版本发布。 [变更日志](../../CHANGELOG.md#031---2026-12-28)
 - `v0.3.1` 的 Windows x64、Linux x64 和 macOS ARM64 发布包及对应 SHA-256 校验文件已上线。 [GitHub Release](https://github.com/vusiif/KindProbe/releases/tag/v0.3.1)
 - `v0.3.2` 已于 2026-12-28 从 `c3d10d8` 正式发布。变更包含 ZIP 去重优化、v2 语料扩充及三平台严格检查。 [变更日志](../../CHANGELOG.md#032---2026-12-28) · [GitHub Release](https://github.com/vusiif/KindProbe/releases/tag/v0.3.2)
-- v2 语料和夹具生成器随 `b7e1ea9` 进入本地 `main`。另有 `.cargo_home/` 和两份本地未跟踪任务书。
+- v2 语料和夹具生成器已随 `b7e1ea9` 合入并推送，并在 `6179e23` 扩展至 88 个用例。当前工作区未跟踪文件为 `.cargo_home/`、`docs/KindProbe与WorDF_cfb升级任务书.md` 和 `docs/kindprobe-requirements-r1.md`。
+
+### 项目全量代码审查（2026-12-29，Swarm / Helium）
+
+- 完整审查报告已写入 [project-review-2026-12-29.md](../../research/project-review-2026-12-29.md)（6 名 Gemini Helium (High) 并行审查员覆盖核心架构、容器探测器、非容器/文本/规则、编码事实与 CLI、测试/CI/脚本、文档与仓库卫生）。
+- **最新实测基线（`001c112`，Windows 工具链 `rustc/cargo 1.99.1` + Python `3.15.2`）**：
+  - `cargo fmt --check` 与 `cargo clippy --all-targets --all-features -- -D warnings` 均通过（0 warnings）。
+  - `cargo test --all-targets`：**64** 个非文档套件，**309 passed / 0 failed / 0 ignored**（`60.674s`，4 个 bench 测试占 `56.17s` / `93%`）；`cargo test --doc`：**5 passed / 0 failed / 0 ignored**。合计 **65 套件 / 314 项全绿**。
+  - `evaluate_file_corpus.py`：v2 `--strict` Debug/Release 均为 **88/88**（32 输入）；v1 `--strict` Release 为 **58/58**（22 输入）；`tools/generate_exported_fixtures.py --check` **6/6**；`.sandbox-test/pronom-v125/media/` `--batch --facts --jsonl` **45/45**。
+  - 静态规模核实：**`801`** 条唯一索引规则（`20` 声明式 + `781` 生成式 / **`60`** 个领域模块，`static_index.rs` 100% 同步）、**`1,435`** 条扩展名映射、**`563`** 条 `FileClass` 映射、`37` 项 `fixtures/real/`。
+- **核心发现摘要（0 Critical / 9 High）**：
+  - **High（代码/安全/正确性）**：JPEG 标记扫描无界 1B `read_exact` 风暴（`src/facts/image.rs:313-321`）；`File::open` 早于 `meta.is_file()` 遇 POSIX FIFO 会阻塞（`src/facts/mod.rs:229-244`、`src/lib.rs:64-89`）；AVI 未压缩 `DIB ` / `RAW ` 因 `trim_end()` 误判（`src/facts/video.rs:27-51`）；ZIP64 哨兵在回退前被拒（`cd_check.rs:237-266`）；`ZipArchive` 回退路径漏掉 `npz`（`packages.rs:146-271`）；AXML 字符串池分配放大 DoS（`apk_manifest.rs:64-108`）；`fast_path.rs` 扩展名抢占 `modern_binary` / 高优先级签名；`001c112` 热路径大改零测试覆盖。
+  - **High（文档漂移）**：`README.md` 仍停留在旧版本数据（`776` 规则 / `1,399` 扩展名 / 旧依赖版本，且未记录 `--facts`、`--batch --facts` 及第 1–3 批新增格式）；`CHANGELOG.md` 缺 `[Unreleased]`；`.agents/HANDOFF.md` 仍显示旧 `toss-integration` 未提交状态（本次已加归档横幅）。
+  - **代表性 Medium**：`*_core` API 丢失 `budget.source_read_exceeded`（`src/lib.rs:282-290`）及 5 个 CFB 告警码未入 `find_static_warning`；`canonicalize_main_format` 兜底折叠 `"text"`；`SliceDeflateReader` `BufError` 返回 `Ok(0)`；多处容器 I/O 吞掉预算错误；`--stdin` 8 MiB 边界误拒；`i18n.rs` 约 100 条证据解释放错函数；MP3 CRC `Xing`/`Info` 偏移漏算 2 B；text/rules 多处误报与重复规则（`3ds`、`aac`、`ebu_stl`、diff/json/json5/sh shebang）；`test_codex_acceptance_regression.rs` 固定临时文件名竞态；语料未覆盖第 1–3 批新格式与 `--facts`。
+- **下一步待办**：
+  1. 确认并提交推送本轮 P0/P1/P2 审查修复（含 [project-review-2026-12-29.md](../../research/project-review-2026-12-29.md) 与更新后的文档/测试）。
+  2. 决定是否切出下一版本（如 `v0.4.0`），并按需扩充 v2 语料覆盖第 1–3 批新格式与 `--facts`。
+  3. 按需清理未跟踪缓存 `.cargo_home/` 及 `.sandbox-test/toss/`（不纳入提交）。
+
+### 审查发现 P0/P1/P2 修复（2026-12-29，4 路 Helium Swarm 并行完成，待提交）
+
+- **P0（9 项 High 全部清零）**：
+  1. **JPEG 扫描防系统调用风暴**（[image.rs](../../src/facts/image.rs)）：改为 512 B 栈缓冲 `JpegScanner` 并限制连续 `0xFF` 填充字节 `<= 64`。
+  2. **POSIX FIFO 阻塞防护**（[lib.rs](../../src/lib.rs)、[facts/mod.rs](../../src/facts/mod.rs)）：`detect_path` / `detect_path_core` / `inspect_encoding_facts_path` 均在 `File::open` 前先查 `std::fs::metadata(path).is_file()`，同时保留打开后 `file.metadata()` 防 TOCTOU。
+  3. **AVI `DIB`/`RAW` 判定修复**（[video.rs](../../src/facts/video.rs)）：`is_uncompressed_avi_video` 改为匹配裁剪后的 `"DIB" | "RAW"`，并加固 32 位 `checked_add`。
+  4. **ZIP64 哨兵解析**（[cd_check.rs](../../src/detectors/zip_ooxml/cd_check.rs)）：支持 ZIP64 EOCD Locator (`PK\x06\x07`) + ZIP64 EOCD (`PK\x06\x06`)，以真实 64 位值执行窗口与条目预算校验，不再误拒合法 ZIP64 哨兵归档；同步移除 `cd_offset > 0` 跳过重叠检查的漏洞。
+  5. **`ZipArchive` 回退补齐 `npz` 与优先级统一**（[packages.rs](../../src/detectors/zip_ooxml/packages.rs)）：抽取共享 `PackageFlags` 统一快慢路径包优先级，补齐回退路径的 `*.npy` → `npz` 检测。
+  6. **AXML 字符串池去分配防 DoS**（[apk_manifest.rs](../../src/detectors/zip_ooxml/apk_manifest.rs)）：以零堆分配的 `eq_ascii` / `is_non_empty` 直接比对 UTF-8 与 UTF-16LE 原始切片，彻底消除属性放大分配。
+  7. **`fast_path` 抢占保护**（[fast_path.rs](../../src/detectors/fast_path.rs)）：对 `tiff`/`bigtiff`/`elf`/`3ds`/`crx`/`cr2`/`nef`/`arw`/`dng`/`appimage` 让位给完整 `probe_signatures*`（按 O(1) 首字节跳表优先级裁决），杜绝扩展名抢占 `modern_binary` 或更高优先级签名。
+  8. **`001c112` 热路径与容器回归测试**（[test_hotpath_and_containers.rs](../../tests/test_hotpath_and_containers.rs)、[test_audit_p0_p1_fixes.rs](../../tests/test_audit_p0_p1_fixes.rs)、[test_encoding_facts.rs](../../tests/test_encoding_facts.rs)）：新增 19 项回归测试（9 项容器/热路径 + 4 项核心/规则/文本 + 6 项编码事实）。
+  9. **文档与包卫生同步**（[README.md](../../README.md)、[CHANGELOG.md](../../CHANGELOG.md)、[rule_tables.rs](../../src/detectors/rules/generated/rule_tables.rs)、[Cargo.toml](../../Cargo.toml)、[mixed-corpus-baseline-2026-12-29.md](../../research/mixed-corpus-baseline-2026-12-29.md)、[cfb-office-stream-profile-2026-12-29.md](../../research/cfb-office-stream-profile-2026-12-29.md)）：对齐 `801` 规则 / `60` 模块 / `1,435` 扩展名 / `Cargo.lock` 依赖版本，补齐 `--facts`、第 1–3 批格式说明、`CHANGELOG.md` `[Unreleased]`、`Cargo.toml` `exclude` 与研究报告行号锚点。
+- **P1 / P2 关键修复**：
+  - **预算与告警**：`detect_reader_core*` 在预算超限时覆写 `format.unknown`（[lib.rs](../../src/lib.rs)）；[tables.rs](../../src/model/tables.rs) 补齐 5 个缺失 CFB 静态告警码；`inspect_encoding_facts_*` 共享单次预算（[facts/mod.rs](../../src/facts/mod.rs)）；`SliceDeflateReader` `BufError` 返回 `UnexpectedEof`（[direct_reader.rs](../../src/detectors/zip_ooxml/direct_reader.rs)）；`ooxml_fast.rs`/`cd_check.rs`/`epub.rs`/`zip_ooxml/mod.rs` 补齐预算检查与 `start_window`。
+  - **Facts / CLI**：TIFF 多值 `BitsPerSample` 与无截断 `Compression`、短读循环保护（[image.rs](../../src/facts/image.rs)、[archive_stream.rs](../../src/facts/archive_stream.rs)）；MP3 CRC16 `Xing`/`Info` +2 B 偏移与 AU `data_offset >= 24`（[audio.rs](../../src/facts/audio.rs)）；空/纯目录 ZIP 提示改为 `Unknown`（[zip_archive.rs](../../src/facts/zip_archive.rs)）；[i18n.rs](../../src/cli/i18n.rs) 将 ~100 条证据解释移回 `format_evidence_explanation_cn`；[walker.rs](../../src/cli/batch/walker.rs) 避免遍历时盲目 `stat` 嵌套符号链接；[test_codex_acceptance_regression.rs](../../tests/test_codex_acceptance_regression.rs) 改用 PID+原子计数+`Drop` 临时文件防竞态；[test_p0_security_fixes.rs](../../tests/test_p0_security_fixes.rs) 加固单遍 I/O 断言。
+  - **契约核实留存**：`src/cli/stdin.rs` 8 MiB 截断不等待第 8,388,609 字节为刻意设计的非阻塞管道契约（由 `test_cli_stdin_detects_source_limit_without_waiting_for_eof` 守护），已保留原行为并补注说明；`subtitles.rs` `850` 规则保留原 `format_id` 以兼容 `test_vertical_expansion_500.rs:483`。
+  - **文本与规则防误报**：[signatures.rs](../../src/detectors/signatures.rs) 补齐 `b't'` 分支支持 Apple TrueType `true`；[config.rs](../../src/detectors/text/config.rs) 排除 unified diff 与 `---` 分隔线；[json.rs](../../src/detectors/text/json.rs) 排除 `[2026-12-29]` 日期日志与字符串内 `"/*"` 误判 `json5`；[pre_token.rs](../../src/detectors/text/source_code/pre_token.rs) 按解释器基名解析 `#!`（修复 `node`/`fish`/`csh`/`wish`/`powershell` 误判 `sh`）；[registry.rs](../../src/detectors/rules/registry.rs) 新增 `validate_aac_adts`；[engine.rs](../../src/detectors/rules/engine.rs) 新增 `validate_3ds_mm` 并放宽 Draco `encoder_method <= 2`。
+- **最新验证结论（2026-12-29）**：
+  - `cargo fmt --check` 与 `cargo clippy --all-targets --all-features -- -D warnings`：**0 警告通过**
+  - `cargo test --all-targets` + `cargo test --doc`：**67 套件 / 333 项测试全部通过**（0 失败，0 忽略）
+  - `tools/generate_exported_fixtures.py --check`：**6/6 通过**
+  - `scripts/evaluate_file_corpus.py --binary target/debug/kindprobe.exe --suite v2 --strict`：**88/88 通过**（`misidentified=0`, `missed=0`, `unexpected_limited=0`, `extension_differences=0`）
 
 ### 已合入主线的维护改动
 
@@ -36,18 +77,18 @@
 ### 主线复测
 
 - 用 `python scripts/evaluate_file_corpus.py --suite v2 --strict` 复测 88 个用例。 [运行说明](../../research/file-corpus-baseline-v2.md)
-- Release 工作流在三个平台打包前用各自的 Release 二进制跑 v2 严格检查。发布任务依赖整个构建矩阵。Windows 本地通过 82 个用例，注入一个偏差时返回退出码 1。Linux 本机复测遇到 WSL 启动错误 `0x800705aa`。GitHub Actions 三平台 Release 运行待验证。 [Release 配置](../../.github/workflows/release.yml)
+- Release 工作流在三个平台打包前用各自的 Release 二进制跑 v2 严格检查。发布任务依赖整个构建矩阵。此前在 Windows 本地验证 82 个用例（注入偏差退出码 1）；v2 现已扩展为 88 个用例并在 `6179e23` 通过三平台 CI，Release 工作流将在下一个标签发布时实测 88 用例。 [Release 配置](../../.github/workflows/release.yml)
 - v2 已加入 Excel 和 PowerPoint 原生导出的 XLS 和 PPT。`6179e23` 的 Windows、Linux 和 macOS CI 各通过 88 个用例，安全审计通过。 [语料报告](../../research/file-corpus-baseline-v2.md) · [三平台 CI](https://github.com/vusiif/KindProbe/actions/runs/52333742544)
 - 已建立固定混合负载的 Release 基线，覆盖 12 份 ZIP、EPUB、ODT、OOXML、CFB 和文本输入。Windows 的混合 P95 为 144 和 157 µs，WSL tmpfs 为 126 和 123 µs。同一 Linux 二进制在 `/mnt/c` 上的路径延迟另行记录。全部环境的源读取量和 Seek 一致，PPT 占这组输入源读取量约 75%。 [混合基准](../../research/mixed-corpus-baseline-2026-12-29.md)
-- Windows 剖析发现，PPT 的 8 B 文档头探针读入了整个 203,187 B 的流。4 KiB 流缓冲原型把该样本的源读取量从 217,011 B 降至 17,920 B，八轮路径 P95 的配对中位降幅为 25.9%，并通过 v2 严格评测的 88 个用例。小读取预算下，PPT 和 XLS 的检查状态或诊断发生变化。原型处于实验阶段，下一步先明确这些预算结果的兼容性要求。 [CFB 分阶段报告](../../research/cfb-office-stream-profile-2026-12-29.md)
+- Windows 剖析发现，PPT 的 8 B 文档头探针读入了整个 203,187 B 的流。4 KiB 流缓冲原型把该样本的源读取量从 217,011 B 降至 17,920 B，八轮路径 P95 的配对中位降幅为 25.9%，并通过 v2 严格评测的 88 个用例。该方案后续已在 `55646c7` 正式落地并在 `001c112` 进一步优化。 [CFB 分阶段报告](../../research/cfb-office-stream-profile-2026-12-29.md)
 
-### PRONOM 对照与压缩率调研（2026-12-29）
+### PRONOM 对照与压缩率调研（2026-12-29，历史记录）
 
-- 本地 `main` 的 `b4f0554` 已提交 CFB 剖析报告及交接更新，比 `origin/main` 领先一个提交。本轮为调研，当前交接更新待提交。
+- 该轮调研时本地 `main` 位于 `b4f0554`（现已推进并同步至 `001c112`）。
 - PRONOM V125 有 2,571 个 PUID、1,682 个原始名称。统一大小写和名称中的版本号，再人工合并明确的同族别名后得到 1,621 组。按“至少有一种版本可由对应探测器识别”的口径，首轮核对出 317 组（19.6%），其中 14 组已有证据表明只覆盖部分版本或变体。另有 39 组已核对缺少专门识别、266 组候选待核对、999 组尚未建立映射。19.6% 是这轮对照确认的下限。共享扩展名及识别到父容器均不计入子格式覆盖。 [PRONOM V125](https://pronom.nationalarchives.gov.uk/releases/v125)
 - 有效的 BMP 和 TGA 在原名、无后缀、错后缀下实测均为 `unknown`。源码对照还发现 XLSB、Outlook MSG、Visio VSD/VSDX、OneNote 和 iWork 缺少专门识别，ASCII DXF／FBX 和二进制 STL 与已支持的另一种序列化形式应分别评估。
 - 从 `b4f0554` 本地构建的 Windows Release 通过 v2 严格评测 88/88，覆盖 32 份独立输入和 22 个预期格式 ID。额外用 FFmpeg 生成 15 份媒体样本并以三种文件名运行，PNG、JPEG、GIF、WebP、TIFF、MP4、MOV、MKV、WebM、AVI、FLAC、MP3、WAV 的 39 个用例均正确，另外 6 个是上述 BMP、TGA 缺口。这些为受控样本的通过率，尚无可代表全格式或真实流量的准确率。
-- 压缩率可作为独立的元数据检查。ZIP 中央目录已有条目声明的原始与压缩大小，可汇总有效载荷，同时单列整个归档大小。`multilingual.zip` 的原始条目合计 256 B、压缩载荷 279 B、整个归档 1,089 B。图片和视频可报告相对明确像素基线的大小比，或报告比特率。实测 PNG 的 RGB8 基线为 4,608 B，文件 250 B。生成的 H.264 视频以 YUV420p 8-bit、48 帧为基线，原始像素 4,147,200 B，视频包载荷 56,478 B，约 73.4∶1。这些指标与 SeedArc 对文件再压缩可省多少空间是不同问题。 [ZIP 预检](../../src/detectors/zip_ooxml/cd_check.rs#L370) · [PNG 规范](https://www.w3.org/TR/png-3/) · [ffprobe 文档](https://www.ffmpeg.org/ffprobe.html)
+- 压缩率可作为独立的元数据检查。ZIP 中央目录已有条目声明的原始与压缩大小，可汇总有效载荷，同时单列整个归档大小。`multilingual.zip` 的原始条目合计 256 B、压缩载荷 279 B、整个归档 1,089 B。图片和视频可报告相对明确像素基线的大小比，或报告比特率。实测 PNG 的 RGB8 基线为 4,608 B，文件 250 B。生成的 H.264 视频以 YUV420p 8-bit、48 帧为基线，原始像素 4,147,200 B，视频包载荷 56,478 B，约 73.4∶1。这些指标与 SeedArc 对文件再压缩可省多少空间是不同问题。 [ZIP 预检](../../src/detectors/zip_ooxml/cd_check.rs#L386) · [PNG 规范](https://www.w3.org/TR/png-3/) · [ffprobe 文档](https://www.ffmpeg.org/ffprobe.html)
 - 逐族对照、V125 XML、生成的媒体和复测 JSON 留在本地 `.sandbox-test/pronom-v125/`。继续时从 `crosswalk.tsv` 的待核对行入手，`audit.py` 和 `review.py` 可重新生成表格，`corpus-v2.json` 和 `media-results.json` 保留识别证据。V125 XML SHA-256 为 `c7c328dd0e131947667e9b94294c5d47e0b6ec8ec3040b7fd542ac605ecc6ec5`。
 
 ### 高价值格式缺口补齐与静态规则校准（2026-12-29，已提交 `948e7d5`）
@@ -127,7 +168,7 @@
 - **分类折叠、Core 表与索引同步**：保持 563 项冻结分类表不变，在 [format_table.rs](../../src/classify/format_table.rs) 中将 `aup3`/`sqlite2` → `sqlite3`（`Structured`）、`feather` → `arrow`（`Structured`）、`draco` → `drc`（`Compressed`）、`one`/`onetoc2`/`aseprite`/`crw` → `None`（`OtherCompressible`）；同步 [tables.rs](../../src/model/tables.rs)、[fast_path.rs](../../src/detectors/fast_path.rs)、重建 [static_index.rs](../../src/detectors/rules/static_index.rs)（801 条规则）与 [extension/registry.rs](../../src/extension/registry.rs)（1,435 项）。
 - **验证结论**：Windows 本地通过 `cargo fmt --check`、严格 Clippy、全量 `cargo test --all-targets` + `cargo test --doc`（**314 项测试全绿**，含新增 [test_batch3_formats.rs](../../tests/test_batch3_formats.rs)）、`v2 --strict` **88/88**。
 
-### 热路径 I/O 与堆分配系统优化（2026-12-29，待提交）
+### 热路径 I/O 与堆分配系统优化（2026-12-29，已提交 `001c112`）
 
 - **改动**：
   1. **消除路径检测冗余系统调用**（[lib.rs](../../src/lib.rs)、[stream.rs](../../src/detectors/stream.rs)）：`detect_path` / `detect_path_core` 对独占 `File` 跳过头部读取后的无条件 `seek(Start(0))`，并复用 `meta.len()` 省去小文件（`< 4 KiB`）的第二次 EOF `read` 系统调用；`detect_reader` / `detect_reader_core` 保持完全向后兼容。
@@ -142,13 +183,13 @@
     - 混合 P95：**`126.0 µs → 114.0 µs`**（配对中位 **`-15.2%`**）
     - 平均源读取：**`6,558.4 B → 5,328.5 B`（`-18.8%`）**；平均寻道：**`6.83 → 3.00`（`-56.1%`）**
     - 全 12 份样本无一退化：`pandoc-field-notes.epub` P50 **`-60.7%`**（seeks `13→2`）、`pandoc-field-notes.odt` P50 **`-53.1%`**（seeks `11→2`）、`true_docx.docx` P50 **`-33.1%`**（read `2,323→859 B`, seeks `9→0`）、`infozip-explicit-dirs.zip` P50 **`-25.0%`**（seeks `3→0`）、`true_doc.doc` P50 **`-23.9%`**（read `14,848→9,728 B`, seeks `11→7`）。
-- **待办**：确认并提交推送本批性能优化；后续可整理 `CHANGELOG.md` 准备发布新版本。
+- **后续跟进**：已由 2026-12-29 全量审查（见上文 [审查报告](../../research/project-review-2026-12-29.md)）指出本批改动尚缺专项回归测试，且 `README.md` / `CHANGELOG.md` 待同步；请按上文待办推进。
 
-## 历史交接
+## 历史交接（已归档）
 
-### 2026-12-25 通用文件识别
+### 2026-12-25 通用文件识别（历史快照，已合入）
 
-基于 main 的 506f8aa 在本地工作区完成四项工作，改动待提交。
+以下为当时的历史记录（基于 `506f8aa`，当前 `main` 已推进至 `001c112`）。
 
 - 新增 --jsonl-report。复用单文件 JSON v1 报告，串行与并行输出均按输入顺序检查扩展名错配和截断 ZIP。
 - 新增 --stdin。使用 8 MiB 输入缓冲上限；触顶且尚未观察到 EOF 会返回 limited 和退出码 3。

@@ -17,13 +17,25 @@ pub(super) fn apply_apk(report: &mut DetectionReport, has_dex: bool) {
 
 type CdPkgSpec<'a> = (bool, &'a str, &'a str, &'a str, &'a [&'a str], &'a str);
 
-pub(super) fn check_cd_packages(
-    cd_check: &ZipCdPreCheckResult,
-    report: &mut DetectionReport,
-) -> bool {
+struct PackageFlags {
+    has_aab_bundle: bool,
+    has_ipa_payload: bool,
+    has_jar_manifest: bool,
+    has_kmz_kml: bool,
+    has_npz_array: bool,
+    has_whl_dist_info: bool,
+    has_vsix_manifest: bool,
+    has_nupkg_nuspec: bool,
+    has_xpi_manifest: bool,
+    has_iwork_keynote: bool,
+    has_iwork_numbers: bool,
+    has_iwork_pages: bool,
+}
+
+fn apply_package_flags(flags: &PackageFlags, report: &mut DetectionReport) -> bool {
     let specs: &[CdPkgSpec<'_>] = &[
         (
-            cd_check.has_aab_bundle,
+            flags.has_aab_bundle,
             "aab",
             "package",
             "aab",
@@ -31,7 +43,7 @@ pub(super) fn check_cd_packages(
             "zip.aab.bundle",
         ),
         (
-            cd_check.has_ipa_payload,
+            flags.has_ipa_payload,
             "ipa",
             "package",
             "ipa",
@@ -39,7 +51,7 @@ pub(super) fn check_cd_packages(
             "zip.ipa.payload",
         ),
         (
-            cd_check.has_jar_manifest,
+            flags.has_jar_manifest,
             "jar",
             "package",
             "jar",
@@ -47,7 +59,7 @@ pub(super) fn check_cd_packages(
             "zip.jar.manifest",
         ),
         (
-            cd_check.has_kmz_kml,
+            flags.has_kmz_kml,
             "kmz",
             "geospatial",
             "kmz",
@@ -55,7 +67,7 @@ pub(super) fn check_cd_packages(
             "zip.kmz.kml",
         ),
         (
-            cd_check.has_npz_array,
+            flags.has_npz_array,
             "npz",
             "scientific",
             "npz",
@@ -63,7 +75,7 @@ pub(super) fn check_cd_packages(
             "zip.npz.array",
         ),
         (
-            cd_check.has_whl_dist_info,
+            flags.has_whl_dist_info,
             "whl",
             "package",
             "whl",
@@ -71,7 +83,7 @@ pub(super) fn check_cd_packages(
             "zip.whl.wheel",
         ),
         (
-            cd_check.has_vsix_manifest,
+            flags.has_vsix_manifest,
             "vsix",
             "package",
             "vsix",
@@ -79,7 +91,7 @@ pub(super) fn check_cd_packages(
             "zip.vsix.manifest",
         ),
         (
-            cd_check.has_nupkg_nuspec,
+            flags.has_nupkg_nuspec,
             "nupkg",
             "package",
             "nupkg",
@@ -87,7 +99,7 @@ pub(super) fn check_cd_packages(
             "zip.nupkg.nuspec",
         ),
         (
-            cd_check.has_xpi_manifest,
+            flags.has_xpi_manifest,
             "xpi",
             "package",
             "xpi",
@@ -95,7 +107,7 @@ pub(super) fn check_cd_packages(
             "zip.xpi.manifest",
         ),
         (
-            cd_check.has_iwork_keynote,
+            flags.has_iwork_keynote,
             "keynote",
             "document",
             "key",
@@ -103,7 +115,7 @@ pub(super) fn check_cd_packages(
             "zip.iwork.keynote",
         ),
         (
-            cd_check.has_iwork_numbers,
+            flags.has_iwork_numbers,
             "numbers",
             "document",
             "numbers",
@@ -111,7 +123,7 @@ pub(super) fn check_cd_packages(
             "zip.iwork.numbers",
         ),
         (
-            cd_check.has_iwork_pages,
+            flags.has_iwork_pages,
             "pages",
             "document",
             "pages",
@@ -130,6 +142,27 @@ pub(super) fn check_cd_packages(
     false
 }
 
+pub(super) fn check_cd_packages(
+    cd_check: &ZipCdPreCheckResult,
+    report: &mut DetectionReport,
+) -> bool {
+    let flags = PackageFlags {
+        has_aab_bundle: cd_check.has_aab_bundle,
+        has_ipa_payload: cd_check.has_ipa_payload,
+        has_jar_manifest: cd_check.has_jar_manifest,
+        has_kmz_kml: cd_check.has_kmz_kml,
+        has_npz_array: cd_check.has_npz_array,
+        has_whl_dist_info: cd_check.has_whl_dist_info,
+        has_vsix_manifest: cd_check.has_vsix_manifest,
+        has_nupkg_nuspec: cd_check.has_nupkg_nuspec,
+        has_xpi_manifest: cd_check.has_xpi_manifest,
+        has_iwork_keynote: cd_check.has_iwork_keynote,
+        has_iwork_numbers: cd_check.has_iwork_numbers,
+        has_iwork_pages: cd_check.has_iwork_pages,
+    };
+    apply_package_flags(&flags, report)
+}
+
 /// Inspects ZIP archive for package derivatives: APK, IPA, JAR, or KMZ using default budgets.
 pub fn check_zip_packages<R: Read + Seek>(
     archive: &mut ZipArchive<R>,
@@ -138,98 +171,58 @@ pub fn check_zip_packages<R: Read + Seek>(
     check_zip_packages_with_options(archive, &DetectOptions::default(), report)
 }
 
-/// Inspects ZIP archive for package derivatives: APK, IPA, JAR, or KMZ under caller-supplied budgets.
+/// Inspects ZIP archive for package derivatives under caller-supplied budgets.
 pub fn check_zip_packages_with_options<R: Read + Seek>(
     archive: &mut ZipArchive<R>,
     options: &DetectOptions,
     report: &mut DetectionReport,
 ) -> bool {
-    // 1. Android Package (APK): requires structurally valid AndroidManifest.xml (DEX is optional)
-    let manifest_status = match archive.by_name("AndroidManifest.xml") {
-        Ok(manifest) => Some(verify_apk_manifest_stream(manifest, options, report)),
-        Err(_) => None,
-    };
-    match manifest_status {
-        Some(ApkManifestStatus::Valid) => {
-            let has_dex = archive.by_name("classes.dex").is_ok();
-            apply_apk(report, has_dex);
-            return true;
-        }
-        Some(ApkManifestStatus::BudgetExceeded) => {
-            return true;
-        }
-        Some(ApkManifestStatus::Invalid) | None => {}
-    }
-
-    // 1b. Android App Bundle (AAB): BundleConfig.pb
-    if archive.by_name("BundleConfig.pb").is_ok() {
-        apply_pkg(report, "aab", "package", "aab", &["aab"]);
-        report.evidence.push(EvidenceItem::new("zip.aab.bundle"));
-        return true;
-    }
-
-    // 2. iOS Application Archive (IPA): Payload/*.app/Info.plist
-    for i in 0..archive.len() {
-        if let Ok(entry) = archive.by_index_raw(i) {
-            if let Ok(name) = entry.name() {
-                if name.starts_with("Payload/") && name.ends_with(".app/Info.plist") {
-                    apply_pkg(report, "ipa", "package", "ipa", &["ipa"]);
-                    report.evidence.push(EvidenceItem::new("zip.ipa.payload"));
-                    return true;
-                }
-            }
-        }
-    }
-
-    // 3. Java Archive (JAR): META-INF/MANIFEST.MF
-    if archive.by_name("META-INF/MANIFEST.MF").is_ok() {
-        apply_pkg(report, "jar", "package", "jar", &["jar", "war", "ear"]);
-        report.evidence.push(EvidenceItem::new("zip.jar.manifest"));
-        return true;
-    }
-
-    // 4. Keyhole Markup Zip (KMZ): doc.kml
-    if archive.by_name("doc.kml").is_ok() {
-        apply_pkg(report, "kmz", "geospatial", "kmz", &["kmz", "kml"]);
-        report.evidence.push(EvidenceItem::new("zip.kmz.kml"));
-        return true;
-    }
-
-    // 5. VS Code Extension (.vsix) & Firefox Add-on (.xpi) & Wheel (.whl) & NuGet (.nupkg)
-    if archive.by_name("extension.vsixmanifest").is_ok() {
-        apply_pkg(report, "vsix", "package", "vsix", &["vsix"]);
-        report.evidence.push(EvidenceItem::new("zip.vsix.manifest"));
-        return true;
-    }
-    if archive.by_name("install.rdf").is_ok() || archive.by_name("META-INF/mozilla.rsa").is_ok() {
-        apply_pkg(report, "xpi", "package", "xpi", &["xpi"]);
-        report.evidence.push(EvidenceItem::new("zip.xpi.manifest"));
-        return true;
-    }
-    if archive.by_name("AppxManifest.xml").is_ok() {
-        apply_pkg(report, "msix", "package", "msix", &["msix", "appx"]);
-        report.evidence.push(EvidenceItem::new("zip.msix.manifest"));
-        return true;
-    }
+    let mut has_msix_manifest = false;
+    let mut has_apk_manifest = false;
+    let mut has_apk_dex = false;
+    let mut has_aab_bundle = false;
+    let mut has_ipa_payload = false;
+    let mut has_jar_manifest = false;
+    let mut has_kmz_kml = false;
+    let mut has_npz_array = false;
+    let mut has_whl_dist_info = false;
+    let mut has_vsix_manifest = false;
+    let mut has_nupkg_nuspec = false;
+    let mut has_xpi_manifest = false;
     let mut has_keynote_apxl = false;
     let mut has_iwork_doc_iwa = false;
     let mut has_iwork_slide_iwa = false;
     let mut has_iwork_calc_iwa = false;
     let mut has_iwork_metadata = false;
+
     for i in 0..archive.len() {
         if let Ok(entry) = archive.by_index_raw(i) {
             if let Ok(name) = entry.name() {
-                if name.ends_with(".dist-info/WHEEL") {
-                    apply_pkg(report, "whl", "package", "whl", &["whl"]);
-                    report.evidence.push(EvidenceItem::new("zip.whl.wheel"));
-                    return true;
-                }
-                if name.ends_with(".nuspec") && !name.contains('/') {
-                    apply_pkg(report, "nupkg", "package", "nupkg", &["nupkg"]);
-                    report.evidence.push(EvidenceItem::new("zip.nupkg.nuspec"));
-                    return true;
-                }
-                if name == "index.apxl" {
+                if name == "AppxManifest.xml" {
+                    has_msix_manifest = true;
+                } else if name == "AndroidManifest.xml" {
+                    has_apk_manifest = true;
+                } else if name == "classes.dex" {
+                    has_apk_dex = true;
+                } else if name == "BundleConfig.pb" {
+                    has_aab_bundle = true;
+                } else if name.starts_with("Payload/") && name.ends_with(".app/Info.plist") {
+                    has_ipa_payload = true;
+                } else if name == "META-INF/MANIFEST.MF" {
+                    has_jar_manifest = true;
+                } else if name == "doc.kml" {
+                    has_kmz_kml = true;
+                } else if name.ends_with(".npy") {
+                    has_npz_array = true;
+                } else if name.ends_with(".dist-info/WHEEL") {
+                    has_whl_dist_info = true;
+                } else if name == "extension.vsixmanifest" {
+                    has_vsix_manifest = true;
+                } else if name.ends_with(".nuspec") && !name.contains('/') {
+                    has_nupkg_nuspec = true;
+                } else if name == "install.rdf" || name == "META-INF/mozilla.rsa" {
+                    has_xpi_manifest = true;
+                } else if name == "index.apxl" {
                     has_keynote_apxl = true;
                 } else if name == "Index/Document.iwa" {
                     has_iwork_doc_iwa = true;
@@ -248,23 +241,49 @@ pub fn check_zip_packages_with_options<R: Read + Seek>(
         }
     }
 
-    if has_keynote_apxl || (has_iwork_doc_iwa && has_iwork_slide_iwa) {
-        apply_pkg(report, "keynote", "document", "key", &["key"]);
-        report.evidence.push(EvidenceItem::new("zip.iwork.keynote"));
-        return true;
-    }
-    if has_iwork_calc_iwa && (has_iwork_doc_iwa || has_iwork_metadata) {
-        apply_pkg(report, "numbers", "document", "numbers", &["numbers"]);
-        report.evidence.push(EvidenceItem::new("zip.iwork.numbers"));
-        return true;
-    }
-    if has_iwork_doc_iwa && has_iwork_metadata {
-        apply_pkg(report, "pages", "document", "pages", &["pages", "template"]);
-        report.evidence.push(EvidenceItem::new("zip.iwork.pages"));
+    // Match mod.rs priority: MSIX precedes APK and other package derivatives.
+    if has_msix_manifest {
+        apply_pkg(report, "msix", "package", "msix", &["msix", "appx"]);
+        report.evidence.push(EvidenceItem::new("zip.msix.manifest"));
         return true;
     }
 
-    false
+    // Android Package (APK): requires structurally valid AndroidManifest.xml (DEX is optional).
+    if has_apk_manifest {
+        let manifest_status = match archive.by_name("AndroidManifest.xml") {
+            Ok(manifest) => Some(verify_apk_manifest_stream(manifest, options, report)),
+            Err(_) => None,
+        };
+        match manifest_status {
+            Some(ApkManifestStatus::Valid) => {
+                apply_apk(report, has_apk_dex);
+                return true;
+            }
+            Some(ApkManifestStatus::BudgetExceeded) => {
+                return true;
+            }
+            Some(ApkManifestStatus::Invalid) | None => {}
+        }
+    }
+
+    let flags = PackageFlags {
+        has_aab_bundle,
+        has_ipa_payload,
+        has_jar_manifest,
+        has_kmz_kml,
+        has_npz_array,
+        has_whl_dist_info,
+        has_vsix_manifest,
+        has_nupkg_nuspec,
+        has_xpi_manifest,
+        has_iwork_keynote: has_keynote_apxl || (has_iwork_doc_iwa && has_iwork_slide_iwa),
+        has_iwork_numbers: has_iwork_calc_iwa && (has_iwork_doc_iwa || has_iwork_metadata),
+        has_iwork_pages: has_iwork_doc_iwa
+            && has_iwork_metadata
+            && !has_iwork_slide_iwa
+            && !has_iwork_calc_iwa,
+    };
+    apply_package_flags(&flags, report)
 }
 
 fn apply_pkg(rep: &mut DetectionReport, fid: &str, cat: &str, rec: &str, exts: &[&str]) {

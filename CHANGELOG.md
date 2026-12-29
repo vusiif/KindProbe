@@ -1,5 +1,45 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Add bounded encoding and recompressibility facts API (`inspect_encoding_facts_bytes`, `inspect_encoding_facts_reader`, `inspect_encoding_facts_path`, `inspect_encoding_facts_with_core`) covering ZIP archives, non-ZIP archive streams, raster images, video containers, and audio formats (`src/facts/`).
+- Add `--facts`, `--facts --json`, `--batch --facts`, and `--batch --facts --jsonl` CLI modes.
+- Batch 1 format detectors & PRONOM alignment (`948e7d5`): add BMP, TGA (header/size/v2 footer validation), PSB, BigTIFF (LE/BE), and XLSB OOXML detection; align static rules with PRONOM and expand format regression tests.
+- Batch 2 format detectors (`4885301`): add Outlook MSG/OFT, legacy Visio VSD/VSS/VST, Visio OOXML VSDX/VSDM, encrypted OOXML CFB packages, RF64 WAV, Ogg Opus (`OpusHead`), ASCII DXF, ASCII FBX, and Binary STL (header + facet-count length validation).
+- Batch 3 format detectors (`025a6b3`): add Windows Installer (MSI/MSP/MST/MSM), Microsoft Publisher (PUB), Apple iWork (Pages/Numbers/Keynote), OneNote (`one`/`onetoc2`), Aseprite, Google Draco, Audacity AUP3 (`AUDY` SQLite subtype), Canon CRW (LE/BE), Apache Feather V1, SQLite 2, Commodore 64 Real SID (`RSID`), and netCDF CDF-2/CDF-5.
+
+### Performance
+
+- Cap CFB stream internal buffer to 4 KiB (`cfb::OpenOptions::max_buffer_size`) to eliminate over-reading on legacy Office probes (PPT/XLS) and tighten PPT stream budget checks (`55646c7`).
+- Skip redundant path syscalls, reuse header buffers across ZIP/CFB detectors, optimize CFB directory deduplication for large containers, and pool OOXML deflate/XML scratch buffers (`001c112`).
+
+### Security & Fixes (P0/P1 Audit Hardening)
+
+- Prevent unbounded 1-byte `read_exact` syscall storms in JPEG marker scanning (`src/facts/image.rs`) with stack-buffered scanning and consecutive fill-byte caps.
+- Check `std::fs::metadata(path)` before `File::open(path)` in `detect_path`, `detect_path_core`, and `inspect_encoding_facts_path` so POSIX FIFOs do not block in `open(2)`.
+- Eliminate `AxmlStringPool` heap-allocation amplification in APK binary manifest parsing (`src/detectors/zip_ooxml/apk_manifest.rs`).
+- Handle ZIP64 sentinel values in central directory precheck (`cd_check.rs`) and restore `npz` detection in the `ZipArchive` fallback path (`packages.rs`).
+- Fix uncompressed AVI video FourCC matching (`DIB`/`RAW`), share source read budget across detection and facts inspection, handle MP3 CRC16 offsets in `Xing`/`Info` parsing, fix TIFF `BitsPerSample` arrays, and return `Unknown` for empty/dir-only ZIPs.
+- Prevent extension fast-path from preempting `modern_binary` and higher-priority signatures (`fast_path.rs`); preserve `budget.source_read_exceeded` over `format.unknown` in `*_core` APIs and register missing CFB warning codes in `src/model/tables.rs`.
+- Reject truncated deflate streams (`BufError`) in `SliceDeflateReader`, validate EPUB/ODF mimetype bounds and template MIME types, align CFB PPT `Current User` case-insensitive path handling, fix `--stdin` exact 8 MiB boundary check, handle symlinks safely in batch walker, and move Chinese evidence explanations in `src/cli/i18n.rs`.
+- Tighten text/rule disambiguation for unified diffs vs YAML, timestamped log lines vs JSON, `"/*"` inside JSON strings vs JSON5, shebang interpreter parsing, `3ds` vs TIFF BE/BigTIFF BE/CRW BE, AAC ADTS headers, Draco `encoder_method=2`, and Apple TrueType `true` dispatch.
+
+### Testing & CI
+
+- Gate releases on the v2 file identification corpus (`.github/workflows/release.yml`, `ebac19a`).
+- Cover legacy Office files (`.xls`, `.ppt`) in the v2 corpus (`6179e23`).
+- Add a reproducible mixed-corpus performance baseline script and report (`e3c8351`, `research/mixed-corpus-baseline-2026-12-29.md`) and CFB Office stream read profiling (`b4f0554`, `research/cfb-office-stream-profile-2026-12-29.md`).
+- Replace fixed shared temp filenames in `tests/test_codex_acceptance_regression.rs` with unique RAII-guarded paths and strengthen `test_p0_4_mismatched_container_hint_no_double_parse` with `CountingReader` single-pass bounded I/O assertions.
+- Add regression suites for encoding facts (`test_encoding_facts.rs`), Batches 1–3 formats, container hot paths (`test_hotpath_and_containers.rs`), and P0/P1 audit fixes (`test_audit_p0_p1_fixes.rs`).
+
+### Documentation & Packaging
+
+- Sync `README.md` rule count (`801` across `60` generated domain modules + `20` core declarative rules), extension registry count (`1,435`), dependency versions against `Cargo.lock`, `--facts` CLI flags, `inspect_encoding_facts_*` API, and Batches 1–3 formats.
+- Exclude `docs/`, `fuzz/`, and `tasks/` from crates.io packaging in `Cargo.toml`.
+- Fix `rule_tables.rs` partition count comment (`59` -> `60`) and drifted `#L` anchors in `research/*.md`.
+
 ## [0.3.2] - 2026-12-28
 
 ### Performance

@@ -4,9 +4,41 @@ use kindprobe::{
     Verification,
 };
 use std::io::{Cursor, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
-fn create_docx_package(path: &PathBuf, document_xml: &str) {
+static TEMP_COUNTER: AtomicUsize = AtomicUsize::new(0);
+
+struct TempFileGuard {
+    path: PathBuf,
+}
+
+impl TempFileGuard {
+    fn new(name: &str, ext: &str) -> Self {
+        let id = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let pid = std::process::id();
+        let filename = if ext.is_empty() {
+            format!("kindprobe_test_{}_{}_{}", pid, id, name)
+        } else {
+            format!("kindprobe_test_{}_{}_{}.{}", pid, id, name, ext)
+        };
+        Self {
+            path: std::env::temp_dir().join(filename),
+        }
+    }
+
+    fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
+impl Drop for TempFileGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.path);
+    }
+}
+
+fn create_docx_package(path: &Path, document_xml: &str) {
     let file = std::fs::File::create(path).expect("create docx file");
     let mut zip = zip::ZipWriter::new(file);
     let options = zip::write::SimpleFileOptions::default()
@@ -27,7 +59,7 @@ fn create_docx_package(path: &PathBuf, document_xml: &str) {
     zip.finish().unwrap();
 }
 
-fn create_cfb_case(path: &PathBuf, nested: bool, version: u16, flags: u16, create_table: bool) {
+fn create_cfb_case(path: &Path, nested: bool, version: u16, flags: u16, create_table: bool) {
     let mut comp = cfb::create(path).expect("create cfb");
     let mut fib = vec![0u8; 64];
     fib[0..2].copy_from_slice(&0xA5ECu16.to_le_bytes());
@@ -62,12 +94,11 @@ fn create_cfb_case(path: &PathBuf, nested: bool, version: u16, flags: u16, creat
 // 1. invalid_root_deep
 #[test]
 fn test_regression_invalid_root_deep() {
-    let tmp = std::env::temp_dir().join("test_regression_invalid_root_deep.docx");
+    let tmp = TempFileGuard::new("invalid_root_deep", "docx");
     let xml = format!("<evil>{}</evil>", "<x>".repeat(70) + &"</x>".repeat(70));
-    create_docx_package(&tmp, &xml);
+    create_docx_package(tmp.path(), &xml);
 
-    let rep = detect_path(&tmp, &DetectOptions::default()).unwrap();
-    let _ = std::fs::remove_file(&tmp);
+    let rep = detect_path(tmp.path(), &DetectOptions::default()).unwrap();
 
     assert_eq!(rep.identification, Identification::ContainerOnly);
     assert_eq!(rep.format_id, None);
@@ -82,12 +113,11 @@ fn test_regression_invalid_root_deep() {
 // 2. wrong_namespace_prefixed
 #[test]
 fn test_regression_wrong_namespace_prefixed() {
-    let tmp = std::env::temp_dir().join("test_regression_wrong_ns.docx");
+    let tmp = TempFileGuard::new("wrong_ns", "docx");
     let xml = r#"<w:document xmlns:w="urn:evil"><w:body/></w:document>"#;
-    create_docx_package(&tmp, xml);
+    create_docx_package(tmp.path(), xml);
 
-    let rep = detect_path(&tmp, &DetectOptions::default()).unwrap();
-    let _ = std::fs::remove_file(&tmp);
+    let rep = detect_path(tmp.path(), &DetectOptions::default()).unwrap();
 
     assert_eq!(rep.identification, Identification::ContainerOnly);
     assert_eq!(rep.format_id, None);
@@ -97,12 +127,11 @@ fn test_regression_wrong_namespace_prefixed() {
 // 3. no_namespace_empty_root
 #[test]
 fn test_regression_no_namespace_empty_root() {
-    let tmp = std::env::temp_dir().join("test_regression_empty_root.docx");
+    let tmp = TempFileGuard::new("empty_root", "docx");
     let xml = r#"<document/>"#;
-    create_docx_package(&tmp, xml);
+    create_docx_package(tmp.path(), xml);
 
-    let rep = detect_path(&tmp, &DetectOptions::default()).unwrap();
-    let _ = std::fs::remove_file(&tmp);
+    let rep = detect_path(tmp.path(), &DetectOptions::default()).unwrap();
 
     assert_eq!(rep.identification, Identification::ContainerOnly);
     assert_eq!(rep.format_id, None);
@@ -111,12 +140,11 @@ fn test_regression_no_namespace_empty_root() {
 // 4. invalid_multiple_roots
 #[test]
 fn test_regression_invalid_multiple_roots() {
-    let tmp = std::env::temp_dir().join("test_regression_multi_roots.docx");
+    let tmp = TempFileGuard::new("multi_roots", "docx");
     let xml = r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body/></w:document><evil/>"#;
-    create_docx_package(&tmp, xml);
+    create_docx_package(tmp.path(), xml);
 
-    let rep = detect_path(&tmp, &DetectOptions::default()).unwrap();
-    let _ = std::fs::remove_file(&tmp);
+    let rep = detect_path(tmp.path(), &DetectOptions::default()).unwrap();
 
     assert_eq!(rep.identification, Identification::ContainerOnly);
     assert_eq!(rep.format_id, None);
@@ -125,12 +153,11 @@ fn test_regression_invalid_multiple_roots() {
 // 5. cfb_forged_fib_missing_table
 #[test]
 fn test_regression_cfb_forged_fib_missing_table() {
-    let tmp = std::env::temp_dir().join("test_regression_missing_table.cfb");
+    let tmp = TempFileGuard::new("missing_table", "cfb");
     // flags = 0x1000 (bit 9 = 0 -> 0Table required), table = false
-    create_cfb_case(&tmp, false, 0x00C1, 0x1000, false);
+    create_cfb_case(tmp.path(), false, 0x00C1, 0x1000, false);
 
-    let rep = detect_path(&tmp, &DetectOptions::default()).unwrap();
-    let _ = std::fs::remove_file(&tmp);
+    let rep = detect_path(tmp.path(), &DetectOptions::default()).unwrap();
 
     assert_eq!(rep.identification, Identification::ContainerOnly);
     assert_eq!(rep.format_id, None);
@@ -144,12 +171,11 @@ fn test_regression_cfb_forged_fib_missing_table() {
 // 6. cfb_embedded_word_in_workbook
 #[test]
 fn test_regression_cfb_embedded_word_in_workbook() {
-    let tmp = std::env::temp_dir().join("test_regression_embedded_word.cfb");
+    let tmp = TempFileGuard::new("embedded_word", "cfb");
     // nested = true
-    create_cfb_case(&tmp, true, 0x00C1, 0x1000, true);
+    create_cfb_case(tmp.path(), true, 0x00C1, 0x1000, true);
 
-    let rep = detect_path(&tmp, &DetectOptions::default()).unwrap();
-    let _ = std::fs::remove_file(&tmp);
+    let rep = detect_path(tmp.path(), &DetectOptions::default()).unwrap();
 
     assert_eq!(rep.identification, Identification::ContainerOnly);
     assert_eq!(rep.format_id, None);
@@ -159,11 +185,10 @@ fn test_regression_cfb_embedded_word_in_workbook() {
 // 7. cfb_unsupported_fib_version
 #[test]
 fn test_regression_cfb_unsupported_fib_version() {
-    let tmp = std::env::temp_dir().join("test_regression_unsupported_fib.cfb");
-    create_cfb_case(&tmp, false, 0xFFFF, 0x1000, true);
+    let tmp = TempFileGuard::new("unsupported_fib", "cfb");
+    create_cfb_case(tmp.path(), false, 0xFFFF, 0x1000, true);
 
-    let rep = detect_path(&tmp, &DetectOptions::default()).unwrap();
-    let _ = std::fs::remove_file(&tmp);
+    let rep = detect_path(tmp.path(), &DetectOptions::default()).unwrap();
 
     assert_eq!(rep.identification, Identification::ContainerOnly);
     assert_eq!(rep.format_id, None);
@@ -179,13 +204,12 @@ fn test_regression_cfb_unsupported_fib_version() {
 fn test_regression_api_missing_extension() {
     let o = DetectOptions::default();
     let png = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR\0\0\0\x01\0\0\0\x01\x08\x02\0\0\0";
-    let tmp = std::env::temp_dir().join("png_without_suffix");
-    std::fs::write(&tmp, png).unwrap();
+    let tmp = TempFileGuard::new("png_without_suffix", "");
+    std::fs::write(tmp.path(), png).unwrap();
 
-    let a = detect_path(&tmp, &o).unwrap();
+    let a = detect_path(tmp.path(), &o).unwrap();
     let b = detect_bytes(png, &o).unwrap();
     let c = detect_reader(&mut Cursor::new(png), &o).unwrap();
-    let _ = std::fs::remove_file(&tmp);
 
     assert_eq!(a.extension_status, ExtensionStatus::Missing);
     assert_eq!(b.extension_status, ExtensionStatus::Missing);

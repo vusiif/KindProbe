@@ -34,12 +34,27 @@ pub(super) fn next_walk_event(
             }
         };
 
-        let is_symlink_dir = meta.file_type().is_symlink() && path.is_dir();
-        if is_symlink_dir {
-            continue;
-        }
+        let is_dir = if meta.file_type().is_symlink() {
+            if !is_root {
+                // Avoid following nested symlinks during traversal to prevent ELOOP, cycles, and slow stats.
+                continue;
+            }
+            // Explicitly passed root symlink: follow once and surface errors instead of silently skipping.
+            match std::fs::metadata(&path) {
+                Ok(target_meta) => target_meta.is_dir(),
+                Err(e) => {
+                    return Some(WalkEvent::Error {
+                        code: error_code_for_io_error(&e),
+                        message: e.to_string(),
+                        path,
+                    });
+                }
+            }
+        } else {
+            meta.is_dir()
+        };
 
-        if meta.is_dir() && (recursive || is_root) {
+        if is_dir && (recursive || is_root) {
             match std::fs::read_dir(&path) {
                 Ok(rd) => {
                     let mut children: Vec<PathBuf> = Vec::new();
@@ -50,8 +65,8 @@ pub(super) fn next_walk_event(
                                 let child_path = entry.path();
                                 match entry.file_type() {
                                     Ok(ft) => {
-                                        // Skip symlinked directories to avoid traversal cycles
-                                        if ft.is_symlink() && child_path.is_dir() {
+                                        // Skip symlinks during directory traversal without stat'ing targets.
+                                        if ft.is_symlink() {
                                             continue;
                                         }
                                         if !recursive && ft.is_dir() {

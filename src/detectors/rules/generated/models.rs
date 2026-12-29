@@ -1,5 +1,5 @@
 use crate::detectors::rules::engine::{
-    validate_binary_6_from_2, validate_draco, validate_fbx_ascii,
+    validate_3ds_mm, validate_binary_6_from_2, validate_draco, validate_fbx_ascii,
 };
 use crate::detectors::rules::types::{MagicPattern, SignatureRule};
 use crate::model::Verification;
@@ -185,6 +185,6 @@ pub static MODELS_RULES: &[SignatureRule] = &[
         priority: 50,
         evidence_code: "rule.3ds.magic",
         verification: Verification::Signature,
-        validator: Some(validate_binary_6_from_2),
+        validator: Some(validate_3ds_mm),
     },
 ];

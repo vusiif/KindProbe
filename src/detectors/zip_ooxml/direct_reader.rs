@@ -110,13 +110,10 @@ impl Read for SliceDeflateReader<'_> {
                 return Ok(produced);
             }
             if consumed == 0 {
-                if self.input.is_empty() {
-                    return Err(io::Error::new(
-                        io::ErrorKind::UnexpectedEof,
-                        "truncated deflate stream",
-                    ));
-                }
-                return Ok(0);
+                return Err(io::Error::new(
+                    io::ErrorKind::UnexpectedEof,
+                    "truncated deflate stream",
+                ));
             }
         }
     }
@@ -326,7 +323,10 @@ fn position_at_direct_entry<R: Read + Seek>(
     else {
         return Ok(false);
     };
-    if cd_offset > 0 && data_offset.saturating_add(meta.compressed_size as u64) > cd_offset {
+    let Some(data_end) = data_offset.checked_add(meta.compressed_size as u64) else {
+        return Ok(false);
+    };
+    if data_end > cd_offset {
         return Ok(false);
     }
     reader.seek(SeekFrom::Start(data_offset))?;

@@ -15,7 +15,8 @@ pub(crate) fn detect_stdin(options: &DetectOptions) -> Result<DetectionReport, D
         .take(limit as u64)
         .read_to_end(&mut bytes)?;
 
-    // A Take reader reaching its limit does not observe EOF on the underlying stream.
+    // A Take reader reaching its limit does not observe EOF on the underlying stream;
+    // return immediately without blocking on an open pipe waiting for an extra byte.
     let mut report = if bytes.len() == limit {
         DetectionCore::budget_exceeded()
             .to_report(DetectionStats::default(), ExtensionStatus::Undetermined)

@@ -8,7 +8,7 @@ use super::executables::{
     probe_executable_signatures, probe_executable_signatures_core, ExecutableMatch,
     ExecutableMatchCore,
 };
-use super::fonts::{probe_font_signatures_core, FontMatchCore};
+use super::fonts::{probe_font_signatures, probe_font_signatures_core, FontMatch, FontMatchCore};
 use super::images::{probe_image_signatures_core, ImageMatchCore};
 use super::media::{probe_media_signatures_core, MediaMatchCore};
 use super::modern_binary::probe_modern_binary_core;
@@ -224,6 +224,19 @@ pub fn probe_signatures_core(header: &[u8]) -> SignatureMatchCore {
                 DatabaseMatchCore::None => (),
             }
         }
+        b't' => {
+            // Apple TrueType ('true'): require the 12-byte SFNT offset table so short
+            // text literals like "true\n" are not misclassified as fonts.
+            if header.len() >= 12 && header.starts_with(b"true") {
+                match probe_font_signatures_core(header) {
+                    FontMatchCore::Confirmed(c) => return SignatureMatchCore::Confirmed(c),
+                    FontMatchCore::Truncated(fmt) => {
+                        return SignatureMatchCore::Truncated(Cow::Borrowed(fmt))
+                    }
+                    FontMatchCore::None => (),
+                }
+            }
+        }
         b'w' => {
             // WOFF / WOFF2 ('w')
             match probe_font_signatures_core(header) {
@@ -363,6 +376,13 @@ pub fn probe_signatures(header: &[u8]) -> SignatureMatch {
                         ExecutableMatch::Truncated(fmt) => return SignatureMatch::Truncated(fmt),
                         ExecutableMatch::None => (),
                     }
+                }
+            }
+            b't' if header.len() >= 12 && header.starts_with(b"true") => {
+                match probe_font_signatures(header) {
+                    FontMatch::Confirmed(rep) => return SignatureMatch::Confirmed(rep),
+                    FontMatch::Truncated(fmt) => return SignatureMatch::Truncated(fmt),
+                    FontMatch::None => (),
                 }
             }
             _ => (),

@@ -123,10 +123,45 @@ fn test_p0_3_slice_budget_consistency() {
         .any(|w| w.code == "budget.source_read_exceeded"));
 }
 
+struct CountingReader<R> {
+    inner: R,
+    bytes_read: usize,
+    seek_count: usize,
+}
+
+impl<R> CountingReader<R> {
+    fn new(inner: R) -> Self {
+        Self {
+            inner,
+            bytes_read: 0,
+            seek_count: 0,
+        }
+    }
+}
+
+impl<R: Read> Read for CountingReader<R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let n = self.inner.read(buf)?;
+        self.bytes_read += n;
+        Ok(n)
+    }
+}
+
+impl<R: Seek> Seek for CountingReader<R> {
+    fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
+        self.seek_count += 1;
+        self.inner.seek(pos)
+    }
+}
+
 /// P0.4 Test: Verify that an incorrect extension hint on a container format (e.g. .xlsx hint on .docx file)
-/// successfully detects the true container format without duplicate parsing or double I/O.
+/// successfully detects the true container format with single-pass bounded I/O and no duplicate parsing.
 #[test]
 fn test_p0_4_mismatched_container_hint_no_double_parse() {
+    let matched_options = DetectOptions {
+        extension_hint: Some("docx".to_string()),
+        ..Default::default()
+    };
     let mismatched_options = DetectOptions {
         extension_hint: Some("xlsx".to_string()),
         ..Default::default()
@@ -134,24 +169,80 @@ fn test_p0_4_mismatched_container_hint_no_double_parse() {
 
     // Fixture is actually DOCX
     let docx_path = Path::new("fixtures/true_docx.docx");
+    let file_bytes = std::fs::read(docx_path).expect("Read fixture");
+    let file_len = file_bytes.len();
+
+    let rep_path_matched = detect_path(docx_path, &matched_options).expect("Matched path detect");
     let rep_with_mismatched_hint =
-        detect_path(docx_path, &mismatched_options).expect("Detection must succeed");
+        detect_path(docx_path, &mismatched_options).expect("Mismatched path detect");
 
     assert_eq!(
         rep_with_mismatched_hint.identification,
         Identification::Format
     );
     assert_eq!(rep_with_mismatched_hint.format_id.as_deref(), Some("docx"));
+    assert_eq!(rep_with_mismatched_hint.inspection, Inspection::Complete);
+    // detect_path evaluates extension_status against the actual path extension (.docx),
+    // regardless of extension_hint.
     assert_eq!(
         rep_with_mismatched_hint.extension_status,
         ExtensionStatus::Match
     );
+    assert_eq!(
+        rep_with_mismatched_hint.stats.source_bytes_read,
+        rep_path_matched.stats.source_bytes_read
+    );
+    assert_eq!(
+        rep_with_mismatched_hint.stats.seek_count,
+        rep_path_matched.stats.seek_count
+    );
+    assert!(
+        rep_with_mismatched_hint.stats.source_bytes_read <= file_len * 2,
+        "expected bounded single-pass read for path ({} bytes on {}-byte DOCX)",
+        rep_with_mismatched_hint.stats.source_bytes_read,
+        file_len
+    );
+    assert!(
+        rep_with_mismatched_hint.stats.seek_count <= 4,
+        "expected bounded seek count for path (got {})",
+        rep_with_mismatched_hint.stats.seek_count
+    );
 
-    // Test with detect_reader where path is not available
-    let file_bytes = std::fs::read(docx_path).expect("Read fixture");
-    let mut cursor = Cursor::new(&file_bytes);
-    let rep_reader = detect_reader(&mut cursor, &mismatched_options).expect("Reader detect");
+    // Test with detect_reader wrapped in CountingReader where path is not available.
+    let mut matched_reader = CountingReader::new(Cursor::new(&file_bytes));
+    let rep_reader_matched =
+        detect_reader(&mut matched_reader, &matched_options).expect("Matched reader detect");
+
+    let mut mismatched_reader = CountingReader::new(Cursor::new(&file_bytes));
+    let rep_reader = detect_reader(&mut mismatched_reader, &mismatched_options)
+        .expect("Mismatched reader detect");
 
     assert_eq!(rep_reader.identification, Identification::Format);
     assert_eq!(rep_reader.format_id.as_deref(), Some("docx"));
+    assert_eq!(rep_reader.inspection, Inspection::Complete);
+    assert_eq!(rep_reader.extension_status, ExtensionStatus::Missing);
+
+    // Report stats must match underlying reader I/O, and mismatched hint must not trigger extra reads/seeks.
+    assert_eq!(
+        rep_reader.stats.source_bytes_read,
+        mismatched_reader.bytes_read
+    );
+    assert_eq!(rep_reader.stats.seek_count, mismatched_reader.seek_count);
+    assert_eq!(mismatched_reader.bytes_read, matched_reader.bytes_read);
+    assert_eq!(mismatched_reader.seek_count, matched_reader.seek_count);
+    assert_eq!(
+        rep_reader.stats.source_bytes_read,
+        rep_reader_matched.stats.source_bytes_read
+    );
+    assert!(
+        mismatched_reader.bytes_read <= file_len * 2,
+        "expected bounded single-pass read for reader ({} bytes on {}-byte DOCX)",
+        mismatched_reader.bytes_read,
+        file_len
+    );
+    assert!(
+        mismatched_reader.seek_count <= 4,
+        "expected bounded seek count for reader (got {})",
+        mismatched_reader.seek_count
+    );
 }

@@ -63,7 +63,7 @@ impl<'a> AxmlStringPool<'a> {
         })
     }
 
-    fn get(&self, idx: u32) -> Option<String> {
+    fn raw_entry(&self, idx: u32) -> Option<&'a [u8]> {
         if idx >= self.string_count {
             return None;
         }
@@ -76,37 +76,73 @@ impl<'a> AxmlStringPool<'a> {
         if self.is_utf8 {
             // Two length encodings: UTF-16 length (1 or 2 bytes), then UTF-8 byte length (1 or 2 bytes)
             let b0 = *self.chunk.get(pos)?;
-            pos += if (b0 & 0x80) != 0 { 2 } else { 1 };
+            pos = pos.checked_add(if (b0 & 0x80) != 0 { 2 } else { 1 })?;
             let u0 = *self.chunk.get(pos)?;
             let byte_len = if (u0 & 0x80) != 0 {
-                let u1 = *self.chunk.get(pos + 1)?;
-                pos += 2;
+                let u1 = *self.chunk.get(pos.checked_add(1)?)?;
+                pos = pos.checked_add(2)?;
                 (((u0 & 0x7F) as usize) << 8) | (u1 as usize)
             } else {
-                pos += 1;
+                pos = pos.checked_add(1)?;
                 u0 as usize
             };
-            let s_bytes = self.chunk.get(pos..pos.checked_add(byte_len)?)?;
-            std::str::from_utf8(s_bytes).ok().map(|s| s.to_string())
+            self.chunk.get(pos..pos.checked_add(byte_len)?)
         } else {
             let l0 = read_u16_le(self.chunk, pos)?;
             let char_len = if (l0 & 0x8000) != 0 {
-                let l1 = read_u16_le(self.chunk, pos + 2)?;
-                pos += 4;
+                let l1 = read_u16_le(self.chunk, pos.checked_add(2)?)?;
+                pos = pos.checked_add(4)?;
                 (((l0 & 0x7FFF) as usize) << 16) | (l1 as usize)
             } else {
-                pos += 2;
+                pos = pos.checked_add(2)?;
                 l0 as usize
             };
             let byte_len = char_len.checked_mul(2)?;
-            let raw = self.chunk.get(pos..pos.checked_add(byte_len)?)?;
-            let units: Vec<u16> = raw
-                .as_chunks::<2>()
-                .0
-                .iter()
-                .map(|c| u16::from_le_bytes(*c))
-                .collect();
-            String::from_utf16(&units).ok()
+            self.chunk.get(pos..pos.checked_add(byte_len)?)
+        }
+    }
+
+    fn has_entry(&self, idx: u32) -> bool {
+        self.raw_entry(idx).is_some()
+    }
+
+    fn is_non_empty(&self, idx: u32) -> bool {
+        self.raw_entry(idx).is_some_and(|raw| !raw.is_empty())
+    }
+
+    fn eq_ascii(&self, idx: u32, expected: &str) -> bool {
+        let Some(raw) = self.raw_entry(idx) else {
+            return false;
+        };
+        let exp = expected.as_bytes();
+        if self.is_utf8 {
+            raw == exp
+        } else {
+            raw.len() == exp.len().saturating_mul(2)
+                && raw
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .zip(exp.iter())
+                    .all(|(unit, &b)| unit[0] == b && unit[1] == 0)
+        }
+    }
+
+    fn eq_ascii_ignore_case(&self, idx: u32, expected: &str) -> bool {
+        let Some(raw) = self.raw_entry(idx) else {
+            return false;
+        };
+        let exp = expected.as_bytes();
+        if self.is_utf8 {
+            raw.eq_ignore_ascii_case(exp)
+        } else {
+            raw.len() == exp.len().saturating_mul(2)
+                && raw
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .zip(exp.iter())
+                    .all(|(unit, &b)| unit[1] == 0 && unit[0].eq_ignore_ascii_case(&b))
         }
     }
 }
@@ -180,12 +216,11 @@ fn validate_axml_manifest(
                 }
                 if let Some(pool) = &string_pool {
                     if let Some(uri_idx) = read_u32_le(chunk, chunk_hdr_size + 4) {
-                        if let Some(uri) = pool.get(uri_idx) {
-                            if uri
-                                .eq_ignore_ascii_case("http://schemas.android.com/apk/res/android")
-                            {
-                                has_android_ns = true;
-                            }
+                        if pool.eq_ascii_ignore_case(
+                            uri_idx,
+                            "http://schemas.android.com/apk/res/android",
+                        ) {
+                            has_android_ns = true;
                         }
                     }
                 }
@@ -219,12 +254,12 @@ fn validate_axml_manifest(
                 let Some(name_idx) = read_u32_le(chunk, chunk_hdr_size + 4) else {
                     return ApkManifestStatus::Invalid;
                 };
-                let Some(tag_name) = pool.get(name_idx) else {
+                if !pool.has_entry(name_idx) {
                     return ApkManifestStatus::Invalid;
-                };
+                }
 
                 if !saw_root_manifest {
-                    if tag_name != "manifest" {
+                    if !pool.eq_ascii(name_idx, "manifest") {
                         return ApkManifestStatus::Invalid;
                     }
                     let Some(attr_start) =
@@ -257,13 +292,11 @@ fn validate_axml_manifest(
                     for i in 0..attr_count {
                         let a_off = attrs_base + i * attr_size;
                         let attr_name_idx = read_u32_le(chunk, a_off + 4).unwrap_or(AXML_NO_INDEX);
-                        if pool.get(attr_name_idx).as_deref() == Some("package") {
+                        if pool.eq_ascii(attr_name_idx, "package") {
                             let raw_idx = read_u32_le(chunk, a_off + 8).unwrap_or(AXML_NO_INDEX);
                             let data_val = read_u32_le(chunk, a_off + 16).unwrap_or(AXML_NO_INDEX);
-                            if (raw_idx != AXML_NO_INDEX
-                                && pool.get(raw_idx).is_some_and(|v| !v.is_empty()))
-                                || (data_val != AXML_NO_INDEX
-                                    && pool.get(data_val).is_some_and(|v| !v.is_empty()))
+                            if (raw_idx != AXML_NO_INDEX && pool.is_non_empty(raw_idx))
+                                || (data_val != AXML_NO_INDEX && pool.is_non_empty(data_val))
                             {
                                 has_package_attr = true;
                                 break;
@@ -289,7 +322,7 @@ fn validate_axml_manifest(
                     let Some(name_idx) = read_u32_le(chunk, chunk_hdr_size + 4) else {
                         return ApkManifestStatus::Invalid;
                     };
-                    if pool.get(name_idx).as_deref() != Some("manifest") {
+                    if !pool.eq_ascii(name_idx, "manifest") {
                         return ApkManifestStatus::Invalid;
                     }
                     closed_root_manifest = true;

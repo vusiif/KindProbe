@@ -214,11 +214,37 @@ pub fn inspect_encoding_facts_reader<R: Read + Seek>(
     reader: &mut R,
     options: &DetectOptions,
 ) -> Result<EncodingFactsReport, DetectError> {
-    let core = crate::detect_reader_core(reader, options)?;
+    let max_seeks = options.max_entries.saturating_mul(8).max(4096);
+    let (core, bytes_used, seeks_used, detect_budget_exceeded) =
+        crate::detect_reader_core_with_header_opts(
+            &mut *reader,
+            options,
+            true,
+            None,
+            |br, core, _, _| {
+                Ok((
+                    core,
+                    br.total_read_bytes(),
+                    br.seek_count(),
+                    br.is_budget_exceeded(),
+                ))
+            },
+        )?;
     let _ = reader.seek(SeekFrom::Start(0));
     let file_size = reader.seek(SeekFrom::End(0)).ok();
     let _ = reader.seek(SeekFrom::Start(0));
-    inspect_encoding_facts_with_core(&core, reader, file_size, options)
+    let mut report = inspect_encoding_facts_with_remaining_budget(
+        &core,
+        reader,
+        file_size,
+        options,
+        options.max_source_bytes_read.saturating_sub(bytes_used),
+        max_seeks.saturating_sub(seeks_used),
+    )?;
+    if detect_budget_exceeded {
+        report.inspection = Inspection::Limited;
+    }
+    Ok(report)
 }
 
 /// Inspects encoding and recompressibility facts for a regular file path.
@@ -226,20 +252,17 @@ pub fn inspect_encoding_facts_path(
     path: &Path,
     options: &DetectOptions,
 ) -> Result<EncodingFactsReport, DetectError> {
-    let mut file = match File::open(path) {
-        Ok(f) => f,
-        Err(e) => {
-            if let Ok(meta) = path.metadata() {
-                if !meta.is_file() {
-                    return Err(DetectError::NotRegularFile(
-                        path.to_string_lossy().to_string(),
-                    ));
-                }
-            }
-            return Err(DetectError::Io(e));
-        }
-    };
+    // Verify the path refers to a regular file before open(2) so POSIX FIFOs never block.
+    let pre_meta = std::fs::metadata(path).map_err(DetectError::Io)?;
+    if !pre_meta.is_file() {
+        return Err(DetectError::NotRegularFile(
+            path.to_string_lossy().to_string(),
+        ));
+    }
 
+    let mut file = File::open(path).map_err(DetectError::Io)?;
+
+    // Re-check metadata on the opened descriptor to guard against TOCTOU replacement.
     let meta = file.metadata().map_err(DetectError::Io)?;
     if !meta.is_file() {
         return Err(DetectError::NotRegularFile(
@@ -254,9 +277,35 @@ pub fn inspect_encoding_facts_path(
             local_opts.extension_hint = Some(ext.to_string());
         }
     }
-    let core = crate::detect_reader_core(&mut file, &local_opts)?;
+    let max_seeks = local_opts.max_entries.saturating_mul(8).max(4096);
+    let (core, bytes_used, seeks_used, detect_budget_exceeded) =
+        crate::detect_reader_core_with_header_opts(
+            &mut file,
+            &local_opts,
+            false,
+            file_size,
+            |br, core, _, _| {
+                Ok((
+                    core,
+                    br.total_read_bytes(),
+                    br.seek_count(),
+                    br.is_budget_exceeded(),
+                ))
+            },
+        )?;
     file.seek(SeekFrom::Start(0)).map_err(DetectError::Io)?;
-    inspect_encoding_facts_with_core(&core, &mut file, file_size, &local_opts)
+    let mut report = inspect_encoding_facts_with_remaining_budget(
+        &core,
+        &mut file,
+        file_size,
+        &local_opts,
+        local_opts.max_source_bytes_read.saturating_sub(bytes_used),
+        max_seeks.saturating_sub(seeks_used),
+    )?;
+    if detect_budget_exceeded {
+        report.inspection = Inspection::Limited;
+    }
+    Ok(report)
 }
 
 /// Inspects encoding and recompressibility facts reusing an existing [`DetectionCore`].
@@ -265,6 +314,24 @@ pub fn inspect_encoding_facts_with_core<R: Read + Seek>(
     reader: &mut R,
     file_size: Option<u64>,
     options: &DetectOptions,
+) -> Result<EncodingFactsReport, DetectError> {
+    inspect_encoding_facts_with_remaining_budget(
+        core,
+        reader,
+        file_size,
+        options,
+        options.max_source_bytes_read,
+        options.max_entries.saturating_mul(8).max(4096),
+    )
+}
+
+fn inspect_encoding_facts_with_remaining_budget<R: Read + Seek>(
+    core: &DetectionCore,
+    reader: &mut R,
+    file_size: Option<u64>,
+    options: &DetectOptions,
+    remaining_bytes: usize,
+    remaining_seeks: usize,
 ) -> Result<EncodingFactsReport, DetectError> {
     let mut report = EncodingFactsReport {
         schema_version: 1,
@@ -281,8 +348,8 @@ pub fn inspect_encoding_facts_with_core<R: Read + Seek>(
         return Ok(report);
     }
 
-    let mut budget_reader = BudgetReader::new(reader, options.max_source_bytes_read)
-        .with_max_seeks(options.max_entries.saturating_mul(8).max(4096));
+    let mut budget_reader =
+        BudgetReader::new(reader, remaining_bytes).with_max_seeks(remaining_seeks);
 
     let fid = core.format_id.unwrap_or("");
     let cid = core.container_id.unwrap_or("");

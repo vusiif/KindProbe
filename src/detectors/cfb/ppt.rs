@@ -13,7 +13,7 @@ pub fn verify_cfb_ppt<R: Read + std::io::Seek>(
     comp: &mut CompoundFile<R>,
     stream_path: &Path,
     stream_len: u64,
-    has_current_user: bool,
+    current_user_path: Option<&Path>,
     budget_handle: &AtomicBool,
     report: &mut DetectionReport,
 ) -> Result<bool, DetectError> {
@@ -78,8 +78,9 @@ pub fn verify_cfb_ppt<R: Read + std::io::Seek>(
         return Ok(false);
     }
 
-    if has_current_user {
-        match comp.open_stream(Path::new("/Current User")) {
+    let mut verified_current_user = false;
+    if let Some(cu_path) = current_user_path {
+        match comp.open_stream(cu_path) {
             Ok(mut cu_stream) => {
                 let mut cu_buf = [0u8; 16];
                 match cu_stream.read_exact(&mut cu_buf) {
@@ -96,6 +97,7 @@ pub fn verify_cfb_ppt<R: Read + std::io::Seek>(
                             ));
                             return Ok(false);
                         }
+                        verified_current_user = true;
                     }
                     Err(_) if budget_handle.load(Ordering::Relaxed) => {
                         report.inspection = Inspection::Limited;
@@ -132,7 +134,7 @@ pub fn verify_cfb_ppt<R: Read + std::io::Seek>(
     report
         .evidence
         .push(EvidenceItem::new("cfb.powerpoint_stream"));
-    if has_current_user {
+    if verified_current_user {
         report
             .evidence
             .push(EvidenceItem::new("cfb.current_user_stream"));

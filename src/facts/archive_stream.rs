@@ -68,24 +68,39 @@ fn read_rar5_vint(bytes: &[u8], pos: &mut usize) -> Option<u64> {
     None
 }
 
+fn read_up_to<R: Read + Seek>(
+    reader: &mut BudgetReader<R>,
+    buf: &mut [u8],
+) -> Result<usize, DetectError> {
+    let mut filled = 0;
+    while filled < buf.len() {
+        match reader.read(&mut buf[filled..]) {
+            Ok(0) => break,
+            Ok(n) => filled += n,
+            Err(e) => {
+                if reader.is_budget_exceeded() {
+                    break;
+                }
+                return Err(DetectError::Io(e));
+            }
+        }
+    }
+    Ok(filled)
+}
+
 pub(crate) fn inspect_archive_stream_facts<R: Read + Seek>(
     fid: &str,
     reader: &mut BudgetReader<R>,
     file_size: Option<u64>,
 ) -> Result<FactsOutcome, DetectError> {
     let mut header = [0u8; 64];
-    let n = match reader.read(&mut header) {
-        Ok(n) => n,
-        Err(e) => {
-            if reader.is_budget_exceeded() {
-                return Ok(FactsOutcome::Limited {
-                    hint: RecompressibilityHint::Unknown,
-                    detail: None,
-                });
-            }
-            return Err(DetectError::Io(e));
-        }
-    };
+    let n = read_up_to(reader, &mut header)?;
+    if reader.is_budget_exceeded() {
+        return Ok(FactsOutcome::Limited {
+            hint: RecompressibilityHint::Unknown,
+            detail: None,
+        });
+    }
     let head = &header[..n];
 
     let (hint, facts) = match fid {

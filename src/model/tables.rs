@@ -402,6 +402,20 @@ pub(super) fn find_static_warning(code: &str) -> Option<(&'static str, &'static 
             "cfb.invalid_powerpoint_stream",
             "Invalid PowerPoint Document or Current User stream",
         )),
+        "cfb.invalid_workbook_stream" => Some((
+            "cfb.invalid_workbook_stream",
+            "Invalid or truncated Excel Workbook stream",
+        )),
+        "cfb.stream_open_error" => Some(("cfb.stream_open_error", "Failed to open CFB stream")),
+        "cfb.stream_read_error" => Some(("cfb.stream_read_error", "Failed to read CFB stream")),
+        "cfb.table_stream_open_error" => Some((
+            "cfb.table_stream_open_error",
+            "Failed to open Word Table stream (0Table or 1Table)",
+        )),
+        "cfb.table_stream_read_error" => Some((
+            "cfb.table_stream_read_error",
+            "Failed to read Word Table stream (0Table or 1Table)",
+        )),
         _ => None,
     }
 }

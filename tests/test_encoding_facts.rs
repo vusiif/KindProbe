@@ -2,13 +2,15 @@ use flate2::write::GzEncoder;
 use flate2::Compression;
 use kindprobe::budget::DetectOptions;
 use kindprobe::{
-    inspect_encoding_facts_bytes, inspect_encoding_facts_path, ArchiveStreamEncoding,
-    AudioEncoding, EncodingDetail, Identification, ImageEncoding, Inspection,
-    RecompressibilityHint,
+    inspect_encoding_facts_bytes, inspect_encoding_facts_path, inspect_encoding_facts_reader,
+    inspect_encoding_facts_with_core, ArchiveStreamEncoding, AudioEncoding, DetectionCore,
+    EncodingDetail, Identification, ImageEncoding, Inspection, RecompressibilityHint, Verification,
 };
-use std::io::{Cursor, Write};
+use std::cell::Cell;
+use std::io::{self, Cursor, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 use std::process::Command;
+use std::rc::Rc;
 use zip::write::SimpleFileOptions;
 use zip::ZipWriter;
 
@@ -781,4 +783,332 @@ fn test_facts_deterministic_fuzz_no_panic() {
             Identification::Format | Identification::ContainerOnly | Identification::Unknown
         ));
     }
+}
+
+struct CountingReader {
+    inner: Cursor<Vec<u8>>,
+    read_calls: Rc<Cell<usize>>,
+    bytes_read: Rc<Cell<usize>>,
+}
+
+impl Read for CountingReader {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.read_calls.set(self.read_calls.get() + 1);
+        let n = self.inner.read(buf)?;
+        self.bytes_read.set(self.bytes_read.get() + n);
+        Ok(n)
+    }
+}
+
+impl Seek for CountingReader {
+    fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
+        self.inner.seek(pos)
+    }
+}
+
+fn build_avi_with_video_fourcc(fourcc: &[u8; 4]) -> Vec<u8> {
+    let mut strh = Vec::new();
+    strh.extend_from_slice(b"vids");
+    strh.extend_from_slice(fourcc);
+    strh.extend_from_slice(&[0u8; 48]);
+
+    let mut strf = vec![0u8; 40];
+    strf[0..4].copy_from_slice(&40u32.to_le_bytes()); // biSize
+    strf[4..8].copy_from_slice(&320i32.to_le_bytes()); // biWidth
+    strf[8..12].copy_from_slice(&240i32.to_le_bytes()); // biHeight
+    strf[16..20].copy_from_slice(fourcc); // biCompression
+
+    let chunk = |id: &[u8; 4], body: &[u8]| -> Vec<u8> {
+        let mut out = Vec::with_capacity(8 + body.len());
+        out.extend_from_slice(id);
+        out.extend_from_slice(&(body.len() as u32).to_le_bytes());
+        out.extend_from_slice(body);
+        out
+    };
+    let list = |kind: &[u8; 4], body: &[u8]| -> Vec<u8> {
+        let mut payload = Vec::with_capacity(4 + body.len());
+        payload.extend_from_slice(kind);
+        payload.extend_from_slice(body);
+        chunk(b"LIST", &payload)
+    };
+
+    let mut avih = vec![0u8; 56];
+    avih[0..4].copy_from_slice(&33_333u32.to_le_bytes()); // ~30 fps
+    avih[16..20].copy_from_slice(&30u32.to_le_bytes()); // 30 frames
+    avih[32..36].copy_from_slice(&320u32.to_le_bytes());
+    avih[36..40].copy_from_slice(&240u32.to_le_bytes());
+
+    let mut strl_body = chunk(b"strh", &strh);
+    strl_body.extend_from_slice(&chunk(b"strf", &strf));
+    let mut hdrl_body = chunk(b"avih", &avih);
+    hdrl_body.extend_from_slice(&list(b"strl", &strl_body));
+    let hdrl = list(b"hdrl", &hdrl_body);
+
+    let mut riff = Vec::new();
+    riff.extend_from_slice(b"RIFF");
+    riff.extend_from_slice(&((4 + hdrl.len()) as u32).to_le_bytes());
+    riff.extend_from_slice(b"AVI ");
+    riff.extend_from_slice(&hdrl);
+    riff
+}
+
+#[test]
+fn test_jpeg_all_ff_bounded_reads() {
+    let opts = DetectOptions::default();
+    let mut data = vec![0xFF, 0xD8];
+    data.resize(64 * 1024 + 2, 0xFF);
+    let len = data.len() as u64;
+
+    let read_calls = Rc::new(Cell::new(0usize));
+    let bytes_read = Rc::new(Cell::new(0usize));
+    let mut reader = CountingReader {
+        inner: Cursor::new(data),
+        read_calls: Rc::clone(&read_calls),
+        bytes_read: Rc::clone(&bytes_read),
+    };
+
+    let core = DetectionCore {
+        format_id: Some("jpeg"),
+        category: "image",
+        container_id: None,
+        identification: Identification::Format,
+        verification: Verification::Signature,
+        inspection: Inspection::Complete,
+        recommended_extension: Some("jpg"),
+        accepted_extensions: &["jpg", "jpeg"],
+        primary_evidence: None,
+        secondary_evidence: None,
+        warning: None,
+        candidate: None,
+    };
+
+    let rep = inspect_encoding_facts_with_core(&core, &mut reader, Some(len), &opts).unwrap();
+    assert_eq!(rep.inspection, Inspection::Limited);
+    assert_eq!(rep.recompressibility, RecompressibilityHint::Unknown);
+    assert!(
+        read_calls.get() <= 4,
+        "all-0xFF JPEG should perform bounded buffered reads, got {} calls",
+        read_calls.get()
+    );
+    assert!(bytes_read.get() <= 2048);
+}
+
+#[test]
+fn test_avi_dib_and_raw_uncompressed_video() {
+    let opts = DetectOptions::default();
+    for fourcc in [b"DIB ", b"RAW "] {
+        let avi = build_avi_with_video_fourcc(fourcc);
+        let rep = inspect_encoding_facts_bytes(&avi, &opts).unwrap();
+        assert_eq!(rep.format_id.as_deref(), Some("avi"));
+        assert_eq!(rep.recompressibility, RecompressibilityHint::HighGeneric);
+        match rep.detail {
+            Some(EncodingDetail::Video(v)) => {
+                assert!(v.has_uncompressed_video);
+                assert_eq!(v.width, Some(320));
+                assert_eq!(v.height, Some(240));
+            }
+            other => panic!("unexpected avi detail for {:?}: {:?}", fourcc, other),
+        }
+    }
+}
+
+#[test]
+fn test_mp3_crc_with_xing_vbr_frames() {
+    let opts = DetectOptions::default();
+
+    // MPEG1 (11), Layer III (01), CRC protected (0) -> 0xFA; 128 kbps, 44.1 kHz -> 0x90; stereo -> 0x00
+    let mut stereo = vec![0u8; 128];
+    stereo[0..4].copy_from_slice(&[0xFF, 0xFA, 0x90, 0x00]);
+    stereo[4..6].copy_from_slice(&[0xAB, 0xCD]); // 2-byte CRC16
+                                                 // Xing at 4 + 2 (CRC) + 32 (stereo side info) = 38
+    stereo[38..42].copy_from_slice(b"Xing");
+    stereo[42..46].copy_from_slice(&1u32.to_be_bytes());
+    stereo[46..50].copy_from_slice(&100u32.to_be_bytes()); // 100 * 1152 / 44100 = 2612 ms
+    let rep_stereo = inspect_encoding_facts_bytes(&stereo, &opts).unwrap();
+    assert_eq!(rep_stereo.format_id.as_deref(), Some("mp3"));
+    match rep_stereo.detail {
+        Some(EncodingDetail::Audio(a)) => {
+            assert_eq!(a.encoding, AudioEncoding::Mp3);
+            assert_eq!(a.channels, Some(2));
+            assert_eq!(a.duration_millis, Some(2612));
+        }
+        other => panic!("unexpected stereo crc mp3 detail: {:?}", other),
+    }
+
+    // Mono with CRC: channel_mode=3 (0xC0), side info = 17, Xing at 4 + 2 + 17 = 23
+    let mut mono = vec![0u8; 128];
+    mono[0..4].copy_from_slice(&[0xFF, 0xFA, 0x90, 0xC0]);
+    mono[4..6].copy_from_slice(&[0x12, 0x34]); // 2-byte CRC16
+    mono[23..27].copy_from_slice(b"Xing");
+    mono[27..31].copy_from_slice(&1u32.to_be_bytes());
+    mono[31..35].copy_from_slice(&50u32.to_be_bytes()); // 50 * 1152 / 44100 = 1306 ms
+    let rep_mono = inspect_encoding_facts_bytes(&mono, &opts).unwrap();
+    assert_eq!(rep_mono.format_id.as_deref(), Some("mp3"));
+    match rep_mono.detail {
+        Some(EncodingDetail::Audio(a)) => {
+            assert_eq!(a.encoding, AudioEncoding::Mp3);
+            assert_eq!(a.channels, Some(1));
+            assert_eq!(a.duration_millis, Some(1306));
+        }
+        other => panic!("unexpected mono crc mp3 detail: {:?}", other),
+    }
+}
+
+#[test]
+fn test_empty_and_dir_only_zip_returns_unknown() {
+    let opts = DetectOptions::default();
+
+    // 1. Completely empty ZIP
+    let mut empty_buf = Vec::new();
+    {
+        let zip = ZipWriter::new(Cursor::new(&mut empty_buf));
+        zip.finish().unwrap();
+    }
+    let rep_empty = inspect_encoding_facts_bytes(&empty_buf, &opts).unwrap();
+    assert_eq!(rep_empty.format_id.as_deref(), Some("zip"));
+    assert_eq!(rep_empty.recompressibility, RecompressibilityHint::Unknown);
+
+    // 2. Directory-only ZIP
+    let mut dir_buf = Vec::new();
+    {
+        let mut zip = ZipWriter::new(Cursor::new(&mut dir_buf));
+        zip.add_directory("folder/", SimpleFileOptions::default())
+            .unwrap();
+        zip.finish().unwrap();
+    }
+    let rep_dir = inspect_encoding_facts_bytes(&dir_buf, &opts).unwrap();
+    assert_eq!(rep_dir.format_id.as_deref(), Some("zip"));
+    assert_eq!(rep_dir.recompressibility, RecompressibilityHint::Unknown);
+    match rep_dir.detail {
+        Some(EncodingDetail::ZipArchive(z)) => {
+            assert_eq!(z.file_entries, 0);
+            assert_eq!(z.dir_entries, 1);
+        }
+        other => panic!("unexpected dir-only zip detail: {:?}", other),
+    }
+}
+
+#[test]
+fn test_tiff_rgb_and_bigtiff_rgba_bits_per_sample() {
+    let opts = DetectOptions::default();
+
+    // 1. Classic TIFF with SamplesPerPixel=3 and BitsPerSample=[16, 16, 16] stored by offset (bpp=48)
+    let bps_offset: u32 = 8 + 2 + 5 * 12 + 4;
+    let mut tiff = Vec::new();
+    tiff.extend_from_slice(b"II\x2A\x00");
+    tiff.extend_from_slice(&8u32.to_le_bytes()); // IFD offset
+    tiff.extend_from_slice(&5u16.to_le_bytes()); // 5 entries
+                                                 // ImageWidth (256) = 10
+    tiff.extend_from_slice(&[0x00, 0x01, 0x04, 0x00, 1, 0, 0, 0, 10, 0, 0, 0]);
+    // ImageLength (257) = 20
+    tiff.extend_from_slice(&[0x01, 0x01, 0x04, 0x00, 1, 0, 0, 0, 20, 0, 0, 0]);
+    // BitsPerSample (258), SHORT(3), count=3, offset=bps_offset
+    tiff.extend_from_slice(&258u16.to_le_bytes());
+    tiff.extend_from_slice(&3u16.to_le_bytes());
+    tiff.extend_from_slice(&3u32.to_le_bytes());
+    tiff.extend_from_slice(&bps_offset.to_le_bytes());
+    // Compression (259) = 1
+    tiff.extend_from_slice(&[0x03, 0x01, 0x03, 0x00, 1, 0, 0, 0, 1, 0, 0, 0]);
+    // SamplesPerPixel (277) = 3
+    tiff.extend_from_slice(&[0x15, 0x01, 0x03, 0x00, 1, 0, 0, 0, 3, 0, 0, 0]);
+    tiff.extend_from_slice(&0u32.to_le_bytes()); // next IFD
+    assert_eq!(tiff.len() as u32, bps_offset);
+    for v in [16u16, 16u16, 16u16] {
+        tiff.extend_from_slice(&v.to_le_bytes());
+    }
+    let rep_rgb = inspect_encoding_facts_bytes(&tiff, &opts).unwrap();
+    assert_eq!(
+        rep_rgb.recompressibility,
+        RecompressibilityHint::HighGeneric
+    );
+    match rep_rgb.detail {
+        Some(EncodingDetail::Image(img)) => {
+            assert_eq!(img.width, Some(10));
+            assert_eq!(img.height, Some(20));
+            assert_eq!(img.components, Some(3));
+            assert_eq!(img.bits_per_pixel, Some(48));
+            assert_eq!(img.uncompressed_pixel_bytes, Some(10 * 20 * 6));
+        }
+        other => panic!("unexpected tiff rgb detail: {:?}", other),
+    }
+
+    // 2. Classic TIFF RGB [8, 8, 8] (bpp=24)
+    let mut tiff_888 = tiff.clone();
+    let off = bps_offset as usize;
+    tiff_888[off..off + 6].copy_from_slice(&[8, 0, 8, 0, 8, 0]);
+    let rep_888 = inspect_encoding_facts_bytes(&tiff_888, &opts).unwrap();
+    match rep_888.detail {
+        Some(EncodingDetail::Image(img)) => {
+            assert_eq!(img.components, Some(3));
+            assert_eq!(img.bits_per_pixel, Some(24));
+            assert_eq!(img.uncompressed_pixel_bytes, Some(10 * 20 * 3));
+        }
+        other => panic!("unexpected tiff 888 detail: {:?}", other),
+    }
+
+    // 3. BigTIFF RGBA [8, 8, 8, 8] stored inline in the 8-byte value slot
+    let mut big = Vec::new();
+    big.extend_from_slice(b"II");
+    big.extend_from_slice(&43u16.to_le_bytes()); // BigTIFF magic
+    big.extend_from_slice(&8u16.to_le_bytes()); // offset byte size
+    big.extend_from_slice(&0u16.to_le_bytes()); // reserved
+    big.extend_from_slice(&16u64.to_le_bytes()); // IFD offset
+    big.extend_from_slice(&4u64.to_le_bytes()); // 4 entries
+    let mut push_big = |tag: u16, ftype: u16, count: u64, val: [u8; 8]| {
+        big.extend_from_slice(&tag.to_le_bytes());
+        big.extend_from_slice(&ftype.to_le_bytes());
+        big.extend_from_slice(&count.to_le_bytes());
+        big.extend_from_slice(&val);
+    };
+    push_big(256, 4, 1, 16u64.to_le_bytes());
+    push_big(257, 4, 1, 12u64.to_le_bytes());
+    push_big(258, 3, 4, [8, 0, 8, 0, 8, 0, 8, 0]);
+    push_big(277, 3, 1, 4u64.to_le_bytes());
+    big.extend_from_slice(&0u64.to_le_bytes());
+    let rep_big = inspect_encoding_facts_bytes(&big, &opts).unwrap();
+    match rep_big.detail {
+        Some(EncodingDetail::Image(img)) => {
+            assert_eq!(img.width, Some(16));
+            assert_eq!(img.height, Some(12));
+            assert_eq!(img.components, Some(4));
+            assert_eq!(img.bits_per_pixel, Some(32));
+            assert_eq!(img.uncompressed_pixel_bytes, Some(16 * 12 * 4));
+        }
+        other => panic!("unexpected bigtiff rgba detail: {:?}", other),
+    }
+}
+
+#[test]
+fn test_facts_shared_source_read_budget() {
+    // Baseline JPEG with 6000-byte APP1 EXIF segment (> 4096 initial window).
+    // With a 4500-byte total budget, detection reads 4096 bytes leaving only 404 bytes
+    // for facts inspection (vs. 4500 bytes if detection and facts used separate budgets).
+    let mut jpg = vec![0xFF, 0xD8, 0xFF, 0xE1];
+    jpg.extend_from_slice(&6002u16.to_be_bytes());
+    jpg.extend(std::iter::repeat_n(0x00, 6000));
+    jpg.extend_from_slice(&[0xFF, 0xC0, 0x00, 0x11, 8, 0, 16, 0, 16, 3]);
+    jpg.extend_from_slice(&[0u8; 9]);
+    jpg.extend_from_slice(&[0xFF, 0xD9]);
+
+    let opts = DetectOptions {
+        max_source_bytes_read: 4500,
+        ..DetectOptions::default()
+    };
+    let read_calls = Rc::new(Cell::new(0usize));
+    let bytes_read = Rc::new(Cell::new(0usize));
+    let mut reader = CountingReader {
+        inner: Cursor::new(jpg),
+        read_calls: Rc::clone(&read_calls),
+        bytes_read: Rc::clone(&bytes_read),
+    };
+
+    let rep = inspect_encoding_facts_reader(&mut reader, &opts).unwrap();
+    assert_eq!(rep.inspection, Inspection::Limited);
+    // Allow at most BudgetReader's 1-byte EOF probe beyond the shared budget.
+    assert!(
+        bytes_read.get() <= opts.max_source_bytes_read + 1,
+        "combined detection + facts reads ({}) must not exceed budget ({})",
+        bytes_read.get(),
+        opts.max_source_bytes_read
+    );
 }

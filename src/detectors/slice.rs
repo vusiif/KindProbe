@@ -167,8 +167,11 @@ pub fn detect_bytes_non_container_core(
         }
     }
 
-    if let Some(stl_core) = probe_binary_stl_slice_core(bytes) {
-        return Ok(Some(stl_core));
+    if header.len() >= 134 && can_probe_beyond_header(bytes_read, options.max_source_bytes_read, 0)
+    {
+        if let Some(stl_core) = probe_binary_stl_slice_core(bytes) {
+            return Ok(Some(stl_core));
+        }
     }
 
     Ok(Some(DetectionCore::unknown()))
@@ -249,8 +252,8 @@ pub fn detect_bytes_non_container(
     {
         if bytes.len() >= (disks::iso::ISO_OFFSET as usize) + 6 {
             bytes_read = bytes_read.saturating_add(6);
+            seek_count = seek_count.saturating_add(1);
         }
-        seek_count = seek_count.saturating_add(1);
         if let disks::IsoMatch::Confirmed(mut rep) = disks::probe_iso_buffer(bytes) {
             rep.stats.source_bytes_read = bytes_read;
             rep.stats.seek_count = seek_count;
@@ -261,8 +264,8 @@ pub fn detect_bytes_non_container(
     if can_probe_beyond_header(bytes_read, options.max_source_bytes_read, 8) {
         if bytes.len() >= 512 {
             bytes_read = bytes_read.saturating_add(8);
+            seek_count = seek_count.saturating_add(1);
         }
-        seek_count = seek_count.saturating_add(1);
         if let Some(dmg_core) = probe_dmg_slice_core(bytes) {
             return Ok(Some(dmg_core.to_report(
                 DetectionStats {
@@ -284,8 +287,8 @@ pub fn detect_bytes_non_container(
     {
         if bytes.len() >= TGA_FOOTER_MAGIC_LEN {
             bytes_read = bytes_read.saturating_add(TGA_FOOTER_MAGIC_LEN);
+            seek_count = seek_count.saturating_add(1);
         }
-        seek_count = seek_count.saturating_add(1);
         if let Some(tga_core) = probe_tga_slice_core(bytes) {
             return Ok(Some(tga_core.to_report(
                 DetectionStats {
@@ -298,16 +301,19 @@ pub fn detect_bytes_non_container(
         }
     }
 
-    if let Some(stl_core) = probe_binary_stl_slice_core(bytes) {
-        seek_count = seek_count.saturating_add(1);
-        return Ok(Some(stl_core.to_report(
-            DetectionStats {
-                source_bytes_read: bytes_read,
-                seek_count,
-                ..Default::default()
-            },
-            ExtensionStatus::Undetermined,
-        )));
+    if header.len() >= 134 && can_probe_beyond_header(bytes_read, options.max_source_bytes_read, 0)
+    {
+        if let Some(stl_core) = probe_binary_stl_slice_core(bytes) {
+            seek_count = seek_count.saturating_add(1);
+            return Ok(Some(stl_core.to_report(
+                DetectionStats {
+                    source_bytes_read: bytes_read,
+                    seek_count,
+                    ..Default::default()
+                },
+                ExtensionStatus::Undetermined,
+            )));
+        }
     }
 
     Ok(Some(DetectionCore::unknown().to_report(

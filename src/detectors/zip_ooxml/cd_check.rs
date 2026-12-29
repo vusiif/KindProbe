@@ -149,27 +149,77 @@ impl<'a> ZipNameIndex<'a> {
     }
 }
 
-fn find_eocd_in_slice(slice: &[u8], file_len: u64) -> Option<(usize, usize, u64, bool)> {
+struct EocdInfo {
+    total_entries: u64,
+    cd_size: u64,
+    cd_offset: u64,
+    eocd_offset: u64,
+    contiguous_single_disk: bool,
+}
+
+fn find_eocd_in_slice(slice: &[u8], file_len: u64) -> Option<EocdInfo> {
     for i in (0..=slice.len().saturating_sub(22)).rev() {
         if &slice[i..i + 4] == b"PK\x05\x06" {
             let comment_len = u16::from_le_bytes([slice[i + 20], slice[i + 21]]) as usize;
             if i + 22 + comment_len != slice.len() {
                 continue;
             }
-            let total_ent = u16::from_le_bytes([slice[i + 10], slice[i + 11]]) as usize;
+            let total_ent = u16::from_le_bytes([slice[i + 10], slice[i + 11]]) as u64;
             let size =
                 u32::from_le_bytes([slice[i + 12], slice[i + 13], slice[i + 14], slice[i + 15]])
-                    as usize;
+                    as u64;
             let offset =
                 u32::from_le_bytes([slice[i + 16], slice[i + 17], slice[i + 18], slice[i + 19]])
                     as u64;
+            let eocd_offset = file_len - (slice.len() - i) as u64;
             let contiguous_single_disk = slice[i + 4..i + 8] == [0; 4]
                 && slice[i + 8..i + 10] == slice[i + 10..i + 12]
-                && offset + size as u64 == file_len - (slice.len() - i) as u64;
-            return Some((total_ent, size, offset, contiguous_single_disk));
+                && offset.checked_add(size) == Some(eocd_offset);
+            return Some(EocdInfo {
+                total_entries: total_ent,
+                cd_size: size,
+                cd_offset: offset,
+                eocd_offset,
+                contiguous_single_disk,
+            });
         }
     }
     None
+}
+
+fn read_at_cached_tail_or_reader<R: Read + Seek>(
+    reader: &mut BudgetReader<R>,
+    cached_tail: &[u8],
+    file_len: u64,
+    offset: u64,
+    out: &mut [u8],
+) -> Result<bool, DetectError> {
+    let tail_start = file_len.saturating_sub(cached_tail.len() as u64);
+    if offset >= tail_start {
+        if let Some(rel_start) = offset.checked_sub(tail_start) {
+            if let Ok(start) = usize::try_from(rel_start) {
+                if let Some(end) = start.checked_add(out.len()) {
+                    if end <= cached_tail.len() {
+                        out.copy_from_slice(&cached_tail[start..end]);
+                        return Ok(true);
+                    }
+                }
+            }
+        }
+    }
+    if let Err(e) = reader.seek(SeekFrom::Start(offset)) {
+        if reader.is_budget_exceeded() {
+            return Ok(false);
+        }
+        return Err(DetectError::Io(e));
+    }
+    if let Err(e) = reader.read_exact(out) {
+        if reader.is_budget_exceeded() || e.kind() == std::io::ErrorKind::UnexpectedEof {
+            return Ok(false);
+        }
+        return Err(DetectError::Io(e));
+    }
+    Ok(true)
 }
 
 /// Pre-checks ZIP End of Central Directory and Central Directory Headers
@@ -212,7 +262,7 @@ pub fn precheck_zip_central_directory<R: Read + Seek>(
         }
 
         // If not found in the last 1024 bytes and file is larger, fall back to full tail search
-        if eocd.is_none() && file_len > 1024 {
+        if eocd.is_none() && file_len > 1024 && !reader.is_budget_exceeded() {
             let seek_pos = file_len - tail_search_len as u64;
             if reader.seek(SeekFrom::Start(seek_pos)).is_ok() {
                 full_tail.resize(tail_search_len, 0);
@@ -224,7 +274,15 @@ pub fn precheck_zip_central_directory<R: Read + Seek>(
         }
     }
 
-    let Some((cd_total_entries, cd_size, cd_offset, contiguous_single_disk)) = eocd else {
+    let Some(eocd_info) = eocd else {
+        if reader.is_budget_exceeded() {
+            report.inspection = Inspection::Limited;
+            report.warnings.push(WarningItem::new(
+                "budget.source_read_exceeded",
+                "Total source read budget exceeded during detection",
+            ));
+            return Ok(None);
+        }
         report.inspection = Inspection::Limited;
         report.warnings.push(WarningItem::new(
             "zip.truncated_or_corrupted",
@@ -233,19 +291,125 @@ pub fn precheck_zip_central_directory<R: Read + Seek>(
         return Ok(None);
     };
 
-    if cd_size > options.max_zip_directory_window {
+    let mut cd_total_entries = eocd_info.total_entries;
+    let mut cd_size_u64 = eocd_info.cd_size;
+    let mut cd_offset = eocd_info.cd_offset;
+    let mut contiguous_single_disk = eocd_info.contiguous_single_disk;
+    let mut any_zip64 = cd_total_entries == 0xFFFF
+        || cd_size_u64 == u64::from(u32::MAX)
+        || cd_offset == u64::from(u32::MAX);
+
+    // Resolve real 64-bit directory metadata when standard EOCD uses ZIP64 sentinel values.
+    if any_zip64 {
+        if let Some(locator_offset) = eocd_info.eocd_offset.checked_sub(20) {
+            let mut locator = [0u8; 20];
+            let locator_ok = read_at_cached_tail_or_reader(
+                reader,
+                cached_tail,
+                file_len,
+                locator_offset,
+                &mut locator,
+            )?;
+            if !locator_ok && reader.is_budget_exceeded() {
+                report.inspection = Inspection::Limited;
+                report.warnings.push(WarningItem::new(
+                    "budget.source_read_exceeded",
+                    "Total source read budget exceeded during detection",
+                ));
+                return Ok(None);
+            }
+            if locator_ok && &locator[0..4] == b"PK\x06\x07" {
+                let zip64_eocd_offset = u64::from_le_bytes([
+                    locator[8],
+                    locator[9],
+                    locator[10],
+                    locator[11],
+                    locator[12],
+                    locator[13],
+                    locator[14],
+                    locator[15],
+                ]);
+                let total_disks =
+                    u32::from_le_bytes([locator[16], locator[17], locator[18], locator[19]]);
+                if total_disks > 1
+                    || zip64_eocd_offset
+                        .checked_add(56)
+                        .is_none_or(|end| end > locator_offset)
+                {
+                    report.inspection = Inspection::Limited;
+                    report.warnings.push(WarningItem::new(
+                        "zip.truncated_or_corrupted",
+                        "ZIP64 End of Central Directory locator is invalid or multi-disk",
+                    ));
+                    return Ok(None);
+                }
+                let mut z64 = [0u8; 56];
+                let z64_ok = read_at_cached_tail_or_reader(
+                    reader,
+                    cached_tail,
+                    file_len,
+                    zip64_eocd_offset,
+                    &mut z64,
+                )?;
+                if !z64_ok && reader.is_budget_exceeded() {
+                    report.inspection = Inspection::Limited;
+                    report.warnings.push(WarningItem::new(
+                        "budget.source_read_exceeded",
+                        "Total source read budget exceeded during detection",
+                    ));
+                    return Ok(None);
+                }
+                if !z64_ok || &z64[0..4] != b"PK\x06\x06" {
+                    report.inspection = Inspection::Limited;
+                    report.warnings.push(WarningItem::new(
+                        "zip.truncated_or_corrupted",
+                        "Failed to read valid ZIP64 End of Central Directory record",
+                    ));
+                    return Ok(None);
+                }
+                let record_size = u64::from_le_bytes([
+                    z64[4], z64[5], z64[6], z64[7], z64[8], z64[9], z64[10], z64[11],
+                ]);
+                if record_size < 44
+                    || zip64_eocd_offset
+                        .checked_add(12)
+                        .and_then(|v| v.checked_add(record_size))
+                        .is_none_or(|end| end > locator_offset)
+                {
+                    report.inspection = Inspection::Limited;
+                    report.warnings.push(WarningItem::new(
+                        "zip.truncated_or_corrupted",
+                        "ZIP64 End of Central Directory record size is invalid",
+                    ));
+                    return Ok(None);
+                }
+                cd_total_entries = u64::from_le_bytes([
+                    z64[32], z64[33], z64[34], z64[35], z64[36], z64[37], z64[38], z64[39],
+                ]);
+                cd_size_u64 = u64::from_le_bytes([
+                    z64[40], z64[41], z64[42], z64[43], z64[44], z64[45], z64[46], z64[47],
+                ]);
+                cd_offset = u64::from_le_bytes([
+                    z64[48], z64[49], z64[50], z64[51], z64[52], z64[53], z64[54], z64[55],
+                ]);
+                contiguous_single_disk = false;
+            }
+        }
+    }
+
+    if cd_size_u64 > options.max_zip_directory_window as u64 {
         report.inspection = Inspection::Limited;
         report.warnings.push(WarningItem::new(
             "budget.zip_directory_window_exceeded",
             format!(
                 "ZIP central directory size ({}) exceeded budget limit ({})",
-                cd_size, options.max_zip_directory_window
+                cd_size_u64, options.max_zip_directory_window
             ),
         ));
         return Ok(None);
     }
 
-    if cd_total_entries > options.max_entries {
+    if cd_total_entries > options.max_entries as u64 {
         report.inspection = Inspection::Limited;
         report.warnings.push(WarningItem::new(
             "budget.entries_exceeded",
@@ -257,7 +421,15 @@ pub fn precheck_zip_central_directory<R: Read + Seek>(
         return Ok(None);
     }
 
-    let cd_end = cd_offset + cd_size as u64;
+    let cd_size = cd_size_u64 as usize;
+    let Some(cd_end) = cd_offset.checked_add(cd_size_u64) else {
+        report.inspection = Inspection::Limited;
+        report.warnings.push(WarningItem::new(
+            "zip.truncated_or_corrupted",
+            "Central directory offset and size overflow file bounds",
+        ));
+        return Ok(None);
+    };
     if cd_end > file_len {
         report.inspection = Inspection::Limited;
         report.warnings.push(WarningItem::new(
@@ -295,7 +467,6 @@ pub fn precheck_zip_central_directory<R: Read + Seek>(
     let mut rels_entry: Option<ZipEntryMeta> = None;
     let mut xml_entries: Vec<ZipEntryMeta> = Vec::new();
     let mut xml_entries_capped = false;
-    let mut any_zip64 = cd_total_entries == 0xFFFF || cd_offset == u64::from(u32::MAX);
 
     // Reuse a complete cached directory without allocating or reading again. For partial
     // overlap, prefer a single contiguous read unless the duplicate bytes would exceed
@@ -352,7 +523,7 @@ pub fn precheck_zip_central_directory<R: Read + Seek>(
 
     let mut pos = 0;
     let mut actual_entries = 0usize;
-    let mut seen_names = ZipNameIndex::with_expected_len(cd_total_entries);
+    let mut seen_names = ZipNameIndex::with_expected_len(cd_total_entries as usize);
     let mut duplicate_entry: Option<String> = None;
     let mut conflicting_norm: Option<String> = None;
     let mut overlap_or_oob = false;
@@ -404,7 +575,7 @@ pub fn precheck_zip_central_directory<R: Read + Seek>(
         {
             any_zip64 = true;
         }
-        if local_header_offset != u32::MAX && cd_offset > 0 {
+        if local_header_offset != u32::MAX {
             let lfh_off = local_header_offset as u64;
             if lfh_off >= cd_offset
                 || (compressed_size != u32::MAX
@@ -560,10 +731,7 @@ pub fn precheck_zip_central_directory<R: Read + Seek>(
         pos = next_pos;
     }
 
-    if !overlap_or_oob
-        && (pos != cd_bytes.len()
-            || (cd_total_entries != 0xFFFF && actual_entries != cd_total_entries))
-    {
+    if !overlap_or_oob && (pos != cd_bytes.len() || actual_entries as u64 != cd_total_entries) {
         corrupted_cd = true;
     }
 

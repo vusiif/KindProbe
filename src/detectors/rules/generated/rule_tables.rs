@@ -1,4 +1,4 @@
-//! Aggregated static rule slices across all 59 declarative rule partitions.
+//! Aggregated static rule slices across all 60 declarative rule partitions.
 
 use super::*;
 use crate::detectors::rules::types::SignatureRule;

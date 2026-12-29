@@ -2,6 +2,71 @@ use crate::model::{
     DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
 };
 
+fn starts_with_json_number(s: &str) -> bool {
+    let bytes = s.as_bytes();
+    let mut i = 0;
+    if i < bytes.len() && bytes[i] == b'-' {
+        i += 1;
+    }
+    let digits_start = i;
+    while i < bytes.len() && bytes[i].is_ascii_digit() {
+        i += 1;
+    }
+    if i == digits_start {
+        return false;
+    }
+    if i < bytes.len() && bytes[i] == b'.' {
+        i += 1;
+        let frac_start = i;
+        while i < bytes.len() && bytes[i].is_ascii_digit() {
+            i += 1;
+        }
+        if i == frac_start {
+            return false;
+        }
+    }
+    if i < bytes.len() && (bytes[i] == b'e' || bytes[i] == b'E') {
+        i += 1;
+        if i < bytes.len() && (bytes[i] == b'+' || bytes[i] == b'-') {
+            i += 1;
+        }
+        let exp_start = i;
+        while i < bytes.len() && bytes[i].is_ascii_digit() {
+            i += 1;
+        }
+        if i == exp_start {
+            return false;
+        }
+    }
+    i == bytes.len() || matches!(bytes[i], b',' | b']' | b' ' | b'\t' | b'\r' | b'\n')
+}
+
+fn has_unquoted_json_comment(s: &str) -> bool {
+    let bytes = s.as_bytes();
+    let mut in_string = false;
+    let mut escaped = false;
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if in_string {
+            if escaped {
+                escaped = false;
+            } else if b == b'\\' {
+                escaped = true;
+            } else if b == b'"' {
+                in_string = false;
+            }
+        } else if b == b'"' {
+            in_string = true;
+        } else if b == b'/' && i + 1 < bytes.len() && (bytes[i + 1] == b'/' || bytes[i + 1] == b'*')
+        {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
 /// Probes whether the text represents a JSON document, returning zero-allocation DetectionCore.
 pub fn probe_json_core(text: &str) -> Option<DetectionCore> {
     let trimmed = text.trim_start();
@@ -23,8 +88,8 @@ pub fn probe_json_core(text: &str) -> Option<DetectionCore> {
                 next_ch == '{'
                     || next_ch == '['
                     || next_ch == '"'
-                    || next_ch.is_ascii_digit()
-                    || next_ch == '-'
+                    || ((next_ch.is_ascii_digit() || next_ch == '-')
+                        && starts_with_json_number(rest))
                     || rest.starts_with("true")
                     || rest.starts_with("false")
                     || rest.starts_with("null")
@@ -399,10 +464,7 @@ pub fn probe_json_core(text: &str) -> Option<DetectionCore> {
             &["json", "jsonc"],
             "sig.text.biome",
         )
-    } else if geo_window.contains("\n//")
-        || geo_window.contains("\n  //")
-        || geo_window.contains("/*")
-    {
+    } else if has_unquoted_json_comment(geo_window) {
         (
             "json5",
             "configuration",

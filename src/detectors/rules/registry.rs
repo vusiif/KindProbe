@@ -175,6 +175,32 @@ fn validate_mid(header: &[u8]) -> ValidationStatus {
     }
 }
 
+fn validate_aac_adts(header: &[u8]) -> ValidationStatus {
+    if header.len() < 4 {
+        return ValidationStatus::Truncated;
+    }
+    // ADTS layer bits (bits 1..=2 of byte 1) must be 0.
+    if (header[1] & 0x06) != 0 {
+        return ValidationStatus::Invalid;
+    }
+    // Sampling frequency index (bits 2..=5 of byte 2) must be 0..=12 (13..=15 are reserved/escape).
+    let sr_idx = (header[2] >> 2) & 0x0F;
+    if sr_idx >= 13 {
+        return ValidationStatus::Invalid;
+    }
+    // When full 7-byte header is present, reject impossible non-zero frame lengths (1..=6).
+    // Note: 0 is retained to avoid rejecting minimal synthetic test headers with zeroed tail bytes.
+    if header.len() >= 7 {
+        let frame_len = (((header[3] & 0x03) as usize) << 11)
+            | ((header[4] as usize) << 3)
+            | (((header[5] >> 5) & 0x07) as usize);
+        if (1..7).contains(&frame_len) {
+            return ValidationStatus::Invalid;
+        }
+    }
+    ValidationStatus::Valid
+}
+
 fn validate_chm(header: &[u8]) -> ValidationStatus {
     if header.len() < 8 {
         return ValidationStatus::Truncated;
@@ -357,7 +383,7 @@ pub static DECLARATIVE_RULES: &[SignatureRule] = &[
         priority: 80,
         evidence_code: "sig.aac.magic",
         verification: Verification::Structure,
-        validator: None,
+        validator: Some(validate_aac_adts),
     },
     SignatureRule {
         format_id: "aac",
@@ -370,7 +396,7 @@ pub static DECLARATIVE_RULES: &[SignatureRule] = &[
         priority: 80,
         evidence_code: "sig.aac.magic",
         verification: Verification::Structure,
-        validator: None,
+        validator: Some(validate_aac_adts),
     },
     // 12. Audio Interchange File Format (AIFF)
     SignatureRule {

@@ -469,7 +469,7 @@ fn detect_cfb_inner<R: Read + Seek>(
     let mut ppt_doc = None::<(std::borrow::Cow<'static, std::path::Path>, u64)>;
     let mut table_0 = None::<std::borrow::Cow<'static, std::path::Path>>;
     let mut table_1 = None::<std::borrow::Cow<'static, std::path::Path>>;
-    let mut has_current_user = false;
+    let mut current_user_path = None::<std::borrow::Cow<'static, std::path::Path>>;
     let mut msg_props = None::<(std::borrow::Cow<'static, std::path::Path>, u64)>;
     let mut has_msg_companion = false;
     let mut visio_doc = None::<(std::borrow::Cow<'static, std::path::Path>, u64)>;
@@ -545,8 +545,12 @@ fn detect_cfb_inner<R: Read + Seek>(
                         std::borrow::Cow::Owned(entry.path().to_path_buf()),
                         entry.len(),
                     ));
+                } else if name == "Current User" {
+                    current_user_path = Some(std::borrow::Cow::Borrowed(std::path::Path::new(
+                        "/Current User",
+                    )));
                 } else if name.eq_ignore_ascii_case("Current User") {
-                    has_current_user = true;
+                    current_user_path = Some(std::borrow::Cow::Owned(entry.path().to_path_buf()));
                 } else if name == "0Table" {
                     table_0 = Some(std::borrow::Cow::Borrowed(std::path::Path::new("/0Table")));
                 } else if name.eq_ignore_ascii_case("0Table") {
@@ -633,7 +637,7 @@ fn detect_cfb_inner<R: Read + Seek>(
             &mut comp,
             &path,
             len,
-            has_current_user,
+            current_user_path.as_deref(),
             &budget_handle,
             &mut report,
         )? {

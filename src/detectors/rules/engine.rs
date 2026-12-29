@@ -215,6 +215,23 @@ pub(crate) fn validate_binary_6_from_2(header: &[u8]) -> ValidationStatus {
     validate_binary_not_ascii(header, 6, 2)
 }
 
+/// Validates 2-byte `MM` 3DS rule while rejecting TIFF BE, BigTIFF BE, and CRW BE headers.
+pub(crate) fn validate_3ds_mm(header: &[u8]) -> ValidationStatus {
+    match validate_binary_6_from_2(header) {
+        ValidationStatus::Valid => {
+            if header.starts_with(b"MM\x00*")
+                || header.starts_with(b"MM\x00+")
+                || header.starts_with(b"MM\x00\x00\x00\x1a")
+            {
+                ValidationStatus::Invalid
+            } else {
+                ValidationStatus::Valid
+            }
+        }
+        other => other,
+    }
+}
+
 pub(crate) fn validate_binary_6_from_3(header: &[u8]) -> ValidationStatus {
     validate_binary_not_ascii(header, 6, 3)
 }
@@ -505,7 +522,7 @@ pub(crate) fn validate_draco(header: &[u8]) -> ValidationStatus {
     let minor = header[6];
     let encoder_type = header[7];
     let encoder_method = header[8];
-    if (1..=3).contains(&major) && minor <= 10 && encoder_type <= 1 && encoder_method <= 1 {
+    if (1..=3).contains(&major) && minor <= 10 && encoder_type <= 1 && encoder_method <= 2 {
         ValidationStatus::Valid
     } else {
         ValidationStatus::Invalid

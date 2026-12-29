@@ -7,11 +7,11 @@ Windows 上，PowerPoint 样本的 8 B 文档头探针读入了整个 203,187 B 
 以 `e3c8351` 为基线，使用锁定的 `cfb` 0.17.0 和 rustc 1.99.1 构建三个 Release 版本。环境为 Ryzen 7 7840H 和 Windows 10 x64（19045），样本位于项目目录，文件系统缓存已预热。
 
 - 基线使用原始代码。剖析版本在 CFB 预检、打开容器、遍历条目、格式探针、PPT 的 Current User 探针和构建 PPT 报告前记录阶段边界。一次带扩展名提示的 `detect_reader` 调用用 `Read`／`Seek` 包装器统计各阶段源读取，合计与 `detect_path` 报告一致。源读取计数包含重复读取。
-- 4 KiB 原型把 `CompoundFile::open(header_reader)` 替换为 `cfb::OpenOptions::new().max_buffer_size(4096).open_with(header_reader)`。两套无埋点 Release 库在同一进程中交替使用 `detect_path`。每个样本跑八轮，每轮每个版本预热 100 次、计时 1,000 次；计时覆盖 `detect_path` 调用。P50 取排序后中间两值的较大值，P95 取最近秩，汇总取八轮分位数的中位数。剖析版本在每次配对测量后单独运行，阶段耗时取每轮平均值的八轮中位数。 [CFB 打开入口](../src/detectors/cfb/mod.rs#L344)
+- 4 KiB 原型把 `CompoundFile::open(header_reader)` 替换为 `cfb::OpenOptions::new().max_buffer_size(4096).open_with(header_reader)`。两套无埋点 Release 库在同一进程中交替使用 `detect_path`。每个样本跑八轮，每轮每个版本预热 100 次、计时 1,000 次；计时覆盖 `detect_path` 调用。P50 取排序后中间两值的较大值，P95 取最近秩，汇总取八轮分位数的中位数。剖析版本在每次配对测量后单独运行，阶段耗时取每轮平均值的八轮中位数。 [CFB 打开入口](../src/detectors/cfb/mod.rs#L437)
 
 ## 基线阶段拆分
 
-PPT 校验分别请求文档流头 8 B 和 Current User 流头 16 B。`cfb` 对这些小读取先填充内部流缓冲。默认缓冲上限为 1 MiB，两条流都短于上限，因此分别读入整个 203,187 B 和 4,096 B。 [文档流探针](../src/detectors/cfb/ppt.rs#L32) · [用户流探针](../src/detectors/cfb/ppt.rs#L82)
+PPT 校验分别请求文档流头 8 B 和 Current User 流头 16 B。`cfb` 对这些小读取先填充内部流缓冲。默认缓冲上限为 1 MiB，两条流都短于上限，因此分别读入整个 203,187 B 和 4,096 B。 [文档流探针](../src/detectors/cfb/ppt.rs#L32) · [用户流探针](../src/detectors/cfb/ppt.rs#L83)
 
 | 阶段 | PPT 源读取 B | XLS 源读取 B | DOC 源读取 B | 普通 CFB 源读取 B | PPT 平均耗时中位数 µs |
 | --- | ---: | ---: | ---: | ---: | ---: |

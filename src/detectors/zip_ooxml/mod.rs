@@ -124,6 +124,65 @@ pub(super) fn finalize_ooxml_outcome(
     }
 }
 
+pub(super) fn open_zip_archive_bounded<'a, R: Read + Seek>(
+    reader: &'a mut BudgetReader<R>,
+    options: &DetectOptions,
+    report: &mut DetectionReport,
+) -> Option<ZipArchive<&'a mut BudgetReader<R>>> {
+    let budget_handle = reader.budget_exceeded_handle();
+    let (window_read, window_exceeded, window_active) =
+        reader.start_window(options.max_zip_directory_window);
+
+    match ZipArchive::new(reader) {
+        Ok(archive) => {
+            window_active.store(false, std::sync::atomic::Ordering::Relaxed);
+            let bytes_read = window_read.load(std::sync::atomic::Ordering::Relaxed);
+            if window_exceeded.load(std::sync::atomic::Ordering::Relaxed)
+                || bytes_read > options.max_zip_directory_window
+            {
+                report.inspection = Inspection::Limited;
+                report.warnings.push(WarningItem::new(
+                    "budget.zip_directory_window_exceeded",
+                    format!(
+                        "ZIP central directory read window exceeded budget limit ({})",
+                        options.max_zip_directory_window
+                    ),
+                ));
+                return None;
+            }
+            Some(archive)
+        }
+        Err(e) => {
+            window_active.store(false, std::sync::atomic::Ordering::Relaxed);
+            if window_exceeded.load(std::sync::atomic::Ordering::Relaxed) {
+                report.inspection = Inspection::Limited;
+                report.warnings.push(WarningItem::new(
+                    "budget.zip_directory_window_exceeded",
+                    format!(
+                        "ZIP central directory read window exceeded budget limit ({})",
+                        options.max_zip_directory_window
+                    ),
+                ));
+                return None;
+            }
+            if budget_handle.load(std::sync::atomic::Ordering::Relaxed) {
+                report.inspection = Inspection::Limited;
+                report.warnings.push(WarningItem::new(
+                    "budget.source_read_exceeded",
+                    "Total source read budget exceeded during detection",
+                ));
+                return None;
+            }
+            report.inspection = Inspection::Limited;
+            report.warnings.push(WarningItem::new(
+                "zip.truncated_or_corrupted",
+                format!("Failed to parse ZIP archive: {}", e),
+            ));
+            None
+        }
+    }
+}
+
 pub fn detect_zip_ooxml<R: Read + Seek>(
     reader: &mut BudgetReader<R>,
     options: &DetectOptions,
@@ -219,12 +278,18 @@ fn detect_zip_ooxml_inner<R: Read + Seek>(
         return Ok(report);
     }
 
-    if !has_content_types
-        && !has_rels
-        && !has_ooxml_subdirs
-        && check_epub_or_odf_direct(reader, initial_header, &cd_check, options, &mut report)
-    {
-        return Ok(report);
+    if !has_content_types && !has_rels && !has_ooxml_subdirs {
+        if check_epub_or_odf_direct(reader, initial_header, &cd_check, options, &mut report) {
+            return Ok(report);
+        }
+        if reader.is_budget_exceeded() {
+            report.inspection = Inspection::Limited;
+            report.warnings.push(WarningItem::new(
+                "budget.source_read_exceeded",
+                "Total source read budget exceeded during detection",
+            ));
+            return Ok(report);
+        }
     }
 
     // Fast short-circuit: non-OOXML and non-EPUB/ODF archives (APK, IPA, JAR, KMZ, plain ZIP)
@@ -325,56 +390,8 @@ fn detect_zip_ooxml_inner<R: Read + Seek>(
     }
 
     let budget_handle = reader.budget_exceeded_handle();
-    let (window_read, window_exceeded, window_active) =
-        reader.start_window(options.max_zip_directory_window);
-
-    let mut archive = match ZipArchive::new(&mut *reader) {
-        Ok(a) => {
-            window_active.store(false, std::sync::atomic::Ordering::Relaxed);
-            let bytes_read = window_read.load(std::sync::atomic::Ordering::Relaxed);
-            if window_exceeded.load(std::sync::atomic::Ordering::Relaxed)
-                || bytes_read > options.max_zip_directory_window
-            {
-                report.inspection = Inspection::Limited;
-                report.warnings.push(WarningItem::new(
-                    "budget.zip_directory_window_exceeded",
-                    format!(
-                        "ZIP central directory read window exceeded budget limit ({})",
-                        options.max_zip_directory_window
-                    ),
-                ));
-                return Ok(report);
-            }
-            a
-        }
-        Err(e) => {
-            window_active.store(false, std::sync::atomic::Ordering::Relaxed);
-            if window_exceeded.load(std::sync::atomic::Ordering::Relaxed) {
-                report.inspection = Inspection::Limited;
-                report.warnings.push(WarningItem::new(
-                    "budget.zip_directory_window_exceeded",
-                    format!(
-                        "ZIP central directory read window exceeded budget limit ({})",
-                        options.max_zip_directory_window
-                    ),
-                ));
-                return Ok(report);
-            }
-            if budget_handle.load(std::sync::atomic::Ordering::Relaxed) {
-                report.inspection = Inspection::Limited;
-                report.warnings.push(WarningItem::new(
-                    "budget.source_read_exceeded",
-                    "Total source read budget exceeded during detection",
-                ));
-                return Ok(report);
-            }
-            report.inspection = Inspection::Limited;
-            report.warnings.push(WarningItem::new(
-                "zip.truncated_or_corrupted",
-                format!("Failed to parse ZIP archive: {}", e),
-            ));
-            return Ok(report);
-        }
+    let Some(mut archive) = open_zip_archive_bounded(reader, options, &mut report) else {
+        return Ok(report);
     };
 
     report.stats.entries_inspected = archive.len();
@@ -393,6 +410,20 @@ fn detect_zip_ooxml_inner<R: Read + Seek>(
             return Ok(report);
         }
         if check_zip_packages_with_options(&mut archive, options, &mut report) {
+            return Ok(report);
+        }
+        if budget_handle.load(std::sync::atomic::Ordering::Relaxed) {
+            report.inspection = Inspection::Limited;
+            if !report
+                .warnings
+                .iter()
+                .any(|w| w.code == "budget.source_read_exceeded")
+            {
+                report.warnings.push(WarningItem::new(
+                    "budget.source_read_exceeded",
+                    "Total source read budget exceeded during detection",
+                ));
+            }
             return Ok(report);
         }
 

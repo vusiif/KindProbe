@@ -1,5 +1,4 @@
 use std::io::{Read, Seek, SeekFrom};
-use zip::ZipArchive;
 
 use crate::budget::{BudgetReader, DetectOptions};
 use crate::model::{DetectError, DetectionReport, EvidenceItem, Inspection, WarningItem};
@@ -8,10 +7,10 @@ use super::cd_check::ZipCdPreCheckResult;
 use super::direct_reader::{
     stream_zip_xml_bounded, DirectEntryOutcome, DirectXmlScratch, XmlPartSpec,
 };
-use super::finalize_ooxml_outcome;
 use super::opc::{parse_content_types, parse_package_relationships, resolve_target_path};
 use super::schemas::{self, classify_ooxml_content_type};
 use super::xml::verify_main_part_xml;
+use super::{finalize_ooxml_outcome, open_zip_archive_bounded};
 
 pub(super) fn try_detect_ooxml_from_cd_cache<R: Read + Seek>(
     reader: &mut BudgetReader<R>,
@@ -202,16 +201,8 @@ fn open_zip_archive_and_finish_main<R: Read + Seek>(
         }
         return Err(DetectError::Io(e));
     }
-    let mut archive = match ZipArchive::new(&mut *reader) {
-        Ok(a) => a,
-        Err(e) => {
-            report.inspection = Inspection::Limited;
-            report.warnings.push(WarningItem::new(
-                "zip.truncated_or_corrupted",
-                format!("Failed to parse ZIP archive: {}", e),
-            ));
-            return Ok(());
-        }
+    let Some(mut archive) = open_zip_archive_bounded(reader, options, report) else {
+        return Ok(());
     };
 
     let format_kind = match format_kind {

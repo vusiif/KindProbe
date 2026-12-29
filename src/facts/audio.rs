@@ -504,18 +504,24 @@ fn inspect_flac_facts<R: Read + Seek>(
 fn scan_ogg_last_granule<R: Read + Seek>(
     reader: &mut BudgetReader<R>,
     file_size: Option<u64>,
-) -> Option<u64> {
-    let sz = file_size?;
+) -> Result<Option<u64>, DetectError> {
+    let Some(sz) = file_size else {
+        return Ok(None);
+    };
     if sz < 27 {
-        return None;
+        return Ok(None);
     }
     let start = sz.saturating_sub(MAX_OGG_TAIL_SCAN);
-    if reader.seek(SeekFrom::Start(start)).is_err() {
-        return None;
+    if let Err(e) = reader.seek(SeekFrom::Start(start)) {
+        if reader.is_budget_exceeded() {
+            return Ok(None);
+        }
+        return Err(DetectError::Io(e));
     }
-    let tail = read_up_to(reader, (sz - start) as usize).ok()?;
+    let read_len = usize::try_from(sz - start).unwrap_or(MAX_OGG_TAIL_SCAN as usize);
+    let tail = read_up_to(reader, read_len)?;
     if tail.len() < 27 {
-        return None;
+        return Ok(None);
     }
     for i in (0..=tail.len() - 27).rev() {
         if &tail[i..i + 4] == b"OggS" && tail[i + 4] == 0 {
@@ -530,11 +536,11 @@ fn scan_ogg_last_granule<R: Read + Seek>(
                 tail[i + 13],
             ]);
             if granule != u64::MAX && granule > 0 {
-                return Some(granule);
+                return Ok(Some(granule));
             }
         }
     }
-    None
+    Ok(None)
 }
 
 /// Parses Ogg BOS page (`OpusHead`, `\x01vorbis`, `\x7fFLAC`, `Speex   `) and trailing granule duration.
@@ -560,7 +566,7 @@ fn inspect_ogg_facts<R: Read + Seek>(
         let channels = u16::from(pkt[9]);
         let pre_skip = u16::from_le_bytes([pkt[10], pkt[11]]);
         let input_sr = u32::from_le_bytes([pkt[12], pkt[13], pkt[14], pkt[15]]);
-        let granule = scan_ogg_last_granule(reader, file_size);
+        let granule = scan_ogg_last_granule(reader, file_size)?;
         let duration_millis = granule.and_then(|g| {
             let samples = g.saturating_sub(u64::from(pre_skip));
             if samples == 0 {
@@ -585,7 +591,7 @@ fn inspect_ogg_facts<R: Read + Seek>(
         let sample_rate = u32::from_le_bytes([pkt[12], pkt[13], pkt[14], pkt[15]]);
         let bitrate_nominal = i32::from_le_bytes([pkt[20], pkt[21], pkt[22], pkt[23]]);
         let sr_opt = (sample_rate > 0).then_some(sample_rate);
-        let granule = scan_ogg_last_granule(reader, file_size);
+        let granule = scan_ogg_last_granule(reader, file_size)?;
         let duration_millis = match (granule, sr_opt) {
             (Some(g), Some(sr)) => u64::try_from((u128::from(g) * 1000) / u128::from(sr)).ok(),
             _ => None,
@@ -608,7 +614,7 @@ fn inspect_ogg_facts<R: Read + Seek>(
         let sample_rate = u32::from_le_bytes([pkt[36], pkt[37], pkt[38], pkt[39]]);
         let channels = u32::from_le_bytes([pkt[48], pkt[49], pkt[50], pkt[51]]);
         let sr_opt = (sample_rate > 0).then_some(sample_rate);
-        let granule = scan_ogg_last_granule(reader, file_size);
+        let granule = scan_ogg_last_granule(reader, file_size)?;
         let duration_millis = match (granule, sr_opt) {
             (Some(g), Some(sr)) => u64::try_from((u128::from(g) * 1000) / u128::from(sr)).ok(),
             _ => None,
@@ -640,6 +646,12 @@ fn inspect_ogg_facts<R: Read + Seek>(
 
     if matches!(facts.encoding, AudioEncoding::Other) {
         // Generic Ogg stream (e.g., Theora or unknown codec) is still already compressed.
+        if reader.is_budget_exceeded() {
+            return Ok(FactsOutcome::Limited {
+                hint: RecompressibilityHint::AlreadyCompressed,
+                detail: Some(EncodingDetail::Audio(facts)),
+            });
+        }
         return Ok(FactsOutcome::Complete {
             hint: RecompressibilityHint::AlreadyCompressed,
             detail: EncodingDetail::Audio(facts),
@@ -671,10 +683,20 @@ fn skip_id3v2_tag<R: Read + Seek>(reader: &mut BudgetReader<R>) -> Result<u64, D
             | u64::from(hdr[9]);
         let footer = if (hdr[5] & 0x10) != 0 { 10 } else { 0 };
         let offset = 10u64.saturating_add(tag_size).saturating_add(footer);
-        let _ = reader.seek(SeekFrom::Start(offset));
+        if let Err(e) = reader.seek(SeekFrom::Start(offset)) {
+            if reader.is_budget_exceeded() {
+                return Ok(0);
+            }
+            return Err(DetectError::Io(e));
+        }
         return Ok(offset);
     }
-    let _ = reader.seek(SeekFrom::Start(0));
+    if let Err(e) = reader.seek(SeekFrom::Start(0)) {
+        if reader.is_budget_exceeded() {
+            return Ok(0);
+        }
+        return Err(DetectError::Io(e));
+    }
     Ok(0)
 }
 
@@ -682,6 +704,7 @@ fn skip_id3v2_tag<R: Read + Seek>(reader: &mut BudgetReader<R>) -> Result<u64, D
 struct Mp3FrameInfo {
     mpeg_version: u8, // 3=MPEG1, 2=MPEG2, 0=MPEG2.5
     layer: u8,        // 3=L1, 2=L2, 1=L3
+    has_crc: bool,
     bitrate_kbps: u32,
     sample_rate: u32,
     channels: u16,
@@ -752,9 +775,11 @@ fn parse_mp3_frame_header(b: &[u8]) -> Option<Mp3FrameInfo> {
         _ => 17,
     };
 
+    let has_crc = (b[1] & 0x01) == 0;
     Some(Mp3FrameInfo {
         mpeg_version,
         layer,
+        has_crc,
         bitrate_kbps,
         sample_rate,
         channels,
@@ -798,10 +823,11 @@ fn inspect_mp3_facts<R: Read + Seek>(
         });
     };
 
-    // Check Xing / Info VBR header at frame_off + 4 + side_info_len (Layer III)
+    // Check Xing / Info VBR header at frame_off + 4 + crc_len + side_info_len (Layer III)
     let mut vbr_frames: Option<u32> = None;
     if info.layer == 1 {
-        let xing_off = frame_off + 4 + info.side_info_len;
+        let crc_len = if info.has_crc { 2 } else { 0 };
+        let xing_off = frame_off + 4 + crc_len + info.side_info_len;
         if buf.len() >= xing_off + 12
             && (&buf[xing_off..xing_off + 4] == b"Xing" || &buf[xing_off..xing_off + 4] == b"Info")
         {
@@ -940,6 +966,12 @@ fn inspect_au_facts<R: Read + Seek>(
         return Ok(FactsOutcome::Unsupported);
     }
     let data_offset = u32::from_be_bytes([hdr[4], hdr[5], hdr[6], hdr[7]]);
+    if data_offset < 24 {
+        return Ok(FactsOutcome::Limited {
+            hint: RecompressibilityHint::Unknown,
+            detail: None,
+        });
+    }
     let data_size_raw = u32::from_be_bytes([hdr[8], hdr[9], hdr[10], hdr[11]]);
     let enc_code = u32::from_be_bytes([hdr[12], hdr[13], hdr[14], hdr[15]]);
     let sample_rate = u32::from_be_bytes([hdr[16], hdr[17], hdr[18], hdr[19]]);
