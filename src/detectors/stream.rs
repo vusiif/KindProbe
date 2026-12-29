@@ -3,6 +3,9 @@ use std::io::{Read, Seek, SeekFrom};
 use super::cfb::{detect_cfb, CFB_MAGIC};
 use super::dmg::{probe_dmg_header_at_exact_eof, probe_dmg_stream_core};
 use super::fast_path::{probe_fast_path, probe_fast_path_core, FastPathCoreOutcome};
+use super::images::tga::{
+    parse_tga_header, probe_tga_header_at_exact_eof, probe_tga_stream_core, TGA_FOOTER_MAGIC_LEN,
+};
 use super::signatures::{
     probe_signatures, probe_signatures_core, SignatureMatch, SignatureMatchCore,
 };
@@ -169,6 +172,10 @@ fn probe_stream_core<R: Read + Seek>(
         return Ok(dmg_core);
     }
 
+    if let Some(tga_core) = probe_tga_header_at_exact_eof(reader, header, reached_eof)? {
+        return Ok(tga_core);
+    }
+
     if !reached_eof {
         if header.len() < (disks::iso::ISO_OFFSET as usize) + 6
             && can_probe_beyond_header(reader.total_read_bytes(), options.max_source_bytes_read, 6)
@@ -181,6 +188,18 @@ fn probe_stream_core<R: Read + Seek>(
         if can_probe_beyond_header(reader.total_read_bytes(), options.max_source_bytes_read, 8) {
             if let Some(dmg_core) = probe_dmg_stream_core(reader) {
                 return Ok(dmg_core);
+            }
+        }
+
+        if parse_tga_header(header).is_some()
+            && can_probe_beyond_header(
+                reader.total_read_bytes(),
+                options.max_source_bytes_read,
+                TGA_FOOTER_MAGIC_LEN,
+            )
+        {
+            if let Some(tga_core) = probe_tga_stream_core(reader, header) {
+                return Ok(tga_core);
             }
         }
     }
@@ -258,6 +277,10 @@ pub fn detect_stream<R: Read + Seek>(
         return Ok(dmg_core.to_report(Default::default(), ExtensionStatus::Undetermined));
     }
 
+    if let Some(tga_core) = probe_tga_header_at_exact_eof(reader, header, reached_eof)? {
+        return Ok(tga_core.to_report(Default::default(), ExtensionStatus::Undetermined));
+    }
+
     if !reached_eof {
         if header.len() < (disks::iso::ISO_OFFSET as usize) + 6
             && can_probe_beyond_header(reader.total_read_bytes(), options.max_source_bytes_read, 6)
@@ -270,6 +293,18 @@ pub fn detect_stream<R: Read + Seek>(
         if can_probe_beyond_header(reader.total_read_bytes(), options.max_source_bytes_read, 8) {
             if let Some(dmg_core) = probe_dmg_stream_core(reader) {
                 return Ok(dmg_core.to_report(Default::default(), ExtensionStatus::Undetermined));
+            }
+        }
+
+        if parse_tga_header(header).is_some()
+            && can_probe_beyond_header(
+                reader.total_read_bytes(),
+                options.max_source_bytes_read,
+                TGA_FOOTER_MAGIC_LEN,
+            )
+        {
+            if let Some(tga_core) = probe_tga_stream_core(reader, header) {
+                return Ok(tga_core.to_report(Default::default(), ExtensionStatus::Undetermined));
             }
         }
     }

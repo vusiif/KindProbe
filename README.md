@@ -159,7 +159,7 @@ KindProbe 是一个离线、本地、只读的 Rust CLI 与核心库（依规格
 | **AutoCAD 二进制 DXF** | `dxf_bin` | `null` | **Supported (Codegen)** | `AutoCAD Binary DXF` 头部特征核验 |
 | **Autodesk DWF 设计图纸** | `dwf` | `null` | **Supported (Codegen)** | `(DWF V` 头部特征核验 |
 | **Microsoft Write 旧式文档** | `wri` | `null` | **Supported (Codegen)** | `\x31\xBE\x00\x00` 4 字节魔数核验 |
-| **Xara 矢量绘图文档** | `xar` | `null` | **Supported (Codegen)** | `xar!` 4 字节魔数核验 |
+| **eXtensible ARchive (XAR)** | `xar` | `null` | **Supported (Codegen)** | `xar!` 4 字节魔数核验 |
 
 **支持平台验证状态**：
 - Linux x86_64 (`ubuntu-latest` CI / Debian): **Verified (PASS)**

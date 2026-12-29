@@ -101,8 +101,8 @@ fn test_detect_crypto_and_scientific_lidar() {
         ExtensionStatus::Match
     );
 
-    // 4. ZPAQ Archive
-    let zpaq_bytes = b"zPAQ\x01\x00\x00\x00";
+    // 4. ZPAQ Archive (locating tag 7kSt and block header zPQ)
+    let zpaq_bytes = b"7kSt\xa0\x31\x83\xd3\x8c\xb2\x28\xb0\xd3\x7a\x50\x51";
     let rep_zpaq = detect_bytes(zpaq_bytes, &opts).expect("detect zpaq");
     assert_eq!(rep_zpaq.format_id.as_deref(), Some("zpaq"));
     assert_eq!(rep_zpaq.category, "archive");

@@ -49,6 +49,7 @@ fn is_container_fid(fid: &str) -> bool {
             | "pptx"
             | "docm"
             | "xlsm"
+            | "xlsb"
             | "pptm"
             | "jar"
             | "apk"
@@ -80,6 +81,7 @@ fn check_zip_or_cfb<R: Read + Seek>(
             | "pptx"
             | "docm"
             | "xlsm"
+            | "xlsb"
             | "pptm"
             | "jar"
             | "apk"
@@ -130,6 +132,12 @@ fn probe_by_fid_core(header: &[u8], fid: &str) -> Option<DetectionCore> {
         "gif" => match super::images::gif::probe_gif(header) {
             super::images::gif::GifProbeResult::Confirmed { has_screen_desc } => {
                 Some(super::images::gif::make_gif_core(has_screen_desc))
+            }
+            _ => None,
+        },
+        "bmp" => match super::images::bmp::probe_bmp(header) {
+            super::images::bmp::BmpProbeResult::Confirmed => {
+                Some(super::images::bmp::make_bmp_core())
             }
             _ => None,
         },
@@ -256,6 +264,12 @@ fn probe_by_fid(header: &[u8], fid: &str) -> Option<DetectionReport> {
         "gif" => match super::images::gif::probe_gif(header) {
             super::images::gif::GifProbeResult::Confirmed { has_screen_desc } => {
                 Some(super::images::gif::make_gif_report(has_screen_desc))
+            }
+            _ => None,
+        },
+        "bmp" => match super::images::bmp::probe_bmp(header) {
+            super::images::bmp::BmpProbeResult::Confirmed => {
+                Some(super::images::bmp::make_bmp_report())
             }
             _ => None,
         },

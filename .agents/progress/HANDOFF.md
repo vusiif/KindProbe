@@ -41,6 +41,27 @@
 - 已建立固定混合负载的 Release 基线，覆盖 12 份 ZIP、EPUB、ODT、OOXML、CFB 和文本输入。Windows 的混合 P95 为 144 和 157 µs，WSL tmpfs 为 126 和 123 µs。同一 Linux 二进制在 `/mnt/c` 上的路径延迟另行记录。全部环境的源读取量和 Seek 一致，PPT 占这组输入源读取量约 75%。 [混合基准](../../research/mixed-corpus-baseline-2026-12-29.md)
 - Windows 剖析发现，PPT 的 8 B 文档头探针读入了整个 203,187 B 的流。4 KiB 流缓冲原型把该样本的源读取量从 217,011 B 降至 17,920 B，八轮路径 P95 的配对中位降幅为 25.9%，并通过 v2 严格评测的 88 个用例。小读取预算下，PPT 和 XLS 的检查状态或诊断发生变化。原型处于实验阶段，下一步先明确这些预算结果的兼容性要求。 [CFB 分阶段报告](../../research/cfb-office-stream-profile-2026-12-29.md)
 
+### PRONOM 对照与压缩率调研（2026-12-29）
+
+- 本地 `main` 的 `b4f0554` 已提交 CFB 剖析报告及交接更新，比 `origin/main` 领先一个提交。本轮为调研，当前交接更新待提交。
+- PRONOM V125 有 2,571 个 PUID、1,682 个原始名称。统一大小写和名称中的版本号，再人工合并明确的同族别名后得到 1,621 组。按“至少有一种版本可由对应探测器识别”的口径，首轮核对出 317 组（19.6%），其中 14 组已有证据表明只覆盖部分版本或变体。另有 39 组已核对缺少专门识别、266 组候选待核对、999 组尚未建立映射。19.6% 是这轮对照确认的下限。共享扩展名及识别到父容器均不计入子格式覆盖。 [PRONOM V125](https://pronom.nationalarchives.gov.uk/releases/v125)
+- 有效的 BMP 和 TGA 在原名、无后缀、错后缀下实测均为 `unknown`。源码对照还发现 XLSB、Outlook MSG、Visio VSD/VSDX、OneNote 和 iWork 缺少专门识别，ASCII DXF／FBX 和二进制 STL 与已支持的另一种序列化形式应分别评估。
+- 从 `b4f0554` 本地构建的 Windows Release 通过 v2 严格评测 88/88，覆盖 32 份独立输入和 22 个预期格式 ID。额外用 FFmpeg 生成 15 份媒体样本并以三种文件名运行，PNG、JPEG、GIF、WebP、TIFF、MP4、MOV、MKV、WebM、AVI、FLAC、MP3、WAV 的 39 个用例均正确，另外 6 个是上述 BMP、TGA 缺口。这些为受控样本的通过率，尚无可代表全格式或真实流量的准确率。
+- 压缩率可作为独立的元数据检查。ZIP 中央目录已有条目声明的原始与压缩大小，可汇总有效载荷，同时单列整个归档大小。`multilingual.zip` 的原始条目合计 256 B、压缩载荷 279 B、整个归档 1,089 B。图片和视频可报告相对明确像素基线的大小比，或报告比特率。实测 PNG 的 RGB8 基线为 4,608 B，文件 250 B。生成的 H.264 视频以 YUV420p 8-bit、48 帧为基线，原始像素 4,147,200 B，视频包载荷 56,478 B，约 73.4∶1。这些指标与 SeedArc 对文件再压缩可省多少空间是不同问题。 [ZIP 预检](../../src/detectors/zip_ooxml/cd_check.rs#L370) · [PNG 规范](https://www.w3.org/TR/png-3/) · [ffprobe 文档](https://www.ffmpeg.org/ffprobe.html)
+- 逐族对照、V125 XML、生成的媒体和复测 JSON 留在本地 `.sandbox-test/pronom-v125/`。继续时从 `crosswalk.tsv` 的待核对行入手，`audit.py` 和 `review.py` 可重新生成表格，`corpus-v2.json` 和 `media-results.json` 保留识别证据。V125 XML SHA-256 为 `c7c328dd0e131947667e9b94294c5d47e0b6ec8ec3040b7fd542ac605ecc6ec5`。
+
+### 高价值格式缺口补齐与静态规则校准（2026-12-29，未提交）
+
+- **新增格式支持**：
+  - **BMP**（[bmp.rs](../../src/detectors/images/bmp.rs)）：`BM` + 保留位全 0 + DIB 头尺寸（12/40/52/56/64/108/124）+ 宽高/planes/bpp/compression 结构校验，避免 ASCII `"BM..."` 误报。
+  - **TGA**（[tga.rs](../../src/detectors/images/tga.rs)）：18 B 头严格校验 + TGA 2.0 尾签名 `TRUEVISION-XFILE.\0`（支持流式尾部 seek 且仅在合法头后触发）及无尾标未压缩 TGA 1.0 精确尺寸自洽校验。
+  - **PSB / BigTIFF**（[registry.rs](../../src/detectors/rules/registry.rs)）：支持 Photoshop Large Document (`8BPS` v2) 及小端/大端 BigTIFF (`II+\0` / `MM\0+`, offset_size=8, reserved=0, ifd>=16)。
+  - **XLSB**（[schemas.rs](../../src/detectors/zip_ooxml/schemas.rs)、[xml.rs](../../src/detectors/zip_ooxml/xml.rs)）：支持 OPC ZIP + `application/vnd.ms-excel.sheet.binary.macroEnabled.main` + 流式校验 `xl/workbook.bin` 首个 BIFF12 记录 `BrtBeginBook` (`0x83 0x01 0x00`)。
+  - **分类折叠保护**：[format_table.rs](../../src/classify/format_table.rs) 保持 563 项冻结表不变，将 `bmp`/`tga`/`psb`/`bigtiff` 显式折叠为 `None`（回退为 `OtherCompressible`），防止误落入 `"text"`。
+- **静态规则校准与防误报加固**：修复 `pro_tools_session_pts`、`claris_works_cwk`、`quark_xpress_qxd`、`ecw_compressed`、`dted_elevation`、`pea`、`zpaq` 与 PRONOM V125 权威字节签名对齐；`dex` 补齐 `040`/`041`；`pbm`/`pgm`/`ppm` 补齐 ASCII `P1`–`P3` 与 CRLF/空白校验；`cpg` 限短字符集防正文误报；重建 `static_index.rs`（787 条规则）并更新 `extension/registry.rs`（1,412 项，`hlp` 指向 `hlp`）；修正 `README.md` 中 `xar!` 的描述。
+- **验证结论**：Windows 本地通过 `cargo fmt --check`、`cargo clippy --all-targets --all-features -- -D warnings`、全量 `cargo test --all-targets` 与 `cargo test --doc`（共 **295 项测试 / 62 套件全绿**，含新增 [test_format_gaps_and_rule_fixes.rs](../../tests/test_format_gaps_and_rule_fixes.rs)）、`evaluate_file_corpus.py --suite v2 --strict` **88/88**，以及 `.sandbox-test/pronom-v125/media/` 全部 **45/45** FFmpeg 真实媒体样本（BMP/TGA 原名/无后缀/错后缀 6/6 全过）。
+- **待办**：确认并提交当前工作区改动；按需推进面向 SeedArc 再压缩空间评估的编码/容器事实探针（ZIP 按压缩方法字节拆分、JPEG 熵编码/渐进/采样、图像/视频编码格式与无压缩流识别）。
+
 ## 历史交接
 
 ### 2026-12-25 通用文件识别

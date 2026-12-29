@@ -6,6 +6,7 @@ pub enum OoxmlFormatKind {
     Docm,
     Xlsx,
     Xlsm,
+    Xlsb,
     Pptx,
     Pptm,
 }
@@ -17,6 +18,7 @@ impl OoxmlFormatKind {
             Self::Docm => "docm",
             Self::Xlsx => "xlsx",
             Self::Xlsm => "xlsm",
+            Self::Xlsb => "xlsb",
             Self::Pptx => "pptx",
             Self::Pptm => "pptm",
         }
@@ -32,15 +34,20 @@ impl OoxmlFormatKind {
             Self::Docm => "ooxml.word_macro_main_part",
             Self::Xlsx => "ooxml.spreadsheet_main_part",
             Self::Xlsm => "ooxml.spreadsheet_macro_main_part",
+            Self::Xlsb => "ooxml.spreadsheet_binary_main_part",
             Self::Pptx => "ooxml.presentation_main_part",
             Self::Pptm => "ooxml.presentation_macro_main_part",
         }
     }
 
+    pub fn is_binary_biff12(&self) -> bool {
+        matches!(self, Self::Xlsb)
+    }
+
     pub fn expected_root_local(&self) -> &'static [u8] {
         match self {
             Self::Docx | Self::Docm => b"document",
-            Self::Xlsx | Self::Xlsm => b"workbook",
+            Self::Xlsx | Self::Xlsm | Self::Xlsb => b"workbook",
             Self::Pptx | Self::Pptm => b"presentation",
         }
     }
@@ -55,6 +62,7 @@ impl OoxmlFormatKind {
                 ns == b"http://schemas.openxmlformats.org/spreadsheetml/2006/main"
                     || ns == b"http://purl.oclc.org/ooxml/spreadsheetml/main"
             }
+            Self::Xlsb => false,
             Self::Pptx | Self::Pptm => {
                 ns == b"http://schemas.openxmlformats.org/presentationml/2006/main"
                     || ns == b"http://purl.oclc.org/ooxml/presentationml/main"
@@ -82,6 +90,7 @@ pub fn classify_ooxml_content_type(ct: &str) -> Option<OoxmlFormatKind> {
         }
         "application/vnd.ms-excel.sheet.macroEnabled.main+xml"
         | "application/vnd.ms-excel.template.macroEnabled.main+xml" => Some(OoxmlFormatKind::Xlsm),
+        "application/vnd.ms-excel.sheet.binary.macroEnabled.main" => Some(OoxmlFormatKind::Xlsb),
 
         // Presentation
         "application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"

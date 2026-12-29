@@ -116,13 +116,22 @@ pub fn probe_signatures_core(header: &[u8]) -> SignatureMatchCore {
             }
         }
         0x1F | b'B' | 0xFD | 0x28 => {
-            // Gzip (0x1F), Bzip2 ('B'), XZ (0xFD), Zstd (0x28)
+            // Gzip (0x1F), Bzip2 ('B'), XZ (0xFD), Zstd (0x28), BMP ('B')
             match probe_archive_signatures_core(header) {
                 ArchiveMatchCore::Confirmed(c) => return SignatureMatchCore::Confirmed(c),
                 ArchiveMatchCore::Truncated(fmt) => {
                     return SignatureMatchCore::Truncated(Cow::Borrowed(fmt))
                 }
                 ArchiveMatchCore::None => (),
+            }
+            if b0 == b'B' {
+                match probe_image_signatures_core(header) {
+                    ImageMatchCore::Confirmed(c) => return SignatureMatchCore::Confirmed(c),
+                    ImageMatchCore::Truncated(fmt) => {
+                        return SignatureMatchCore::Truncated(Cow::Borrowed(fmt))
+                    }
+                    ImageMatchCore::None => (),
+                }
             }
         }
         0x1A | b'I' => {

@@ -47,6 +47,40 @@ fn validate_tiff_be(header: &[u8]) -> ValidationStatus {
     }
 }
 
+fn validate_bigtiff_le(header: &[u8]) -> ValidationStatus {
+    if header.len() < 16 {
+        return ValidationStatus::Truncated;
+    }
+    let offset_size = u16::from_le_bytes([header[4], header[5]]);
+    let reserved = u16::from_le_bytes([header[6], header[7]]);
+    let ifd = u64::from_le_bytes([
+        header[8], header[9], header[10], header[11], header[12], header[13], header[14],
+        header[15],
+    ]);
+    if offset_size == 8 && reserved == 0 && ifd >= 16 {
+        ValidationStatus::Valid
+    } else {
+        ValidationStatus::Invalid
+    }
+}
+
+fn validate_bigtiff_be(header: &[u8]) -> ValidationStatus {
+    if header.len() < 16 {
+        return ValidationStatus::Truncated;
+    }
+    let offset_size = u16::from_be_bytes([header[4], header[5]]);
+    let reserved = u16::from_be_bytes([header[6], header[7]]);
+    let ifd = u64::from_be_bytes([
+        header[8], header[9], header[10], header[11], header[12], header[13], header[14],
+        header[15],
+    ]);
+    if offset_size == 8 && reserved == 0 && ifd >= 16 {
+        ValidationStatus::Valid
+    } else {
+        ValidationStatus::Invalid
+    }
+}
+
 fn validate_ico_or_cur(header: &[u8]) -> ValidationStatus {
     if header.len() < 6 {
         return ValidationStatus::Truncated;
@@ -66,6 +100,19 @@ fn validate_psd(header: &[u8]) -> ValidationStatus {
     let version = u16::from_be_bytes([header[4], header[5]]);
     let reserved_zero = header[6..12] == [0, 0, 0, 0, 0, 0];
     if version == 1 && reserved_zero {
+        ValidationStatus::Valid
+    } else {
+        ValidationStatus::Invalid
+    }
+}
+
+fn validate_psb(header: &[u8]) -> ValidationStatus {
+    if header.len() < 12 {
+        return ValidationStatus::Truncated;
+    }
+    let version = u16::from_be_bytes([header[4], header[5]]);
+    let reserved_zero = header[6..12] == [0, 0, 0, 0, 0, 0];
+    if version == 2 && reserved_zero {
         ValidationStatus::Valid
     } else {
         ValidationStatus::Invalid
@@ -344,5 +391,47 @@ pub static DECLARATIVE_RULES: &[SignatureRule] = &[
         evidence_code: "sig.chm.magic",
         verification: Verification::Structure,
         validator: Some(validate_chm),
+    },
+    // 15. Photoshop Large Document Format (PSB)
+    SignatureRule {
+        format_id: "psb",
+        category: "image",
+        container_id: None,
+        recommended_ext: "psb",
+        accepted_exts: &["psb"],
+        patterns: &[MagicPattern::new(0, b"8BPS\x00\x02")],
+        min_header_len: 12,
+        priority: 90,
+        evidence_code: "sig.psb.magic",
+        verification: Verification::Structure,
+        validator: Some(validate_psb),
+    },
+    // 16. BigTIFF Little-Endian
+    SignatureRule {
+        format_id: "bigtiff",
+        category: "image",
+        container_id: None,
+        recommended_ext: "btf",
+        accepted_exts: &["btf", "tf8", "tif", "tiff"],
+        patterns: &[MagicPattern::new(0, b"II+\0")],
+        min_header_len: 16,
+        priority: 85,
+        evidence_code: "sig.bigtiff.magic",
+        verification: Verification::Structure,
+        validator: Some(validate_bigtiff_le),
+    },
+    // 17. BigTIFF Big-Endian
+    SignatureRule {
+        format_id: "bigtiff",
+        category: "image",
+        container_id: None,
+        recommended_ext: "btf",
+        accepted_exts: &["btf", "tf8", "tif", "tiff"],
+        patterns: &[MagicPattern::new(0, b"MM\0+")],
+        min_header_len: 16,
+        priority: 85,
+        evidence_code: "sig.bigtiff.magic",
+        verification: Verification::Structure,
+        validator: Some(validate_bigtiff_be),
     },
 ];

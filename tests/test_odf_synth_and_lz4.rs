@@ -94,7 +94,7 @@ fn test_detect_packages_and_disks() {
 
     // 2. PeaZip Archive (PEA)
     let mut pea = vec![0u8; 32];
-    pea[0..3].copy_from_slice(b"\xea\x06\x00");
+    pea[0..6].copy_from_slice(b"\x00\x00POD\x00");
     let rep_pea = detect_bytes(&pea, &opts).expect("detect pea");
     assert_eq!(rep_pea.format_id.as_deref(), Some("pea"));
     assert_eq!(rep_pea.category, "archive");

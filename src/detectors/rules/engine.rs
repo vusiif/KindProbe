@@ -367,3 +367,79 @@ pub(crate) fn validate_eac3(header: &[u8]) -> ValidationStatus {
         ValidationStatus::Invalid
     }
 }
+
+fn skip_netpbm_ws_and_comments(header: &[u8], mut i: usize) -> usize {
+    while i < header.len() {
+        let b = header[i];
+        if matches!(b, b' ' | b'\t' | b'\r' | b'\n') {
+            i += 1;
+        } else if b == b'#' {
+            while i < header.len() && header[i] != b'\n' {
+                i += 1;
+            }
+        } else {
+            break;
+        }
+    }
+    i
+}
+
+pub(crate) fn validate_netpbm_binary(header: &[u8]) -> ValidationStatus {
+    if header.len() < 3 {
+        return ValidationStatus::Truncated;
+    }
+    if !matches!(header[2], b'\n' | b'\r' | b' ' | b'\t') {
+        return ValidationStatus::Invalid;
+    }
+    let idx = skip_netpbm_ws_and_comments(header, 3);
+    if idx >= header.len() || header[idx].is_ascii_digit() {
+        ValidationStatus::Valid
+    } else {
+        ValidationStatus::Invalid
+    }
+}
+
+pub(crate) fn validate_netpbm_ascii(header: &[u8]) -> ValidationStatus {
+    if header.len() < 6 {
+        return ValidationStatus::Truncated;
+    }
+    if !matches!(header[2], b'\n' | b'\r' | b' ' | b'\t') {
+        return ValidationStatus::Invalid;
+    }
+    let i1 = skip_netpbm_ws_and_comments(header, 3);
+    let mut j1 = i1;
+    while j1 < header.len() && header[j1].is_ascii_digit() {
+        j1 += 1;
+    }
+    if j1 == i1 || j1 >= header.len() || !matches!(header[j1], b' ' | b'\t' | b'\r' | b'\n' | b'#')
+    {
+        return ValidationStatus::Invalid;
+    }
+    let i2 = skip_netpbm_ws_and_comments(header, j1);
+    let mut j2 = i2;
+    while j2 < header.len() && header[j2].is_ascii_digit() {
+        j2 += 1;
+    }
+    if j2 > i2 && (j2 == header.len() || matches!(header[j2], b' ' | b'\t' | b'\r' | b'\n' | b'#'))
+    {
+        ValidationStatus::Valid
+    } else {
+        ValidationStatus::Invalid
+    }
+}
+
+pub(crate) fn validate_cpg(header: &[u8]) -> ValidationStatus {
+    if header.len() < 5 {
+        return ValidationStatus::Truncated;
+    }
+    // ESRI .cpg files contain only a short charset identifier (e.g., "UTF-8\n").
+    if header.len() <= 32
+        && header[5..]
+            .iter()
+            .all(|b| matches!(b, b' ' | b'\t' | b'\r' | b'\n'))
+    {
+        ValidationStatus::Valid
+    } else {
+        ValidationStatus::Invalid
+    }
+}

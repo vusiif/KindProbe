@@ -1,5 +1,6 @@
 use super::cfb::CFB_MAGIC;
 use super::dmg::probe_dmg_slice_core;
+use super::images::tga::{parse_tga_header, probe_tga_slice_core, TGA_FOOTER_MAGIC_LEN};
 use super::signatures::{
     probe_signatures, probe_signatures_core, SignatureMatch, SignatureMatchCore,
 };
@@ -123,6 +124,9 @@ pub fn detect_bytes_non_container_core(
         if let Some(dmg_core) = probe_dmg_slice_core(header) {
             return Ok(Some(dmg_core));
         }
+        if let Some(tga_core) = probe_tga_slice_core(header) {
+            return Ok(Some(tga_core));
+        }
         return Ok(Some(DetectionCore::unknown()));
     }
 
@@ -139,8 +143,23 @@ pub fn detect_bytes_non_container_core(
     }
 
     if can_probe_beyond_header(bytes_read, options.max_source_bytes_read, 8) {
+        if bytes.len() >= 512 {
+            bytes_read = bytes_read.saturating_add(8);
+        }
         if let Some(dmg_core) = probe_dmg_slice_core(bytes) {
             return Ok(Some(dmg_core));
+        }
+    }
+
+    if parse_tga_header(header).is_some()
+        && can_probe_beyond_header(
+            bytes_read,
+            options.max_source_bytes_read,
+            TGA_FOOTER_MAGIC_LEN,
+        )
+    {
+        if let Some(tga_core) = probe_tga_slice_core(bytes) {
+            return Ok(Some(tga_core));
         }
     }
 
@@ -188,6 +207,15 @@ pub fn detect_bytes_non_container(
                 ExtensionStatus::Undetermined,
             )));
         }
+        if let Some(tga_core) = probe_tga_slice_core(header) {
+            return Ok(Some(tga_core.to_report(
+                DetectionStats {
+                    source_bytes_read: header.len(),
+                    ..Default::default()
+                },
+                ExtensionStatus::Undetermined,
+            )));
+        }
         return Ok(Some(DetectionCore::unknown().to_report(
             DetectionStats {
                 source_bytes_read: header.len(),
@@ -220,6 +248,29 @@ pub fn detect_bytes_non_container(
         seek_count = seek_count.saturating_add(1);
         if let Some(dmg_core) = probe_dmg_slice_core(bytes) {
             return Ok(Some(dmg_core.to_report(
+                DetectionStats {
+                    source_bytes_read: bytes_read,
+                    seek_count,
+                    ..Default::default()
+                },
+                ExtensionStatus::Undetermined,
+            )));
+        }
+    }
+
+    if parse_tga_header(header).is_some()
+        && can_probe_beyond_header(
+            bytes_read,
+            options.max_source_bytes_read,
+            TGA_FOOTER_MAGIC_LEN,
+        )
+    {
+        if bytes.len() >= TGA_FOOTER_MAGIC_LEN {
+            bytes_read = bytes_read.saturating_add(TGA_FOOTER_MAGIC_LEN);
+        }
+        seek_count = seek_count.saturating_add(1);
+        if let Some(tga_core) = probe_tga_slice_core(bytes) {
+            return Ok(Some(tga_core.to_report(
                 DetectionStats {
                     source_bytes_read: bytes_read,
                     seek_count,

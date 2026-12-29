@@ -1,4 +1,4 @@
-use crate::detectors::rules::engine::validate_binary_6_from_3;
+use crate::detectors::rules::engine::{validate_binary_6_from_3, validate_cpg};
 use crate::detectors::rules::types::{MagicPattern, SignatureRule};
 use crate::model::Verification;
 
@@ -118,7 +118,7 @@ pub static GEOSPATIAL_VECTOR_CAD_RULES: &[SignatureRule] = &[
         priority: 45,
         evidence_code: "rule.cpg.magic",
         verification: Verification::Signature,
-        validator: None,
+        validator: Some(validate_cpg),
     },
     SignatureRule {
         format_id: "prj",

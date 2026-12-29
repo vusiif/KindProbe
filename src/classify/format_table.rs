@@ -658,6 +658,9 @@ pub(crate) fn canonicalize_main_format(
             if let Some(canonical) = lookup_canonical_id(fid) {
                 return Some(canonical);
             }
+            if matches!(fid, "bmp" | "tga" | "psb" | "bigtiff") {
+                return None;
+            }
             // Every remaining `main`-only confirmed format ID corresponds to a text/source
             // subtype collapsed into `"text"` on `seedarc-r2`.
             Some("text")

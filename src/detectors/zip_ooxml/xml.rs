@@ -12,6 +12,26 @@ pub enum MainPartXmlOutcome {
     InvalidRoot(String),
 }
 
+fn verify_biff12_workbook<R: BufRead>(
+    mut reader: R,
+    expected_kind: OoxmlFormatKind,
+) -> Result<MainPartXmlOutcome, WarningItem> {
+    let mut header = [0u8; 3];
+    if reader.read_exact(&mut header).is_err() {
+        return Ok(MainPartXmlOutcome::InvalidRoot(
+            "Main BIFF12 workbook part is truncated or unreadable".to_string(),
+        ));
+    }
+    // MS-XLSB BrtBeginBook record: ID 0x0083 (7-bit varint 0x83, 0x01) + length 0x00.
+    if header == [0x83, 0x01, 0x00] {
+        Ok(MainPartXmlOutcome::Valid(expected_kind))
+    } else {
+        Ok(MainPartXmlOutcome::InvalidRoot(
+            "Main BIFF12 workbook part does not start with BrtBeginBook (0x0083)".to_string(),
+        ))
+    }
+}
+
 /// Verifies that the main document/workbook/presentation part XML has a valid
 /// root element corresponding to the expected OOXML format kind and adheres to max_depth.
 pub fn verify_main_part_xml<R: BufRead>(
@@ -19,6 +39,10 @@ pub fn verify_main_part_xml<R: BufRead>(
     expected_kind: OoxmlFormatKind,
     max_depth: usize,
 ) -> Result<MainPartXmlOutcome, WarningItem> {
+    if expected_kind.is_binary_biff12() {
+        return verify_biff12_workbook(reader, expected_kind);
+    }
+
     let mut reader = NsReader::from_reader(reader);
     reader.config_mut().trim_text(false);
     reader.config_mut().check_comments = false;

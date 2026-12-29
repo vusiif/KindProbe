@@ -105,7 +105,7 @@ fn test_detect_batch_1000_geo_audio_and_office() {
     let opts = DetectOptions::default();
 
     // 1. DTED Elevation
-    let dted = b"VOL1DTED\x00\x00\x00\x00\x00\x00";
+    let dted = b"UHL10000000W0000000N000000000000";
     let rep = detect_bytes(dted, &opts).expect("detect dted");
     assert_eq!(rep.format_id.as_deref(), Some("dted_elevation"));
     assert_eq!(rep.category, "geospatial");
