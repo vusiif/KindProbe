@@ -1,10 +1,10 @@
 # KindProbe 架构与工程交接文档 (HANDOFF)
 
-## 主线交接（2026-12-29，5 项 Release 性能优化）
+## 主线交接（2026-12-29，准备发布 `v0.4.0`）
 
 ### 分支与发布状态
 
-- 当前本地 `main` 已包含 `02c4a5e` 审查修复与本轮 **5 项 Release 性能优化**（较 `v0.3.2` 领先 **14 个提交**，待视需要切出下一版本）。
+- 当前本地 `main` 准备切出 **`v0.4.0`**（在 `56cd5d3` 之上更新 `Cargo.toml`、`Cargo.lock`、`CHANGELOG.md`、`README.md`），涵盖 Batches 1–3 格式扩充、有界编码事实 (`--facts`)、P0/P1/P2 全量审计修复及两轮热路径性能优化。
 - `v0.3.1` 发布基线为 `d3b734b`。CSV/TSV 修复、ZIP 优化和 v1 语料评测随该版本发布。 [变更日志](../../CHANGELOG.md#031---2026-12-28)
 - `v0.3.1` 的 Windows x64、Linux x64 和 macOS ARM64 发布包及对应 SHA-256 校验文件已上线。 [GitHub Release](https://github.com/vusiif/KindProbe/releases/tag/v0.3.1)
 - `v0.3.2` 已于 2026-12-28 从 `c3d10d8` 正式发布。变更包含 ZIP 去重优化、v2 语料扩充及三平台严格检查。 [变更日志](../../CHANGELOG.md#032---2026-12-28) · [GitHub Release](https://github.com/vusiif/KindProbe/releases/tag/v0.3.2)

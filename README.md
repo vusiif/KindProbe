@@ -2,7 +2,7 @@
 
 > 独立离线文件真实格式识别工具与 Rust 库（依据内容证据识别格式，推荐规范扩展名）。
 
-**当前主线版本为 `v0.3.2`。** 详见 [版本记录](CHANGELOG.md)。
+**当前主线版本为 `v0.4.0`。** 详见 [版本记录](CHANGELOG.md)。
 
 项目支持 1,435 项扩展名映射、801 条静态特征规则（60 个生成领域模块 + 20 条核心声明规则），并提供轻量 `DetectionCore`、有界编码/再压缩事实检查 (`--facts`)、流式 XML 与容器防欺骗校验、SWAR 文本快筛及多核并行批量 CLI。
 
@@ -15,7 +15,7 @@
 KindProbe 是一个离线、本地、只读的 Rust CLI 与核心库（依规格 `docs/FILE_FORMAT_RUST_SPEC_V1_2.md` 实现）：
 - **内容优先**：识别完全基于文件内部结构与魔数证据，绝不依赖扩展名做身份确认。
 - **扩展名诊断分离**：扩展名仅在内容识别后独立执行匹配诊断（`match` / `mismatch` / `missing` / `unrecognized` / `undetermined`），错误后缀不改变内容结论。
-- **句柄级安全核验**：`detect_path` 先打开 `File` 句柄，再在已打开句柄上执行 `fstat`（`file.metadata()?.is_file()`）核验普通文件，拒绝目录、管道与设备，杜绝路径式检查与打开之间的 TOCTOU 竞态。
+- **句柄级安全核验**：`detect_path` 在 Unix 平台先预检路径以避免 POSIX FIFO 在 `open(2)` 阻塞，所有平台均在已打开的 `File` 句柄上执行 `fstat`（`file.metadata()?.is_file()`）核验普通文件，拒绝目录、管道与设备并杜绝路径式检查与打开之间的 TOCTOU 竞态。
 - **严格资源预算**：所有读取均经过 `BudgetReader` 计数适配器，按如下作用范围对内存、I/O 与解析深度设防（进程级 Docker/OS 时间与内存护栏仅作为测试保护，不虚报为库内置保证）：
   - `initial_window_size`（默认 `4 KiB`）：流式入口仅按 `initial_window_size.min(max_source_bytes_read)` 分配头窗缓冲区（超出可读预算时不预分配），并与切片路径共用头窗复用与探针顺序；
   - `max_source_bytes_read`（默认 `8 MiB`）：通过 `BudgetReader` 强制限制底层总读取字节数及越窗探针（如 ISO/DMG），超限即中止并标记 `Inspection::Limited`；

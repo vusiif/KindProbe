@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.4.0] - 2026-12-29
 
 ### Added
 
@@ -14,16 +14,17 @@
 
 - Cap CFB stream internal buffer to 4 KiB (`cfb::OpenOptions::max_buffer_size`) to eliminate over-reading on legacy Office probes (PPT/XLS) and tighten PPT stream budget checks (`55646c7`).
 - Skip redundant path syscalls, reuse header buffers across ZIP/CFB detectors, optimize CFB directory deduplication for large containers, and pool OOXML deflate/XML scratch buffers (`001c112`).
+- Gate pre-open `std::fs::metadata(path)` behind `#[cfg(unix)]` in path-based APIs, enable release ThinLTO (`lto = "thin"`, `codegen-units = 1`), add a zero-false-negative 2048-bit bigram + 128-bit ASCII `WindowView` pre-filter across `source_code/`, speed up ZIP central directory scanning with first/last-byte dispatch and per-archive seeded `FastBuildHasher`, and cache prechecked CFB sectors with deferred `CfbHeaderReader` seeks (`56cd5d3`).
 
 ### Security & Fixes (P0/P1 Audit Hardening)
 
 - Prevent unbounded 1-byte `read_exact` syscall storms in JPEG marker scanning (`src/facts/image.rs`) with stack-buffered scanning and consecutive fill-byte caps.
-- Check `std::fs::metadata(path)` before `File::open(path)` in `detect_path`, `detect_path_core`, and `inspect_encoding_facts_path` so POSIX FIFOs do not block in `open(2)`.
+- Check `std::fs::metadata(path)` before `File::open(path)` on Unix (`#[cfg(unix)]`) in `detect_path`, `detect_path_core`, and `inspect_encoding_facts_path` so POSIX FIFOs do not block in `open(2)`, while retaining post-open `fstat` checks on all platforms.
 - Eliminate `AxmlStringPool` heap-allocation amplification in APK binary manifest parsing (`src/detectors/zip_ooxml/apk_manifest.rs`).
 - Handle ZIP64 sentinel values in central directory precheck (`cd_check.rs`) and restore `npz` detection in the `ZipArchive` fallback path (`packages.rs`).
 - Fix uncompressed AVI video FourCC matching (`DIB`/`RAW`), share source read budget across detection and facts inspection, handle MP3 CRC16 offsets in `Xing`/`Info` parsing, fix TIFF `BitsPerSample` arrays, and return `Unknown` for empty/dir-only ZIPs.
 - Prevent extension fast-path from preempting `modern_binary` and higher-priority signatures (`fast_path.rs`); preserve `budget.source_read_exceeded` over `format.unknown` in `*_core` APIs and register missing CFB warning codes in `src/model/tables.rs`.
-- Reject truncated deflate streams (`BufError`) in `SliceDeflateReader`, validate EPUB/ODF mimetype bounds and template MIME types, align CFB PPT `Current User` case-insensitive path handling, fix `--stdin` exact 8 MiB boundary check, handle symlinks safely in batch walker, and move Chinese evidence explanations in `src/cli/i18n.rs`.
+- Reject truncated deflate streams (`BufError`) in `SliceDeflateReader`, validate EPUB/ODF mimetype bounds and template MIME types, align CFB PPT `Current User` case-insensitive path handling, handle symlinks safely in batch walker, and move Chinese evidence explanations in `src/cli/i18n.rs`.
 - Tighten text/rule disambiguation for unified diffs vs YAML, timestamped log lines vs JSON, `"/*"` inside JSON strings vs JSON5, shebang interpreter parsing, `3ds` vs TIFF BE/BigTIFF BE/CRW BE, AAC ADTS headers, Draco `encoder_method=2`, and Apple TrueType `true` dispatch.
 
 ### Testing & CI
