@@ -649,6 +649,15 @@ pub(crate) fn canonicalize_main_format(
             if fid == "opus" {
                 return Some("ogg");
             }
+            if matches!(fid, "aup3" | "sqlite2") {
+                return Some("sqlite3");
+            }
+            if fid == "feather" {
+                return Some("arrow");
+            }
+            if fid == "draco" {
+                return Some("drc");
+            }
             if let Some(alias) = map_legacy_binary_alias(fid) {
                 return Some(alias);
             }
@@ -664,7 +673,10 @@ pub(crate) fn canonicalize_main_format(
             if let Some(canonical) = lookup_canonical_id(fid) {
                 return Some(canonical);
             }
-            if matches!(fid, "bmp" | "tga" | "psb" | "bigtiff") {
+            if matches!(
+                fid,
+                "bmp" | "tga" | "psb" | "bigtiff" | "one" | "onetoc2" | "aseprite" | "crw"
+            ) {
                 return None;
             }
             // Every remaining `main`-only confirmed format ID corresponds to a text/source

@@ -53,6 +53,9 @@ fn is_container_fid(fid: &str) -> bool {
             | "pptm"
             | "vsdx"
             | "vsdm"
+            | "pages"
+            | "numbers"
+            | "keynote"
             | "jar"
             | "apk"
             | "epub"
@@ -68,6 +71,7 @@ fn is_container_fid(fid: &str) -> bool {
             | "msi"
             | "msg"
             | "vsd"
+            | "pub"
             | "ooxml_encrypted"
     )
 }
@@ -90,6 +94,9 @@ fn check_zip_or_cfb<R: Read + Seek>(
             | "pptm"
             | "vsdx"
             | "vsdm"
+            | "pages"
+            | "numbers"
+            | "keynote"
             | "jar"
             | "apk"
             | "epub"
@@ -114,7 +121,7 @@ fn check_zip_or_cfb<R: Read + Seek>(
         return Ok(Some(rep));
     } else if matches!(
         fid,
-        "cfb" | "doc" | "xls" | "ppt" | "msi" | "msg" | "vsd" | "ooxml_encrypted"
+        "cfb" | "doc" | "xls" | "ppt" | "msi" | "msg" | "vsd" | "pub" | "ooxml_encrypted"
     ) && header.len() >= 8
         && header.starts_with(CFB_MAGIC)
     {
@@ -171,7 +178,7 @@ fn probe_by_fid_core(header: &[u8], fid: &str) -> Option<DetectionCore> {
             FontMatchCore::Confirmed(c) => Some(c),
             _ => None,
         },
-        "sqlite3" | "gpkg" | "pcap" | "pcapng" | "parquet" | "avro" => {
+        "sqlite3" | "gpkg" | "aup3" | "pcap" | "pcapng" | "parquet" | "avro" => {
             match probe_database_signatures_core(header) {
                 DatabaseMatchCore::Confirmed(c) => Some(c),
                 _ => None,
@@ -302,7 +309,7 @@ fn probe_by_fid(header: &[u8], fid: &str) -> Option<DetectionReport> {
             FontMatch::Confirmed(r) => Some(*r),
             _ => None,
         },
-        "sqlite3" | "gpkg" | "pcap" | "pcapng" | "parquet" | "avro" => {
+        "sqlite3" | "gpkg" | "aup3" | "pcap" | "pcapng" | "parquet" | "avro" => {
             match probe_database_signatures(header) {
                 DatabaseMatch::Confirmed(r) => Some(*r),
                 _ => None,

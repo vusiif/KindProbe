@@ -94,6 +94,30 @@ pub(super) fn check_cd_packages(
             &["xpi"],
             "zip.xpi.manifest",
         ),
+        (
+            cd_check.has_iwork_keynote,
+            "keynote",
+            "document",
+            "key",
+            &["key"],
+            "zip.iwork.keynote",
+        ),
+        (
+            cd_check.has_iwork_numbers,
+            "numbers",
+            "document",
+            "numbers",
+            &["numbers"],
+            "zip.iwork.numbers",
+        ),
+        (
+            cd_check.has_iwork_pages,
+            "pages",
+            "document",
+            "pages",
+            &["pages", "template"],
+            "zip.iwork.pages",
+        ),
     ];
 
     for &(matched, fid, cat, rec, exts, evidence) in specs {
@@ -187,6 +211,11 @@ pub fn check_zip_packages_with_options<R: Read + Seek>(
         report.evidence.push(EvidenceItem::new("zip.msix.manifest"));
         return true;
     }
+    let mut has_keynote_apxl = false;
+    let mut has_iwork_doc_iwa = false;
+    let mut has_iwork_slide_iwa = false;
+    let mut has_iwork_calc_iwa = false;
+    let mut has_iwork_metadata = false;
     for i in 0..archive.len() {
         if let Ok(entry) = archive.by_index_raw(i) {
             if let Ok(name) = entry.name() {
@@ -200,8 +229,39 @@ pub fn check_zip_packages_with_options<R: Read + Seek>(
                     report.evidence.push(EvidenceItem::new("zip.nupkg.nuspec"));
                     return true;
                 }
+                if name == "index.apxl" {
+                    has_keynote_apxl = true;
+                } else if name == "Index/Document.iwa" {
+                    has_iwork_doc_iwa = true;
+                } else if (name.starts_with("Index/Slide") || name.starts_with("Index/MasterSlide"))
+                    && name.ends_with(".iwa")
+                {
+                    has_iwork_slide_iwa = true;
+                } else if name.starts_with("Index/CalculationEngine") && name.ends_with(".iwa") {
+                    has_iwork_calc_iwa = true;
+                } else if name == "Metadata/Properties.plist"
+                    || name == "Metadata/BuildVersionHistory.plist"
+                {
+                    has_iwork_metadata = true;
+                }
             }
         }
+    }
+
+    if has_keynote_apxl || (has_iwork_doc_iwa && has_iwork_slide_iwa) {
+        apply_pkg(report, "keynote", "document", "key", &["key"]);
+        report.evidence.push(EvidenceItem::new("zip.iwork.keynote"));
+        return true;
+    }
+    if has_iwork_calc_iwa && (has_iwork_doc_iwa || has_iwork_metadata) {
+        apply_pkg(report, "numbers", "document", "numbers", &["numbers"]);
+        report.evidence.push(EvidenceItem::new("zip.iwork.numbers"));
+        return true;
+    }
+    if has_iwork_doc_iwa && has_iwork_metadata {
+        apply_pkg(report, "pages", "document", "pages", &["pages", "template"]);
+        report.evidence.push(EvidenceItem::new("zip.iwork.pages"));
+        return true;
     }
 
     false

@@ -188,4 +188,17 @@ pub static NETPBM_RULES: &[SignatureRule] = &[
         verification: Verification::Signature,
         validator: None,
     },
+    SignatureRule {
+        format_id: "ilbm",
+        category: "image",
+        container_id: None,
+        recommended_ext: "lbm",
+        accepted_exts: &["lbm", "ilbm"],
+        patterns: &[MagicPattern::new(0, b"FORM"), MagicPattern::new(8, b"PBM ")],
+        min_header_len: 12,
+        priority: 50,
+        evidence_code: "rule.ilbm.pbm",
+        verification: Verification::Signature,
+        validator: None,
+    },
 ];

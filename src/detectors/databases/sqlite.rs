@@ -11,9 +11,21 @@ pub enum SqliteMatch {
     None,
 }
 
-pub fn make_sqlite_core(is_gpkg: bool, verification: Verification) -> DetectionCore {
-    if is_gpkg {
-        DetectionCore {
+#[derive(Clone, Copy)]
+enum SqliteSubtype {
+    Plain,
+    GeoPackage,
+    AudacityProject,
+}
+
+fn make_sqlite_subtype_core(subtype: SqliteSubtype, verification: Verification) -> DetectionCore {
+    let secondary_evidence = if verification == Verification::Structure {
+        Some("sig.sqlite.page_size")
+    } else {
+        None
+    };
+    match subtype {
+        SqliteSubtype::GeoPackage => DetectionCore {
             format_id: Some("gpkg"),
             category: "database",
             container_id: Some("sqlite3"),
@@ -23,16 +35,25 @@ pub fn make_sqlite_core(is_gpkg: bool, verification: Verification) -> DetectionC
             recommended_extension: Some("gpkg"),
             accepted_extensions: &["gpkg", "sqlite3", "db"],
             primary_evidence: Some("sig.sqlite.header"),
-            secondary_evidence: if verification == Verification::Structure {
-                Some("sig.sqlite.page_size")
-            } else {
-                None
-            },
+            secondary_evidence,
             warning: None,
             candidate: None,
-        }
-    } else {
-        DetectionCore {
+        },
+        SqliteSubtype::AudacityProject => DetectionCore {
+            format_id: Some("aup3"),
+            category: "audio",
+            container_id: Some("sqlite3"),
+            identification: Identification::Format,
+            verification,
+            inspection: Inspection::Complete,
+            recommended_extension: Some("aup3"),
+            accepted_extensions: &["aup3", "sqlite3"],
+            primary_evidence: Some("sig.sqlite.header"),
+            secondary_evidence,
+            warning: None,
+            candidate: None,
+        },
+        SqliteSubtype::Plain => DetectionCore {
             format_id: Some("sqlite3"),
             category: "database",
             container_id: None,
@@ -42,15 +63,22 @@ pub fn make_sqlite_core(is_gpkg: bool, verification: Verification) -> DetectionC
             recommended_extension: Some("sqlite3"),
             accepted_extensions: &["sqlite3", "sqlite", "db", "db3"],
             primary_evidence: Some("sig.sqlite.header"),
-            secondary_evidence: if verification == Verification::Structure {
-                Some("sig.sqlite.page_size")
-            } else {
-                None
-            },
+            secondary_evidence,
             warning: None,
             candidate: None,
-        }
+        },
     }
+}
+
+pub fn make_sqlite_core(is_gpkg: bool, verification: Verification) -> DetectionCore {
+    make_sqlite_subtype_core(
+        if is_gpkg {
+            SqliteSubtype::GeoPackage
+        } else {
+            SqliteSubtype::Plain
+        },
+        verification,
+    )
 }
 
 pub fn probe_sqlite_core(header: &[u8]) -> Option<DetectionCore> {
@@ -76,8 +104,16 @@ pub fn probe_sqlite_core(header: &[u8]) -> Option<DetectionCore> {
         Verification::Signature
     };
 
-    let is_gpkg = header.len() >= 72 && (&header[68..72] == b"GPKG" || &header[68..72] == b"GP10");
-    Some(make_sqlite_core(is_gpkg, verification))
+    let subtype = if header.len() >= 72 {
+        match &header[68..72] {
+            b"GPKG" | b"GP10" => SqliteSubtype::GeoPackage,
+            b"AUDY" => SqliteSubtype::AudacityProject,
+            _ => SqliteSubtype::Plain,
+        }
+    } else {
+        SqliteSubtype::Plain
+    };
+    Some(make_sqlite_subtype_core(subtype, verification))
 }
 
 /// Probes SQLite 3 database header and page size configuration.
@@ -127,6 +163,18 @@ pub fn probe_sqlite(header: &[u8]) -> SqliteMatch {
                 Some("sqlite3".to_string()),
                 "gpkg",
                 vec!["gpkg".to_string(), "sqlite3".to_string(), "db".to_string()],
+            )
+        } else if header.len() >= 72 && &header[68..72] == b"AUDY" {
+            evidence.push(EvidenceItem::with_desc(
+                "sig.sqlite.audacity",
+                "Audacity 3.x SQLite project container",
+            ));
+            (
+                "aup3",
+                "audio",
+                Some("sqlite3".to_string()),
+                "aup3",
+                vec!["aup3".to_string(), "sqlite3".to_string()],
             )
         } else {
             (

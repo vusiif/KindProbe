@@ -12,7 +12,9 @@ use crate::model::{
     Verification, WarningItem,
 };
 pub use doc::verify_cfb_doc;
-pub use office_extra::{verify_cfb_msg, verify_cfb_ooxml_encrypted, verify_cfb_vsd};
+pub use office_extra::{
+    verify_cfb_msg, verify_cfb_msi, verify_cfb_ooxml_encrypted, verify_cfb_pub, verify_cfb_vsd,
+};
 pub use ppt::verify_cfb_ppt;
 pub use xls::verify_cfb_xls;
 
@@ -384,6 +386,10 @@ pub fn detect_cfb<R: Read + Seek>(
     let mut visio_doc = None::<(std::borrow::Cow<'static, std::path::Path>, u64)>;
     let mut enc_info = None::<(std::borrow::Cow<'static, std::path::Path>, u64)>;
     let mut enc_pkg_len = None::<u64>;
+    let mut pub_contents = None::<(std::borrow::Cow<'static, std::path::Path>, u64)>;
+    let mut has_quill_storage = false;
+    let mut has_quill_contents = false;
+    let root_clsid: [u8; 16] = *comp.root_entry().clsid().as_bytes();
 
     for entry in comp.walk() {
         entries_count += 1;
@@ -400,11 +406,18 @@ pub fn detect_cfb<R: Read + Seek>(
             return Ok(report);
         }
 
+        if entry.path() == std::path::Path::new("/Quill/QuillSub/Contents") && entry.is_stream() {
+            has_quill_contents = true;
+        }
+
         if entry.path().parent() == Some(std::path::Path::new("/")) {
             let name = entry.name();
             if name.starts_with("__substg1.0_") || name.eq_ignore_ascii_case("__nameid_version1.0")
             {
                 has_msg_companion = true;
+            }
+            if entry.is_storage() && name.eq_ignore_ascii_case("Quill") {
+                has_quill_storage = true;
             }
             if entry.is_stream() {
                 if name == "WordDocument" {
@@ -487,6 +500,16 @@ pub fn detect_cfb<R: Read + Seek>(
                     ));
                 } else if name.eq_ignore_ascii_case("EncryptedPackage") {
                     enc_pkg_len = Some(entry.len());
+                } else if name == "Contents" {
+                    pub_contents = Some((
+                        std::borrow::Cow::Borrowed(std::path::Path::new("/Contents")),
+                        entry.len(),
+                    ));
+                } else if name.eq_ignore_ascii_case("Contents") {
+                    pub_contents = Some((
+                        std::borrow::Cow::Owned(entry.path().to_path_buf()),
+                        entry.len(),
+                    ));
                 }
             }
         }
@@ -568,6 +591,24 @@ pub fn detect_cfb<R: Read + Seek>(
         )? {
             return Ok(report);
         }
+    }
+
+    // 7. Try Windows Installer (.msi/.msp/.mst/.msm) via Root Storage CLSID
+    if verify_cfb_msi(&root_clsid, &mut report) {
+        return Ok(report);
+    }
+
+    // 8. Try Microsoft Publisher (.pub) verification
+    if verify_cfb_pub(
+        &mut comp,
+        &root_clsid,
+        pub_contents.as_ref().map(|(p, l)| (p.as_ref(), *l)),
+        has_quill_storage,
+        has_quill_contents,
+        &budget_handle,
+        &mut report,
+    )? {
+        return Ok(report);
     }
 
     // If no specific office format confirmed, report remains ContainerOnly (CFB)

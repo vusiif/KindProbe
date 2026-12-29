@@ -1,3 +1,4 @@
+use crate::detectors::rules::engine::validate_onenote;
 use crate::detectors::rules::types::{MagicPattern, SignatureRule};
 use crate::model::Verification;
 
@@ -170,5 +171,37 @@ pub static DOCUMENTS_RULES: &[SignatureRule] = &[
         evidence_code: "rule.hlp.magic",
         verification: Verification::Signature,
         validator: None,
+    },
+    SignatureRule {
+        format_id: "one",
+        category: "document",
+        container_id: None,
+        recommended_ext: "one",
+        accepted_exts: &["one"],
+        patterns: &[MagicPattern::new(
+            0,
+            b"\xe4\x52\x5c\x7b\x8c\xd8\xa7\x4d\xae\xb1\x53\x78\xd0\x29\x96\xd3",
+        )],
+        min_header_len: 48,
+        priority: 50,
+        evidence_code: "rule.one.magic",
+        verification: Verification::Structure,
+        validator: Some(validate_onenote),
+    },
+    SignatureRule {
+        format_id: "onetoc2",
+        category: "document",
+        container_id: None,
+        recommended_ext: "onetoc2",
+        accepted_exts: &["onetoc2"],
+        patterns: &[MagicPattern::new(
+            0,
+            b"\xa1\x2f\xff\x43\xd9\xef\x76\x4c\x9e\xe2\x10\xea\x57\x22\x76\x5f",
+        )],
+        min_header_len: 48,
+        priority: 50,
+        evidence_code: "rule.onetoc2.magic",
+        verification: Verification::Structure,
+        validator: Some(validate_onenote),
     },
 ];

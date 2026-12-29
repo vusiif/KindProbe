@@ -40,6 +40,9 @@ pub struct ZipCdPreCheckResult {
     pub has_nupkg_nuspec: bool,
     pub has_xpi_manifest: bool,
     pub has_msix_manifest: bool,
+    pub has_iwork_keynote: bool,
+    pub has_iwork_numbers: bool,
+    pub has_iwork_pages: bool,
     pub content_types_entry: Option<ZipEntryMeta>,
     pub rels_entry: Option<ZipEntryMeta>,
     pub xml_entries: Vec<ZipEntryMeta>,
@@ -281,6 +284,11 @@ pub fn precheck_zip_central_directory<R: Read + Seek>(
     let mut has_nupkg_nuspec = false;
     let mut has_xpi_manifest = false;
     let mut has_msix_manifest = false;
+    let mut has_keynote_apxl = false;
+    let mut has_iwork_doc_iwa = false;
+    let mut has_iwork_slide_iwa = false;
+    let mut has_iwork_calc_iwa = false;
+    let mut has_iwork_metadata = false;
     let mut content_types_entry: Option<ZipEntryMeta> = None;
     let mut rels_entry: Option<ZipEntryMeta> = None;
     let mut xml_entries: Vec<ZipEntryMeta> = Vec::new();
@@ -510,6 +518,22 @@ pub fn precheck_zip_central_directory<R: Read + Seek>(
                 has_xpi_manifest = true;
             } else if raw_bytes == b"AppxManifest.xml" {
                 has_msix_manifest = true;
+            } else if raw_bytes == b"index.apxl" {
+                has_keynote_apxl = true;
+            } else if raw_bytes == b"Index/Document.iwa" {
+                has_iwork_doc_iwa = true;
+            } else if raw_bytes.starts_with(b"Index/Slide") && raw_bytes.ends_with(b".iwa")
+                || raw_bytes.starts_with(b"Index/MasterSlide") && raw_bytes.ends_with(b".iwa")
+            {
+                has_iwork_slide_iwa = true;
+            } else if raw_bytes.starts_with(b"Index/CalculationEngine")
+                && raw_bytes.ends_with(b".iwa")
+            {
+                has_iwork_calc_iwa = true;
+            } else if raw_bytes == b"Metadata/Properties.plist"
+                || raw_bytes == b"Metadata/BuildVersionHistory.plist"
+            {
+                has_iwork_metadata = true;
             }
         }
 
@@ -608,6 +632,12 @@ pub fn precheck_zip_central_directory<R: Read + Seek>(
         has_nupkg_nuspec,
         has_xpi_manifest,
         has_msix_manifest,
+        has_iwork_keynote: has_keynote_apxl || (has_iwork_doc_iwa && has_iwork_slide_iwa),
+        has_iwork_numbers: has_iwork_calc_iwa && (has_iwork_doc_iwa || has_iwork_metadata),
+        has_iwork_pages: has_iwork_doc_iwa
+            && has_iwork_metadata
+            && !has_iwork_slide_iwa
+            && !has_iwork_calc_iwa,
         content_types_entry,
         rels_entry,
         xml_entries,

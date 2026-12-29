@@ -98,7 +98,7 @@
 - **元数据与索引一致性**：同步补齐 [tables.rs](../../src/model/tables.rs)（含 `xlsb`/`vsdx`/`vsdm`/`msg`/`vsd`/`ooxml_encrypted` 的 `DetectionCore` 静态映射与证据码）、[fast_path.rs](../../src/detectors/fast_path.rs)、重建 [static_index.rs](../../src/detectors/rules/static_index.rs)（789 条规则）与 [extension/registry.rs](../../src/extension/registry.rs)（1,423 项）。
 - **验证结论**：Windows 本地通过 `cargo fmt --check`、严格 Clippy、全量 `cargo test --all-targets` + `cargo test --doc`（**310 项测试全绿**，含新增 [test_batch2_formats.rs](../../tests/test_batch2_formats.rs)）、`v2 --strict` **88/88**。
 
-### 音频编码事实与 `--batch --facts` 批处理（2026-12-29，待提交）
+### 音频编码事实与 `--batch --facts` 批处理（2026-12-29，已提交 `86a17f2`）
 
 - **新增 `src/facts/audio.rs`**（[audio.rs](../../src/facts/audio.rs)、[facts/mod.rs](../../src/facts/mod.rs)、[lib.rs](../../src/lib.rs)）：导出 `AudioEncoding`、`AudioEncodingFacts` 与 `EncodingDetail::Audio`，有界解析 8 大音频家族：
   - **WAV / RF64 WAV**：解析 `ds64`（支持 >4 GiB 64 位 `dataSize`）、`fmt `（含 `WAVE_FORMAT_EXTENSIBLE` SubFormat GUID）与 `data` 块长度，不读取音频主体；PCM / IEEE Float → `HighGeneric`，A-law / μ-law / ADPCM → `MediumGeneric`，MP3/AAC → `AlreadyCompressed`。
@@ -110,7 +110,23 @@
 - **CLI 批处理支持**（[main.rs](../../src/main.rs)、[batch/mod.rs](../../src/cli/batch/mod.rs)、[batch/format.rs](../../src/cli/batch/format.rs)）：
   - 新增 `EncodingDetail::Audio` 文本渲染，支持 `--batch --facts`（单行摘要）与 `--batch --facts --jsonl` / `--json`（并发按序输出每文件 `facts` JSONL）；保留 `--facts --stdin` 与 `--facts --jsonl-report` 的冲突拦截（退出码 2）。
 - **验证结论**：Windows 本地通过 `cargo fmt --check`、严格 Clippy、全量 `cargo test --all-targets` + `cargo test --doc`（**311 项测试全绿**）、`v2 --strict` **88/88**，以及 11 份 FFmpeg 真实编码音频样本（PCM16/Float32/μ-law/RF64 WAV、AIFF、FLAC、VBR MP3、Vorbis、Opus、ADTS AAC、AU）的 `--batch --facts --jsonl` 实测。
-- **待办**：确认并提交推送本批改动；后续可按需继续第三批格式补齐（OneNote `.one`、iWork、其他 PRONOM 缺口）或发布新版本。
+
+### 第三批高价值格式与版本变体补齐（2026-12-29，待提交）
+
+- **CFB 安装包与出版物**（[office_extra.rs](../../src/detectors/cfb/office_extra.rs)、[cfb/mod.rs](../../src/detectors/cfb/mod.rs)）：
+  - **Windows Installer `.msi`/`.msp`/`.mst`/`.msm`**（`msi`）：零额外 I/O 校验 Root Storage 官方 CLSID（`000C1084`/`000C1086`/`000C1082`/`000C1085`）。
+  - **Microsoft Publisher `.pub`**（`pub`）：通过 Root CLSID（`00021201`）、`/Quill/QuillSub/Contents` 或 `/Quill` + `/Contents` 魔数（`E8 AC 2C 00` / `E7 AC 2C 00`）校验。
+- **Apple iWork ZIP 包**（[cd_check.rs](../../src/detectors/zip_ooxml/cd_check.rs)、[packages.rs](../../src/detectors/zip_ooxml/packages.rs)）：
+  - 在单遍中央目录扫描及 ZipArchive 回退路径中识别 **Keynote**（`keynote`：`index.apxl` 或 `Index/Document.iwa` + `Index/Slide*.iwa`/`Index/MasterSlide*.iwa`）、**Numbers**（`numbers`：`Index/CalculationEngine*.iwa`）与 **Pages**（`pages`：`Index/Document.iwa` + `Metadata/Properties.plist` / `BuildVersionHistory.plist`）。
+- **SQLite 子格式与声明式规则补齐**：
+  - **Audacity 3.x 项目 `.aup3`**（[sqlite.rs](../../src/detectors/databases/sqlite.rs)）：校验 SQLite 3 头偏移 `68..72` 的 `AUDY` Application ID，归类为 `aup3`（`container_id = "sqlite3"`）。
+  - **Microsoft OneNote `.one` / `.onetoc2`**（[documents.rs](../../src/detectors/rules/generated/documents.rs)、[engine.rs](../../src/detectors/rules/engine.rs)）：双重 16 B MS-ONESTORE GUID（`guidFileType` + 偏移 32 `guidFileFormat`）校验。
+  - **Aseprite `.aseprite`/`.ase`**（[images.rs](../../src/detectors/rules/generated/images.rs)）：偏移 4 `0xA5E0` + 128 B 头尺寸/帧数/宽高/色深 `{8,16,32}` 与尾部保留全 0 校验，与 Adobe Swatch Exchange (`ase`) 互不冲突。
+  - **Google Draco `.drc`**（[models.rs](../../src/detectors/rules/generated/models.rs)）：`DRACO` + 版本/编码器字段校验。
+  - **版本变体补齐**：Canon RAW **`.crw`**（LE/BE CIFF）、Apache **Feather V1**（`FEA1\0\0\0\0`）、**SQLite 2**、**Real SID**（`RSID` v2–v4 + `0x007C`）、**netCDF CDF-2/CDF-5**、Deluxe Paint **PBM**（`FORM`/`PBM `）。
+- **分类折叠、Core 表与索引同步**：保持 563 项冻结分类表不变，在 [format_table.rs](../../src/classify/format_table.rs) 中将 `aup3`/`sqlite2` → `sqlite3`（`Structured`）、`feather` → `arrow`（`Structured`）、`draco` → `drc`（`Compressed`）、`one`/`onetoc2`/`aseprite`/`crw` → `None`（`OtherCompressible`）；同步 [tables.rs](../../src/model/tables.rs)、[fast_path.rs](../../src/detectors/fast_path.rs)、重建 [static_index.rs](../../src/detectors/rules/static_index.rs)（801 条规则）与 [extension/registry.rs](../../src/extension/registry.rs)（1,435 项）。
+- **验证结论**：Windows 本地通过 `cargo fmt --check`、严格 Clippy、全量 `cargo test --all-targets` + `cargo test --doc`（**314 项测试全绿**，含新增 [test_batch3_formats.rs](../../tests/test_batch3_formats.rs)）、`v2 --strict` **88/88**。
+- **待办**：确认并提交推送本批改动；后续可复测 PRONOM V125 覆盖统计、补充 `CHANGELOG.md` 准备发布 `v0.4.0`。
 
 ## 历史交接
 

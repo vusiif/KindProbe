@@ -180,3 +180,108 @@ pub fn verify_cfb_vsd<R: Read + std::io::Seek>(
     report.evidence.push(EvidenceItem::new("cfb.visio_stream"));
     Ok(true)
 }
+
+/// Official Windows Installer Root Storage CLSIDs (big-endian RFC 4122 bytes).
+const MSI_CLSIDS: &[[u8; 16]] = &[
+    // {000C1084-0000-0000-C000-000000000046} MSI Database
+    [
+        0x00, 0x0C, 0x10, 0x84, 0x00, 0x00, 0x00, 0x00, 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x46,
+    ],
+    // {000C1086-0000-0000-C000-000000000046} MSP Patch
+    [
+        0x00, 0x0C, 0x10, 0x86, 0x00, 0x00, 0x00, 0x00, 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x46,
+    ],
+    // {000C1082-0000-0000-C000-000000000046} MST Transform
+    [
+        0x00, 0x0C, 0x10, 0x82, 0x00, 0x00, 0x00, 0x00, 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x46,
+    ],
+    // {000C1085-0000-0000-C000-000000000046} MSM Merge Module
+    [
+        0x00, 0x0C, 0x10, 0x85, 0x00, 0x00, 0x00, 0x00, 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x46,
+    ],
+];
+
+/// Microsoft Publisher Root Storage CLSID: {00021201-0000-0000-C000-000000000046}.
+const PUBLISHER_CLSID: [u8; 16] = [
+    0x00, 0x02, 0x12, 0x01, 0x00, 0x00, 0x00, 0x00, 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46,
+];
+
+/// Verifies Windows Installer (`.msi`/`.msp`/`.mst`/`.msm`) via official Root Storage CLSID.
+pub fn verify_cfb_msi(root_clsid: &[u8; 16], report: &mut DetectionReport) -> bool {
+    if !MSI_CLSIDS.iter().any(|c| c == root_clsid) {
+        return false;
+    }
+
+    report.identification = Identification::Format;
+    report.format_id = Some("msi".to_string());
+    report.category = "package".to_string();
+    report.container_id = Some("cfb".to_string());
+    report.verification = Verification::Structure;
+    report.inspection = Inspection::Complete;
+    report.recommended_extension = Some("msi".to_string());
+    report.accepted_extensions = vec![
+        "msi".to_string(),
+        "msp".to_string(),
+        "mst".to_string(),
+        "msm".to_string(),
+    ];
+    report.evidence.push(EvidenceItem::new("cfb.msi_clsid"));
+    true
+}
+
+/// Verifies Microsoft Publisher (`.pub`) CFB structure via `/Quill` + `/Contents` or Root CLSID.
+pub fn verify_cfb_pub<R: Read + std::io::Seek>(
+    comp: &mut CompoundFile<R>,
+    root_clsid: &[u8; 16],
+    contents_stream: Option<(&Path, u64)>,
+    has_quill_storage: bool,
+    has_quill_contents: bool,
+    budget_handle: &AtomicBool,
+    report: &mut DetectionReport,
+) -> Result<bool, DetectError> {
+    let is_pub_clsid = root_clsid == &PUBLISHER_CLSID;
+    let Some((contents_path, contents_len)) = contents_stream else {
+        return Ok(false);
+    };
+
+    let mut verified = is_pub_clsid || has_quill_contents;
+    if !verified && has_quill_storage && contents_len >= 4 {
+        let mut magic = [0u8; 4];
+        match comp.open_stream(contents_path) {
+            Ok(mut s) => {
+                if let Err(e) = s.read_exact(&mut magic) {
+                    check_budget_or_warn(budget_handle, report, "cfb.stream_read_error", e);
+                    return Ok(false);
+                }
+                if magic == [0xE8, 0xAC, 0x2C, 0x00] || magic == [0xE7, 0xAC, 0x2C, 0x00] {
+                    verified = true;
+                }
+            }
+            Err(e) => {
+                check_budget_or_warn(budget_handle, report, "cfb.stream_open_error", e);
+                return Ok(false);
+            }
+        }
+    }
+
+    if !verified {
+        return Ok(false);
+    }
+
+    report.identification = Identification::Format;
+    report.format_id = Some("pub".to_string());
+    report.category = "document".to_string();
+    report.container_id = Some("cfb".to_string());
+    report.verification = Verification::Structure;
+    report.inspection = Inspection::Complete;
+    report.recommended_extension = Some("pub".to_string());
+    report.accepted_extensions = vec!["pub".to_string()];
+    report
+        .evidence
+        .push(EvidenceItem::new("cfb.publisher_contents"));
+    Ok(true)
+}

@@ -1,4 +1,6 @@
-use crate::detectors::rules::engine::{validate_binary_6_from_2, validate_fbx_ascii};
+use crate::detectors::rules::engine::{
+    validate_binary_6_from_2, validate_draco, validate_fbx_ascii,
+};
 use crate::detectors::rules::types::{MagicPattern, SignatureRule};
 use crate::model::Verification;
 
@@ -158,6 +160,19 @@ pub static MODELS_RULES: &[SignatureRule] = &[
         evidence_code: "rule.off.magic",
         verification: Verification::Signature,
         validator: None,
+    },
+    SignatureRule {
+        format_id: "draco",
+        category: "model",
+        container_id: None,
+        recommended_ext: "drc",
+        accepted_exts: &["drc"],
+        patterns: &[MagicPattern::new(0, b"DRACO")],
+        min_header_len: 10,
+        priority: 50,
+        evidence_code: "rule.draco.magic",
+        verification: Verification::Structure,
+        validator: Some(validate_draco),
     },
     SignatureRule {
         format_id: "3ds",

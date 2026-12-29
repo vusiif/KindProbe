@@ -455,3 +455,73 @@ pub(crate) fn validate_fbx_ascii(header: &[u8]) -> ValidationStatus {
         ValidationStatus::Invalid
     }
 }
+
+/// Validates MS-ONESTORE `guidFileFormat` at offset 32..48 ({109ADD3F-911B-49F5-A5D0-1791EDC8AED8}).
+pub(crate) fn validate_onenote(header: &[u8]) -> ValidationStatus {
+    const ONESTORE_FORMAT_GUID: [u8; 16] = [
+        0x3F, 0xDD, 0x9A, 0x10, 0x1B, 0x91, 0xF5, 0x49, 0xA5, 0xD0, 0x17, 0x91, 0xED, 0xC8, 0xAE,
+        0xD8,
+    ];
+    if header.len() < 48 {
+        return ValidationStatus::Truncated;
+    }
+    if header[32..48] == ONESTORE_FORMAT_GUID {
+        ValidationStatus::Valid
+    } else {
+        ValidationStatus::Invalid
+    }
+}
+
+/// Validates Aseprite 128-byte sprite header (magic 0xA5E0 at offset 4..6).
+pub(crate) fn validate_aseprite(header: &[u8]) -> ValidationStatus {
+    if header.len() < 128 {
+        return ValidationStatus::Truncated;
+    }
+    let file_size = u32::from_le_bytes([header[0], header[1], header[2], header[3]]);
+    let frames = u16::from_le_bytes([header[6], header[7]]);
+    let width = u16::from_le_bytes([header[8], header[9]]);
+    let height = u16::from_le_bytes([header[10], header[11]]);
+    let color_depth = u16::from_le_bytes([header[12], header[13]]);
+    let reserved_tail_zero = header[120..128] == [0u8; 8];
+    if file_size >= 128
+        && frames >= 1
+        && width >= 1
+        && height >= 1
+        && matches!(color_depth, 8 | 16 | 32)
+        && reserved_tail_zero
+    {
+        ValidationStatus::Valid
+    } else {
+        ValidationStatus::Invalid
+    }
+}
+
+/// Validates Google Draco 3D mesh bitstream header (`DRACO` + version + encoder fields).
+pub(crate) fn validate_draco(header: &[u8]) -> ValidationStatus {
+    if header.len() < 10 {
+        return ValidationStatus::Truncated;
+    }
+    let major = header[5];
+    let minor = header[6];
+    let encoder_type = header[7];
+    let encoder_method = header[8];
+    if (1..=3).contains(&major) && minor <= 10 && encoder_type <= 1 && encoder_method <= 1 {
+        ValidationStatus::Valid
+    } else {
+        ValidationStatus::Invalid
+    }
+}
+
+/// Validates Real SID (`RSID`) header version (2..=4) and data offset (0x007C).
+pub(crate) fn validate_rsid(header: &[u8]) -> ValidationStatus {
+    if header.len() < 8 {
+        return ValidationStatus::Truncated;
+    }
+    let version = u16::from_be_bytes([header[4], header[5]]);
+    let data_offset = u16::from_be_bytes([header[6], header[7]]);
+    if (2..=4).contains(&version) && data_offset == 0x007C {
+        ValidationStatus::Valid
+    } else {
+        ValidationStatus::Invalid
+    }
+}
