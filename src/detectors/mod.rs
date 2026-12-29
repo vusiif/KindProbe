@@ -9,6 +9,7 @@ pub mod fast_path;
 pub mod fonts;
 pub mod images;
 pub mod media;
+mod models_bin;
 mod modern_binary;
 pub mod rules;
 pub mod signatures;

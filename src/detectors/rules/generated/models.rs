@@ -1,4 +1,4 @@
-use crate::detectors::rules::engine::validate_binary_6_from_2;
+use crate::detectors::rules::engine::{validate_binary_6_from_2, validate_fbx_ascii};
 use crate::detectors::rules::types::{MagicPattern, SignatureRule};
 use crate::model::Verification;
 
@@ -41,6 +41,19 @@ pub static MODELS_RULES: &[SignatureRule] = &[
         evidence_code: "rule.fbx.magic",
         verification: Verification::Signature,
         validator: None,
+    },
+    SignatureRule {
+        format_id: "fbx",
+        category: "model",
+        container_id: None,
+        recommended_ext: "fbx",
+        accepted_exts: &["fbx"],
+        patterns: &[MagicPattern::new(0, b"; FBX ")],
+        min_header_len: 16,
+        priority: 50,
+        evidence_code: "rule.fbx.ascii",
+        verification: Verification::Signature,
+        validator: Some(validate_fbx_ascii),
     },
     SignatureRule {
         format_id: "3ds",

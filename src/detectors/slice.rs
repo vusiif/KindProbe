@@ -1,6 +1,7 @@
 use super::cfb::CFB_MAGIC;
 use super::dmg::probe_dmg_slice_core;
 use super::images::tga::{parse_tga_header, probe_tga_slice_core, TGA_FOOTER_MAGIC_LEN};
+use super::models_bin::probe_binary_stl_slice_core;
 use super::signatures::{
     probe_signatures, probe_signatures_core, SignatureMatch, SignatureMatchCore,
 };
@@ -127,6 +128,9 @@ pub fn detect_bytes_non_container_core(
         if let Some(tga_core) = probe_tga_slice_core(header) {
             return Ok(Some(tga_core));
         }
+        if let Some(stl_core) = probe_binary_stl_slice_core(header) {
+            return Ok(Some(stl_core));
+        }
         return Ok(Some(DetectionCore::unknown()));
     }
 
@@ -161,6 +165,10 @@ pub fn detect_bytes_non_container_core(
         if let Some(tga_core) = probe_tga_slice_core(bytes) {
             return Ok(Some(tga_core));
         }
+    }
+
+    if let Some(stl_core) = probe_binary_stl_slice_core(bytes) {
+        return Ok(Some(stl_core));
     }
 
     Ok(Some(DetectionCore::unknown()))
@@ -209,6 +217,15 @@ pub fn detect_bytes_non_container(
         }
         if let Some(tga_core) = probe_tga_slice_core(header) {
             return Ok(Some(tga_core.to_report(
+                DetectionStats {
+                    source_bytes_read: header.len(),
+                    ..Default::default()
+                },
+                ExtensionStatus::Undetermined,
+            )));
+        }
+        if let Some(stl_core) = probe_binary_stl_slice_core(header) {
+            return Ok(Some(stl_core.to_report(
                 DetectionStats {
                     source_bytes_read: header.len(),
                     ..Default::default()
@@ -279,6 +296,18 @@ pub fn detect_bytes_non_container(
                 ExtensionStatus::Undetermined,
             )));
         }
+    }
+
+    if let Some(stl_core) = probe_binary_stl_slice_core(bytes) {
+        seek_count = seek_count.saturating_add(1);
+        return Ok(Some(stl_core.to_report(
+            DetectionStats {
+                source_bytes_read: bytes_read,
+                seek_count,
+                ..Default::default()
+            },
+            ExtensionStatus::Undetermined,
+        )));
     }
 
     Ok(Some(DetectionCore::unknown().to_report(

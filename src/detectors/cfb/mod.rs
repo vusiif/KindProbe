@@ -1,4 +1,5 @@
 pub mod doc;
+pub mod office_extra;
 pub mod ppt;
 pub mod xls;
 
@@ -11,6 +12,7 @@ use crate::model::{
     Verification, WarningItem,
 };
 pub use doc::verify_cfb_doc;
+pub use office_extra::{verify_cfb_msg, verify_cfb_ooxml_encrypted, verify_cfb_vsd};
 pub use ppt::verify_cfb_ppt;
 pub use xls::verify_cfb_xls;
 
@@ -377,6 +379,11 @@ pub fn detect_cfb<R: Read + Seek>(
     let mut table_0 = None::<std::borrow::Cow<'static, std::path::Path>>;
     let mut table_1 = None::<std::borrow::Cow<'static, std::path::Path>>;
     let mut has_current_user = false;
+    let mut msg_props = None::<(std::borrow::Cow<'static, std::path::Path>, u64)>;
+    let mut has_msg_companion = false;
+    let mut visio_doc = None::<(std::borrow::Cow<'static, std::path::Path>, u64)>;
+    let mut enc_info = None::<(std::borrow::Cow<'static, std::path::Path>, u64)>;
+    let mut enc_pkg_len = None::<u64>;
 
     for entry in comp.walk() {
         entries_count += 1;
@@ -393,53 +400,94 @@ pub fn detect_cfb<R: Read + Seek>(
             return Ok(report);
         }
 
-        if entry.is_stream() && entry.path().parent() == Some(std::path::Path::new("/")) {
+        if entry.path().parent() == Some(std::path::Path::new("/")) {
             let name = entry.name();
-            if name == "WordDocument" {
-                word_doc = Some((
-                    std::borrow::Cow::Borrowed(std::path::Path::new("/WordDocument")),
-                    entry.len(),
-                ));
-            } else if name.eq_ignore_ascii_case("WordDocument") {
-                word_doc = Some((
-                    std::borrow::Cow::Owned(entry.path().to_path_buf()),
-                    entry.len(),
-                ));
-            } else if name == "Workbook" {
-                xls_doc = Some((
-                    std::borrow::Cow::Borrowed(std::path::Path::new("/Workbook")),
-                    entry.len(),
-                ));
-            } else if name == "Book" {
-                xls_doc = Some((
-                    std::borrow::Cow::Borrowed(std::path::Path::new("/Book")),
-                    entry.len(),
-                ));
-            } else if name.eq_ignore_ascii_case("Workbook") || name.eq_ignore_ascii_case("Book") {
-                xls_doc = Some((
-                    std::borrow::Cow::Owned(entry.path().to_path_buf()),
-                    entry.len(),
-                ));
-            } else if name == "PowerPoint Document" {
-                ppt_doc = Some((
-                    std::borrow::Cow::Borrowed(std::path::Path::new("/PowerPoint Document")),
-                    entry.len(),
-                ));
-            } else if name.eq_ignore_ascii_case("PowerPoint Document") {
-                ppt_doc = Some((
-                    std::borrow::Cow::Owned(entry.path().to_path_buf()),
-                    entry.len(),
-                ));
-            } else if name.eq_ignore_ascii_case("Current User") {
-                has_current_user = true;
-            } else if name == "0Table" {
-                table_0 = Some(std::borrow::Cow::Borrowed(std::path::Path::new("/0Table")));
-            } else if name.eq_ignore_ascii_case("0Table") {
-                table_0 = Some(std::borrow::Cow::Owned(entry.path().to_path_buf()));
-            } else if name == "1Table" {
-                table_1 = Some(std::borrow::Cow::Borrowed(std::path::Path::new("/1Table")));
-            } else if name.eq_ignore_ascii_case("1Table") {
-                table_1 = Some(std::borrow::Cow::Owned(entry.path().to_path_buf()));
+            if name.starts_with("__substg1.0_") || name.eq_ignore_ascii_case("__nameid_version1.0")
+            {
+                has_msg_companion = true;
+            }
+            if entry.is_stream() {
+                if name == "WordDocument" {
+                    word_doc = Some((
+                        std::borrow::Cow::Borrowed(std::path::Path::new("/WordDocument")),
+                        entry.len(),
+                    ));
+                } else if name.eq_ignore_ascii_case("WordDocument") {
+                    word_doc = Some((
+                        std::borrow::Cow::Owned(entry.path().to_path_buf()),
+                        entry.len(),
+                    ));
+                } else if name == "Workbook" {
+                    xls_doc = Some((
+                        std::borrow::Cow::Borrowed(std::path::Path::new("/Workbook")),
+                        entry.len(),
+                    ));
+                } else if name == "Book" {
+                    xls_doc = Some((
+                        std::borrow::Cow::Borrowed(std::path::Path::new("/Book")),
+                        entry.len(),
+                    ));
+                } else if name.eq_ignore_ascii_case("Workbook") || name.eq_ignore_ascii_case("Book")
+                {
+                    xls_doc = Some((
+                        std::borrow::Cow::Owned(entry.path().to_path_buf()),
+                        entry.len(),
+                    ));
+                } else if name == "PowerPoint Document" {
+                    ppt_doc = Some((
+                        std::borrow::Cow::Borrowed(std::path::Path::new("/PowerPoint Document")),
+                        entry.len(),
+                    ));
+                } else if name.eq_ignore_ascii_case("PowerPoint Document") {
+                    ppt_doc = Some((
+                        std::borrow::Cow::Owned(entry.path().to_path_buf()),
+                        entry.len(),
+                    ));
+                } else if name.eq_ignore_ascii_case("Current User") {
+                    has_current_user = true;
+                } else if name == "0Table" {
+                    table_0 = Some(std::borrow::Cow::Borrowed(std::path::Path::new("/0Table")));
+                } else if name.eq_ignore_ascii_case("0Table") {
+                    table_0 = Some(std::borrow::Cow::Owned(entry.path().to_path_buf()));
+                } else if name == "1Table" {
+                    table_1 = Some(std::borrow::Cow::Borrowed(std::path::Path::new("/1Table")));
+                } else if name.eq_ignore_ascii_case("1Table") {
+                    table_1 = Some(std::borrow::Cow::Owned(entry.path().to_path_buf()));
+                } else if name == "__properties_version1.0" {
+                    msg_props = Some((
+                        std::borrow::Cow::Borrowed(std::path::Path::new(
+                            "/__properties_version1.0",
+                        )),
+                        entry.len(),
+                    ));
+                } else if name.eq_ignore_ascii_case("__properties_version1.0") {
+                    msg_props = Some((
+                        std::borrow::Cow::Owned(entry.path().to_path_buf()),
+                        entry.len(),
+                    ));
+                } else if name == "VisioDocument" {
+                    visio_doc = Some((
+                        std::borrow::Cow::Borrowed(std::path::Path::new("/VisioDocument")),
+                        entry.len(),
+                    ));
+                } else if name.eq_ignore_ascii_case("VisioDocument") {
+                    visio_doc = Some((
+                        std::borrow::Cow::Owned(entry.path().to_path_buf()),
+                        entry.len(),
+                    ));
+                } else if name == "EncryptionInfo" {
+                    enc_info = Some((
+                        std::borrow::Cow::Borrowed(std::path::Path::new("/EncryptionInfo")),
+                        entry.len(),
+                    ));
+                } else if name.eq_ignore_ascii_case("EncryptionInfo") {
+                    enc_info = Some((
+                        std::borrow::Cow::Owned(entry.path().to_path_buf()),
+                        entry.len(),
+                    ));
+                } else if name.eq_ignore_ascii_case("EncryptedPackage") {
+                    enc_pkg_len = Some(entry.len());
+                }
             }
         }
     }
@@ -474,6 +522,47 @@ pub fn detect_cfb<R: Read + Seek>(
             &path,
             len,
             has_current_user,
+            &budget_handle,
+            &mut report,
+        )? {
+            return Ok(report);
+        }
+    }
+
+    // 4. Try Encrypted OOXML package verification (MS-OFFCRYPTO)
+    if let (Some((info_path, info_len)), Some(pkg_len)) = (enc_info, enc_pkg_len) {
+        if verify_cfb_ooxml_encrypted(
+            &mut comp,
+            &info_path,
+            info_len,
+            pkg_len,
+            &budget_handle,
+            &mut report,
+        )? {
+            return Ok(report);
+        }
+    }
+
+    // 5. Try Outlook .msg verification (MS-OXMSG)
+    if let Some((props_path, props_len)) = msg_props {
+        if verify_cfb_msg(
+            &mut comp,
+            &props_path,
+            props_len,
+            has_msg_companion,
+            &budget_handle,
+            &mut report,
+        )? {
+            return Ok(report);
+        }
+    }
+
+    // 6. Try legacy Visio .vsd verification
+    if let Some((visio_path, visio_len)) = visio_doc {
+        if verify_cfb_vsd(
+            &mut comp,
+            &visio_path,
+            visio_len,
             &budget_handle,
             &mut report,
         )? {

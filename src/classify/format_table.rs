@@ -646,6 +646,9 @@ pub(crate) fn canonicalize_main_format(
             if matches!(fid, "tar.gz" | "svgz") {
                 return Some("gzip");
             }
+            if fid == "opus" {
+                return Some("ogg");
+            }
             if let Some(alias) = map_legacy_binary_alias(fid) {
                 return Some(alias);
             }
@@ -653,6 +656,9 @@ pub(crate) fn canonicalize_main_format(
                 return Some("text");
             }
             if fid == "stl" && head.starts_with(b"solid ") {
+                return Some("text");
+            }
+            if fid == "fbx" && head.starts_with(b"; FBX ") {
                 return Some("text");
             }
             if let Some(canonical) = lookup_canonical_id(fid) {

@@ -7,6 +7,7 @@ pub const TRANSITIONAL_REL_OFFICE_DOC: &str =
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument";
 pub const STRICT_REL_OFFICE_DOC: &str =
     "http://purl.oclc.org/ooxml/officeDocument/relationships/officeDocument";
+pub const VISIO_REL_DOC: &str = "http://schemas.microsoft.com/visio/2010/relationships/document";
 
 fn is_normalized_opc_path(raw: &str) -> bool {
     let bytes = raw.as_bytes();
@@ -142,7 +143,10 @@ pub fn parse_package_relationships<R: BufRead>(reader: R) -> Result<Option<Strin
                     for attr in e.attributes().flatten() {
                         if attr.key.as_ref() == "Type" {
                             let val = attr.value.as_ref();
-                            if val == TRANSITIONAL_REL_OFFICE_DOC || val == STRICT_REL_OFFICE_DOC {
+                            if val == TRANSITIONAL_REL_OFFICE_DOC
+                                || val == STRICT_REL_OFFICE_DOC
+                                || val == VISIO_REL_DOC
+                            {
                                 is_office_doc = true;
                             }
                         } else if attr.key.as_ref() == "Target" {

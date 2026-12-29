@@ -473,6 +473,7 @@ pub fn precheck_zip_central_directory<R: Read + Seek>(
             if raw_bytes.starts_with(b"word/")
                 || raw_bytes.starts_with(b"xl/")
                 || raw_bytes.starts_with(b"ppt/")
+                || raw_bytes.starts_with(b"visio/")
                 || raw_bytes.starts_with(b"customXml/")
                 || raw_bytes.starts_with(b"docProps/")
             {

@@ -70,7 +70,7 @@
   - **视频**：覆盖 `mp4`/`mov`/`m4a`/`m4b`/`3gp`/`3g2`（跳 `mdat` 定位 `moov` 提取 `mvhd`/`tkhd`/`stsd` 音视频编码与时长码率）、`mkv`/`webm`（EBML `Info`+`Tracks`）、`avi`（`hdrl`/`avih`/`strl`），显式标记 `has_uncompressed_video` 与 `has_uncompressed_audio`。
 - **验证结论**：Windows 本地通过 `cargo fmt --check`、严格 Clippy、全量测试与文档测试（**301 项测试 / 63 套件全绿**，含新增 [test_encoding_facts.rs](../../tests/test_encoding_facts.rs)）、`v2 --strict` **88/88**，以及 16 份真实 FFmpeg 图片/视频与 ZIP/DOCX 样本 `--facts --json` 实测。
 
-### CFB 4 KiB 流缓冲优化与 PPT 预算修复（2026-12-29，未提交）
+### CFB 4 KiB 流缓冲优化与 PPT 预算修复（2026-12-29，已提交 `55646c7`）
 
 - **改动**：
   - [src/detectors/cfb/mod.rs](../../src/detectors/cfb/mod.rs)：将 `CompoundFile::open(header_reader)` 切换为 `cfb::OpenOptions::new().max_buffer_size(4096).open_with(header_reader)`，避免 8 B/16 B 流头探针触发默认 1 MiB 整段预读。
@@ -79,7 +79,25 @@
 - **验证结论**：
   - `cargo fmt --check`、`cargo clippy --all-targets --all-features -- -D warnings`、全量 `cargo test --all-targets` + `cargo test --doc`（**303 项测试 / 63 套件全绿**）、`v2 --strict` **88/88** 全过。
   - Release 混合基准（`scripts/benchmark_mixed_corpus.py`）：12 份混合负载平均源读取从 **24,086 B** 降至 **6,558.42 B（总读取降 72.8%）**；`powerpoint-field-log.ppt` 读取 `217,011 → 17,920 B (-91.7%)`，`excel-field-log.xls` 读取 `21,996 → 10,752 B (-51.1%)`，混合 P95 为 `141 µs`（轮次范围 `109–163 µs`）。
-- **待办**：确认并提交当前 CFB 优化改动；后续可继续推进第二批格式补齐（Outlook MSG / Visio / 加密 OOXML / Ogg 子流 / RF64 / ASCII DXF&FBX / Binary STL）或音频 `facts` 与 `--batch --facts`。
+
+### 第二批高价值格式补齐（2026-12-29，待提交）
+
+- **CFB 扩展办公格式**（[office_extra.rs](../../src/detectors/cfb/office_extra.rs)、[cfb/mod.rs](../../src/detectors/cfb/mod.rs)）：
+  - **Outlook `.msg` / `.oft`**（`msg`）：单遍 `comp.walk()` 识别 `/__properties_version1.0` + 伴生存储（`__substg1.0_`/`__recip_version1.0_`/`__attach_version1.0_`/`__nameid_version1.0`），并校验 MS-OXMSG 2.4.1 前 8 字节保留全 0。
+  - **旧版 Visio `.vsd` / `.vss` / `.vst`**（`vsd`）：校验 `/VisioDocument` 流头 `Visio (TM) Drawing\r\n\0`。
+  - **加密 OOXML（MS-OFFCRYPTO）**（`ooxml_encrypted`）：识别 `/EncryptionInfo`（`VersionMajor`/`VersionMinor ∈ 2..=4`）+ `/EncryptedPackage`，发出 `cfb.document_encrypted` 告警，兼容 `.docx`/`.xlsx`/`.pptx`/`.docm`/`.xlsm`/`.pptm`/`.xlsb` 扩展名匹配。
+- **ZIP/OOXML 扩展**（[opc.rs](../../src/detectors/zip_ooxml/opc.rs)、[cd_check.rs](../../src/detectors/zip_ooxml/cd_check.rs)、[schemas.rs](../../src/detectors/zip_ooxml/schemas.rs)、[zip_ooxml/mod.rs](../../src/detectors/zip_ooxml/mod.rs)）：
+  - 新增 Visio `.vsdx`/`.vstx`/`.vssx`（`vsdx`）与宏启用 `.vsdm`/`.vstm`/`.vssm`（`vsdm`），支持 Visio 2010 relationship + `<VisioDocument>` 根元素与 2012 命名空间校验。
+  - 新增 Excel/PowerPoint 宏加载项 `.xlam` → `xlsm`、`.ppam` → `pptm`，并补齐所有 `OoxmlFormatKind` 的模板/加载项 `accepted_extensions`。
+- **媒体与 3D/CAD 序列化补齐**：
+  - **RF64 WAV**（[riff.rs](../../src/detectors/media/riff.rs)）：支持 `RF64` + `WAVE` 超大 WAV（`sig.rf64.header`，扩展名 `wav`/`wave`/`rf64`），标准 `RIFF` WAV 行为不变。
+  - **Ogg Opus**（[registry.rs](../../src/detectors/rules/registry.rs)）：校验 Ogg v0 BOS 页内 `OpusHead` 识别为 `opus`（`container_id = "ogg"`），同时保留截断前缀 `Og` 的候选为 `ogg`；在 [format_table.rs](../../src/classify/format_table.rs) 中将 `opus` 折叠至 `ogg`（`Compressed`）。
+  - **ASCII FBX**（[models.rs](../../src/detectors/rules/generated/models.rs)、[engine.rs](../../src/detectors/rules/engine.rs)）：支持 `; FBX <digit>` 文本 FBX 并在分类表中折叠至 `"text"`（`SourceText`）。
+  - **ASCII DXF**（[text/mod.rs](../../src/detectors/text/mod.rs)）：支持可选 `999` 注释组后接 `0/SECTION` + `2/(HEADER|CLASSES|TABLES|BLOCKS|ENTITIES|OBJECTS)`，识别为 `dxf`（`category = "cad"`）。
+  - **Binary STL**（[models_bin.rs](../../src/detectors/models_bin.rs)、[slice.rs](../../src/detectors/slice.rs)、[stream.rs](../../src/detectors/stream.rs)）：校验非 `solid ` 头、合法三角面数、首面 12 个有限浮点与非全零顶点及精确文件长度 `84 + 50 * facet_count`，Slice 与 Stream 路径一致。
+- **元数据与索引一致性**：同步补齐 [tables.rs](../../src/model/tables.rs)（含 `xlsb`/`vsdx`/`vsdm`/`msg`/`vsd`/`ooxml_encrypted` 的 `DetectionCore` 静态映射与证据码）、[fast_path.rs](../../src/detectors/fast_path.rs)、重建 [static_index.rs](../../src/detectors/rules/static_index.rs)（789 条规则）与 [extension/registry.rs](../../src/extension/registry.rs)（1,423 项）。
+- **验证结论**：Windows 本地通过 `cargo fmt --check`、严格 Clippy、全量 `cargo test --all-targets` + `cargo test --doc`（**310 项测试全绿**，含新增 [test_batch2_formats.rs](../../tests/test_batch2_formats.rs)）、`v2 --strict` **88/88**。
+- **待办**：确认并提交推送本批改动；后续可继续推进音频 `facts`（WAV/FLAC/MP3/OGG/Opus/AAC/AIFF）与 `--batch --facts` 或第三批格式（OneNote `.one`、iWork、加密/签名容器等）。
 
 ## 历史交接
 

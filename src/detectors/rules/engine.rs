@@ -443,3 +443,15 @@ pub(crate) fn validate_cpg(header: &[u8]) -> ValidationStatus {
         ValidationStatus::Invalid
     }
 }
+
+pub(crate) fn validate_fbx_ascii(header: &[u8]) -> ValidationStatus {
+    if header.len() < 16 {
+        return ValidationStatus::Truncated;
+    }
+    // Standard ASCII FBX begins with "; FBX <digit>..." (e.g. "; FBX 7.4.0 project file")
+    if header[6].is_ascii_digit() {
+        ValidationStatus::Valid
+    } else {
+        ValidationStatus::Invalid
+    }
+}

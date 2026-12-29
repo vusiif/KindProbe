@@ -67,7 +67,11 @@ pub(super) fn finalize_ooxml_outcome(
             report.verification = Verification::Structure;
             report.inspection = Inspection::Complete;
             report.recommended_extension = Some(kind.recommended_extension().to_string());
-            report.accepted_extensions = vec![kind.recommended_extension().to_string()];
+            report.accepted_extensions = kind
+                .accepted_extensions()
+                .iter()
+                .map(|s| (*s).to_string())
+                .collect();
             report
                 .evidence
                 .push(EvidenceItem::new(kind.evidence_code()));
@@ -80,7 +84,11 @@ pub(super) fn finalize_ooxml_outcome(
             report.verification = Verification::Structure;
             report.inspection = Inspection::Limited;
             report.recommended_extension = Some(kind.recommended_extension().to_string());
-            report.accepted_extensions = vec![kind.recommended_extension().to_string()];
+            report.accepted_extensions = kind
+                .accepted_extensions()
+                .iter()
+                .map(|s| (*s).to_string())
+                .collect();
             report
                 .evidence
                 .push(EvidenceItem::new(kind.evidence_code()));

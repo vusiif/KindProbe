@@ -16,6 +16,31 @@ pub enum RiffMatch {
     None,
 }
 
+pub fn make_rf64_wav_core(has_fmt: bool) -> DetectionCore {
+    DetectionCore {
+        format_id: Some("wav"),
+        category: "audio",
+        container_id: Some("riff"),
+        identification: Identification::Format,
+        verification: if has_fmt {
+            Verification::Structure
+        } else {
+            Verification::Signature
+        },
+        inspection: Inspection::Complete,
+        recommended_extension: Some("wav"),
+        accepted_extensions: &["wav", "wave", "rf64"],
+        primary_evidence: Some("sig.rf64.header"),
+        secondary_evidence: if has_fmt {
+            Some("sig.wav.fmt_chunk")
+        } else {
+            Some("sig.wav.wave_header")
+        },
+        warning: None,
+        candidate: None,
+    }
+}
+
 pub fn make_wav_core(has_fmt: bool) -> DetectionCore {
     DetectionCore {
         format_id: Some("wav"),
@@ -154,6 +179,9 @@ pub fn probe_riff_core(header: &[u8]) -> RiffMatchCore {
     }
 
     if !header.starts_with(b"RIFF") {
+        if header.len() >= 12 && header.starts_with(b"RF64") && &header[8..12] == b"WAVE" {
+            return RiffMatchCore::Confirmed(make_rf64_wav_core(has_wave_fmt_chunk(header)));
+        }
         return RiffMatchCore::None;
     }
 
@@ -179,6 +207,12 @@ pub fn probe_riff(header: &[u8]) -> RiffMatch {
     }
 
     if !header.starts_with(b"RIFF") {
+        if header.len() >= 12 && header.starts_with(b"RF64") && &header[8..12] == b"WAVE" {
+            return RiffMatch::Confirmed(Box::new(
+                make_rf64_wav_core(has_wave_fmt_chunk(header))
+                    .to_report(Default::default(), ExtensionStatus::Undetermined),
+            ));
+        }
         return RiffMatch::None;
     }
 

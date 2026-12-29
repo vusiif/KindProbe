@@ -6,6 +6,7 @@ use super::fast_path::{probe_fast_path, probe_fast_path_core, FastPathCoreOutcom
 use super::images::tga::{
     parse_tga_header, probe_tga_header_at_exact_eof, probe_tga_stream_core, TGA_FOOTER_MAGIC_LEN,
 };
+use super::models_bin::probe_binary_stl_stream_core;
 use super::signatures::{
     probe_signatures, probe_signatures_core, SignatureMatch, SignatureMatchCore,
 };
@@ -204,6 +205,10 @@ fn probe_stream_core<R: Read + Seek>(
         }
     }
 
+    if let Some(stl_core) = probe_binary_stl_stream_core(reader, header, reached_eof)? {
+        return Ok(stl_core);
+    }
+
     Ok(DetectionCore::unknown())
 }
 
@@ -307,6 +312,10 @@ pub fn detect_stream<R: Read + Seek>(
                 return Ok(tga_core.to_report(Default::default(), ExtensionStatus::Undetermined));
             }
         }
+    }
+
+    if let Some(stl_core) = probe_binary_stl_stream_core(reader, header, reached_eof)? {
+        return Ok(stl_core.to_report(Default::default(), ExtensionStatus::Undetermined));
     }
 
     Ok(DetectionReport {

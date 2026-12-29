@@ -51,6 +51,8 @@ fn is_container_fid(fid: &str) -> bool {
             | "xlsm"
             | "xlsb"
             | "pptm"
+            | "vsdx"
+            | "vsdm"
             | "jar"
             | "apk"
             | "epub"
@@ -64,6 +66,9 @@ fn is_container_fid(fid: &str) -> bool {
             | "xls"
             | "ppt"
             | "msi"
+            | "msg"
+            | "vsd"
+            | "ooxml_encrypted"
     )
 }
 
@@ -83,6 +88,8 @@ fn check_zip_or_cfb<R: Read + Seek>(
             | "xlsm"
             | "xlsb"
             | "pptm"
+            | "vsdx"
+            | "vsdm"
             | "jar"
             | "apk"
             | "epub"
@@ -105,8 +112,10 @@ fn check_zip_or_cfb<R: Read + Seek>(
     {
         let rep = detect_zip_ooxml(reader, options)?;
         return Ok(Some(rep));
-    } else if matches!(fid, "cfb" | "doc" | "xls" | "ppt" | "msi")
-        && header.len() >= 8
+    } else if matches!(
+        fid,
+        "cfb" | "doc" | "xls" | "ppt" | "msi" | "msg" | "vsd" | "ooxml_encrypted"
+    ) && header.len() >= 8
         && header.starts_with(CFB_MAGIC)
     {
         let rep = detect_cfb(reader, options)?;

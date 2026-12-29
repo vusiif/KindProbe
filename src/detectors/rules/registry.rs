@@ -12,11 +12,32 @@ fn validate_flac(header: &[u8]) -> ValidationStatus {
     }
 }
 
+fn is_ogg_opus_header(header: &[u8]) -> bool {
+    if header.len() < 36 || header[4] != 0 || (header[5] & 0x02) == 0 {
+        return false;
+    }
+    let num_segments = header[26] as usize;
+    let payload_off = 27 + num_segments;
+    header.len() >= payload_off + 8 && &header[payload_off..payload_off + 8] == b"OpusHead"
+}
+
 fn validate_ogg(header: &[u8]) -> ValidationStatus {
     if header.len() < 6 {
         return ValidationStatus::Truncated;
     }
     if header[4] == 0 && header[5] <= 7 {
+        if is_ogg_opus_header(header) {
+            ValidationStatus::Invalid
+        } else {
+            ValidationStatus::Valid
+        }
+    } else {
+        ValidationStatus::Invalid
+    }
+}
+
+fn validate_ogg_opus(header: &[u8]) -> ValidationStatus {
+    if is_ogg_opus_header(header) {
         ValidationStatus::Valid
     } else {
         ValidationStatus::Invalid
@@ -226,7 +247,7 @@ pub static DECLARATIVE_RULES: &[SignatureRule] = &[
         verification: Verification::Structure,
         validator: Some(validate_flac),
     },
-    // 5. Ogg Media Container
+    // 5a. Ogg Media Container (defers BOS OpusHead streams to the opus rule below)
     SignatureRule {
         format_id: "ogg",
         category: "audio",
@@ -239,6 +260,20 @@ pub static DECLARATIVE_RULES: &[SignatureRule] = &[
         evidence_code: "sig.ogg.magic",
         verification: Verification::Structure,
         validator: Some(validate_ogg),
+    },
+    // 5b. Ogg Opus Audio (BOS page containing OpusHead)
+    SignatureRule {
+        format_id: "opus",
+        category: "audio",
+        container_id: Some("ogg"),
+        recommended_ext: "opus",
+        accepted_exts: &["opus", "ogg", "oga"],
+        patterns: &[MagicPattern::new(0, b"OggS")],
+        min_header_len: 36,
+        priority: 92,
+        evidence_code: "sig.ogg.opus",
+        verification: Verification::Structure,
+        validator: Some(validate_ogg_opus),
     },
     // 6. Photoshop Document (PSD)
     SignatureRule {

@@ -15,7 +15,49 @@ use plain::make_plain_text_core;
 use source_code::probe_source_code_core;
 use xml_html::probe_xml_or_html_core;
 
-use crate::model::{DetectionCore, DetectionReport, ExtensionStatus};
+use crate::model::{
+    DetectionCore, DetectionReport, ExtensionStatus, Identification, Inspection, Verification,
+};
+
+fn probe_ascii_dxf_core(text: &str) -> Option<DetectionCore> {
+    let mut lines = text.lines().map(str::trim).filter(|l| !l.is_empty());
+    // Skip optional 999 comment group pairs at top of ASCII DXF.
+    let mut code = lines.next()?;
+    let mut value = lines.next()?;
+    let mut skipped = 0usize;
+    while code == "999" && skipped < 8 {
+        code = lines.next()?;
+        value = lines.next()?;
+        skipped += 1;
+    }
+    if code != "0" || value != "SECTION" {
+        return None;
+    }
+    let next_code = lines.next()?;
+    let section_name = lines.next()?;
+    if next_code == "2"
+        && matches!(
+            section_name,
+            "HEADER" | "CLASSES" | "TABLES" | "BLOCKS" | "ENTITIES" | "OBJECTS"
+        )
+    {
+        return Some(DetectionCore {
+            format_id: Some("dxf"),
+            category: "cad",
+            container_id: None,
+            identification: Identification::Format,
+            verification: Verification::Structure,
+            inspection: Inspection::Complete,
+            recommended_extension: Some("dxf"),
+            accepted_extensions: &["dxf"],
+            primary_evidence: Some("sig.text.dxf"),
+            secondary_evidence: None,
+            warning: None,
+            candidate: None,
+        });
+    }
+    None
+}
 
 fn probe_utf16_bom_text_core(header: &[u8]) -> Option<DetectionCore> {
     if header.len() < 4 {
@@ -127,6 +169,20 @@ fn probe_text_str_core(text: &str) -> Option<DetectionCore> {
                 return Some(core);
             }
             if let Some(core) = probe_source_code_core(text) {
+                return Some(core);
+            }
+        }
+        b'0' | b'9' => {
+            if let Some(core) = probe_ascii_dxf_core(trimmed) {
+                return Some(core);
+            }
+            if let Some(core) = probe_source_code_core(text) {
+                return Some(core);
+            }
+            if let Some(core) = probe_config_core(text) {
+                return Some(core);
+            }
+            if let Some(core) = probe_csv_or_tsv_core(text) {
                 return Some(core);
             }
         }
