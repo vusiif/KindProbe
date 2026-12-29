@@ -21,9 +21,9 @@ pub use classify::{
 pub use extension::{compare_extension, compare_extension_core};
 pub use facts::{
     inspect_encoding_facts_bytes, inspect_encoding_facts_path, inspect_encoding_facts_reader,
-    inspect_encoding_facts_with_core, ArchiveStreamEncoding, ArchiveStreamFacts, EncodingDetail,
-    EncodingFactsReport, ImageEncoding, ImageEncodingFacts, RecompressibilityHint,
-    VideoEncodingFacts, ZipEncodingFacts,
+    inspect_encoding_facts_with_core, ArchiveStreamEncoding, ArchiveStreamFacts, AudioEncoding,
+    AudioEncodingFacts, EncodingDetail, EncodingFactsReport, ImageEncoding, ImageEncodingFacts,
+    RecompressibilityHint, VideoEncodingFacts, ZipEncodingFacts,
 };
 pub use model::{
     DetectError, DetectionCore, DetectionReport, DetectionStats, ErrorDetails, ErrorEnvelope,

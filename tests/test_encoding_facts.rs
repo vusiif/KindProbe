@@ -3,7 +3,8 @@ use flate2::Compression;
 use kindprobe::budget::DetectOptions;
 use kindprobe::{
     inspect_encoding_facts_bytes, inspect_encoding_facts_path, ArchiveStreamEncoding,
-    EncodingDetail, Identification, ImageEncoding, Inspection, RecompressibilityHint,
+    AudioEncoding, EncodingDetail, Identification, ImageEncoding, Inspection,
+    RecompressibilityHint,
 };
 use std::io::{Cursor, Write};
 use std::path::Path;
@@ -401,12 +402,339 @@ fn test_cli_facts_json_and_conflict_guard() {
     assert_eq!(val["recompressibility"], "deflate_recompressible");
     assert_eq!(val["detail"]["kind"], "zip_archive");
 
-    // --facts with --batch must return exit code 2
-    let conflict = Command::new(bin)
-        .args(["--facts", "--batch", "fixtures/true_docx.docx"])
+    // --facts with --batch --jsonl outputs per-file facts JSONL
+    let batch_jsonl = Command::new(bin)
+        .args([
+            "--batch",
+            "--facts",
+            "--jsonl",
+            "fixtures/true_docx.docx",
+            "fixtures/plain_zip.zip",
+        ])
         .output()
         .unwrap();
-    assert_eq!(conflict.status.code(), Some(2));
+    assert_eq!(batch_jsonl.status.code(), Some(0));
+    let lines: Vec<&str> = std::str::from_utf8(&batch_jsonl.stdout)
+        .unwrap()
+        .lines()
+        .collect();
+    assert_eq!(lines.len(), 2);
+    let l0: serde_json::Value = serde_json::from_str(lines[0]).unwrap();
+    let l1: serde_json::Value = serde_json::from_str(lines[1]).unwrap();
+    assert_eq!(l0["status"], "ok");
+    assert_eq!(l0["facts"]["format_id"], "docx");
+    assert_eq!(l0["facts"]["recompressibility"], "deflate_recompressible");
+    assert_eq!(l1["status"], "ok");
+    assert_eq!(l1["facts"]["format_id"], "zip");
+
+    // --facts with --batch (text) works
+    let batch_text = Command::new(bin)
+        .args(["--batch", "--facts", "fixtures/true_docx.docx"])
+        .output()
+        .unwrap();
+    assert_eq!(batch_text.status.code(), Some(0));
+    let text_out = String::from_utf8_lossy(&batch_text.stdout);
+    assert!(text_out.contains("docx"));
+    assert!(text_out.contains("DeflateRecompressible"));
+
+    // --facts with --stdin or --jsonl-report must return exit code 2
+    let conflict_stdin = Command::new(bin)
+        .args(["--facts", "--stdin"])
+        .output()
+        .unwrap();
+    assert_eq!(conflict_stdin.status.code(), Some(2));
+
+    let conflict_report = Command::new(bin)
+        .args(["--facts", "--jsonl-report", "fixtures/true_docx.docx"])
+        .output()
+        .unwrap();
+    assert_eq!(conflict_report.status.code(), Some(2));
+}
+
+#[test]
+fn test_audio_facts_wav_rf64_aiff_flac_ogg_opus_mp3_aac_au() {
+    let opts = DetectOptions::default();
+
+    // 1. PCM WAV (16-bit 44.1kHz stereo, 1 second = 176400 bytes) -> HighGeneric
+    let mut wav_pcm = Vec::new();
+    let data_bytes: u32 = 176_400;
+    wav_pcm.extend_from_slice(b"RIFF");
+    wav_pcm.extend_from_slice(&(36 + data_bytes).to_le_bytes());
+    wav_pcm.extend_from_slice(b"WAVE");
+    wav_pcm.extend_from_slice(b"fmt ");
+    wav_pcm.extend_from_slice(&16u32.to_le_bytes());
+    wav_pcm.extend_from_slice(&1u16.to_le_bytes()); // PCM
+    wav_pcm.extend_from_slice(&2u16.to_le_bytes()); // stereo
+    wav_pcm.extend_from_slice(&44_100u32.to_le_bytes());
+    wav_pcm.extend_from_slice(&176_400u32.to_le_bytes()); // byte rate
+    wav_pcm.extend_from_slice(&4u16.to_le_bytes()); // block align
+    wav_pcm.extend_from_slice(&16u16.to_le_bytes()); // bits per sample
+    wav_pcm.extend_from_slice(b"data");
+    wav_pcm.extend_from_slice(&data_bytes.to_le_bytes());
+    wav_pcm.extend_from_slice(&[0u8; 64]); // header-only synthetic body
+    let rep_wav = inspect_encoding_facts_bytes(&wav_pcm, &opts).unwrap();
+    assert_eq!(rep_wav.format_id.as_deref(), Some("wav"));
+    assert_eq!(
+        rep_wav.recompressibility,
+        RecompressibilityHint::HighGeneric
+    );
+    match rep_wav.detail {
+        Some(EncodingDetail::Audio(a)) => {
+            assert_eq!(a.encoding, AudioEncoding::Pcm);
+            assert_eq!(a.is_lossless, Some(true));
+            assert_eq!(a.sample_rate, Some(44_100));
+            assert_eq!(a.channels, Some(2));
+            assert_eq!(a.bits_per_sample, Some(16));
+            assert_eq!(a.duration_millis, Some(1000));
+            assert_eq!(a.bitrate_kbps, Some(1411));
+            assert_eq!(a.uncompressed_pcm_bytes, Some(176_400));
+        }
+        other => panic!("unexpected wav detail: {:?}", other),
+    }
+
+    // 2. WAV mu-law (0x0007) -> MediumGeneric
+    let mut wav_ulaw = wav_pcm.clone();
+    wav_ulaw[20..22].copy_from_slice(&7u16.to_le_bytes());
+    let rep_ulaw = inspect_encoding_facts_bytes(&wav_ulaw, &opts).unwrap();
+    assert_eq!(
+        rep_ulaw.recompressibility,
+        RecompressibilityHint::MediumGeneric
+    );
+    match rep_ulaw.detail {
+        Some(EncodingDetail::Audio(a)) => {
+            assert_eq!(a.encoding, AudioEncoding::Mulaw);
+            assert_eq!(a.is_lossless, Some(false));
+        }
+        other => panic!("unexpected ulaw detail: {:?}", other),
+    }
+
+    // 3. RF64 IEEE Float WAV (ds64 64-bit data size) -> HighGeneric
+    let mut rf64 = Vec::new();
+    rf64.extend_from_slice(b"RF64");
+    rf64.extend_from_slice(&0xFFFF_FFFFu32.to_le_bytes());
+    rf64.extend_from_slice(b"WAVE");
+    rf64.extend_from_slice(b"ds64");
+    rf64.extend_from_slice(&28u32.to_le_bytes());
+    rf64.extend_from_slice(&5_000_000_100u64.to_le_bytes()); // riffSize
+    rf64.extend_from_slice(&5_000_000_000u64.to_le_bytes()); // dataSize (> 4 GiB)
+    rf64.extend_from_slice(&0u64.to_le_bytes()); // sampleCount
+    rf64.extend_from_slice(&0u32.to_le_bytes()); // tableLength
+    rf64.extend_from_slice(b"fmt ");
+    rf64.extend_from_slice(&16u32.to_le_bytes());
+    rf64.extend_from_slice(&3u16.to_le_bytes()); // IEEE float
+    rf64.extend_from_slice(&2u16.to_le_bytes());
+    rf64.extend_from_slice(&48_000u32.to_le_bytes());
+    rf64.extend_from_slice(&384_000u32.to_le_bytes());
+    rf64.extend_from_slice(&8u16.to_le_bytes());
+    rf64.extend_from_slice(&32u16.to_le_bytes());
+    rf64.extend_from_slice(b"data");
+    rf64.extend_from_slice(&0xFFFF_FFFFu32.to_le_bytes());
+    let rep_rf64 = inspect_encoding_facts_bytes(&rf64, &opts).unwrap();
+    assert_eq!(rep_rf64.format_id.as_deref(), Some("wav"));
+    assert_eq!(
+        rep_rf64.recompressibility,
+        RecompressibilityHint::HighGeneric
+    );
+    match rep_rf64.detail {
+        Some(EncodingDetail::Audio(a)) => {
+            assert_eq!(a.encoding, AudioEncoding::IeeeFloat);
+            assert_eq!(a.sample_rate, Some(48_000));
+            assert_eq!(a.bits_per_sample, Some(32));
+            assert_eq!(a.uncompressed_pcm_bytes, Some(5_000_000_000));
+        }
+        other => panic!("unexpected rf64 detail: {:?}", other),
+    }
+
+    // 4. AIFF PCM (44.1 kHz = 0x400E AC44 0000 0000 0000) -> HighGeneric
+    let mut aiff = Vec::new();
+    aiff.extend_from_slice(b"FORM");
+    aiff.extend_from_slice(&46u32.to_be_bytes());
+    aiff.extend_from_slice(b"AIFF");
+    aiff.extend_from_slice(b"COMM");
+    aiff.extend_from_slice(&18u32.to_be_bytes());
+    aiff.extend_from_slice(&2u16.to_be_bytes()); // stereo
+    aiff.extend_from_slice(&44_100u32.to_be_bytes()); // 1 second
+    aiff.extend_from_slice(&16u16.to_be_bytes()); // 16-bit
+    aiff.extend_from_slice(&[0x40, 0x0E, 0xAC, 0x44, 0, 0, 0, 0, 0, 0]); // 44100 Hz
+    aiff.extend_from_slice(b"SSND");
+    aiff.extend_from_slice(&8u32.to_be_bytes());
+    aiff.extend_from_slice(&[0u8; 8]);
+    let rep_aiff = inspect_encoding_facts_bytes(&aiff, &opts).unwrap();
+    assert_eq!(rep_aiff.format_id.as_deref(), Some("aiff"));
+    assert_eq!(
+        rep_aiff.recompressibility,
+        RecompressibilityHint::HighGeneric
+    );
+    match rep_aiff.detail {
+        Some(EncodingDetail::Audio(a)) => {
+            assert_eq!(a.encoding, AudioEncoding::Pcm);
+            assert_eq!(a.sample_rate, Some(44_100));
+            assert_eq!(a.channels, Some(2));
+            assert_eq!(a.bits_per_sample, Some(16));
+            assert_eq!(a.duration_millis, Some(1000));
+            assert_eq!(a.uncompressed_pcm_bytes, Some(176_400));
+        }
+        other => panic!("unexpected aiff detail: {:?}", other),
+    }
+
+    // 5. FLAC STREAMINFO (48 kHz, 2 ch, 24-bit, 96000 samples = 2.0s) -> AlreadyCompressed
+    let mut flac = vec![0u8; 42 + 100];
+    flac[0..4].copy_from_slice(b"fLaC");
+    flac[4] = 0x80; // last metadata block, type 0 (STREAMINFO)
+    flac[5..8].copy_from_slice(&[0, 0, 34]);
+    let sr: u32 = 48_000;
+    let ch: u8 = 2 - 1;
+    let bps: u8 = 24 - 1;
+    let total_samples: u64 = 96_000;
+    flac[8 + 10] = (sr >> 12) as u8;
+    flac[8 + 11] = ((sr >> 4) & 0xFF) as u8;
+    flac[8 + 12] = (((sr & 0x0F) as u8) << 4) | (ch << 1) | ((bps >> 4) & 0x01);
+    flac[8 + 13] = ((bps & 0x0F) << 4) | (((total_samples >> 32) & 0x0F) as u8);
+    flac[8 + 14..8 + 18].copy_from_slice(&(total_samples as u32).to_be_bytes());
+    let rep_flac = inspect_encoding_facts_bytes(&flac, &opts).unwrap();
+    assert_eq!(rep_flac.format_id.as_deref(), Some("flac"));
+    assert_eq!(
+        rep_flac.recompressibility,
+        RecompressibilityHint::AlreadyCompressed
+    );
+    match rep_flac.detail {
+        Some(EncodingDetail::Audio(a)) => {
+            assert_eq!(a.encoding, AudioEncoding::Flac);
+            assert_eq!(a.is_lossless, Some(true));
+            assert_eq!(a.sample_rate, Some(48_000));
+            assert_eq!(a.channels, Some(2));
+            assert_eq!(a.bits_per_sample, Some(24));
+            assert_eq!(a.duration_millis, Some(2000));
+            assert_eq!(a.uncompressed_pcm_bytes, Some(96_000 * 2 * 3));
+        }
+        other => panic!("unexpected flac detail: {:?}", other),
+    }
+
+    // 6. Ogg Opus with trailing granule page (pre_skip=312, granule=96312 -> 2000 ms)
+    let mut opus = vec![0u8; 47];
+    opus[0..4].copy_from_slice(b"OggS");
+    opus[4] = 0;
+    opus[5] = 0x02; // BOS
+    opus[26] = 1;
+    opus[27] = 19;
+    opus[28..36].copy_from_slice(b"OpusHead");
+    opus[36] = 1;
+    opus[37] = 2; // stereo
+    opus[38..40].copy_from_slice(&312u16.to_le_bytes()); // pre_skip
+    opus[40..44].copy_from_slice(&48_000u32.to_le_bytes());
+    let mut eos_page = vec![0u8; 32];
+    eos_page[0..4].copy_from_slice(b"OggS");
+    eos_page[4] = 0;
+    eos_page[5] = 0x04; // EOS
+    eos_page[6..14].copy_from_slice(&96_312u64.to_le_bytes());
+    opus.extend_from_slice(&eos_page);
+    let rep_opus = inspect_encoding_facts_bytes(&opus, &opts).unwrap();
+    assert_eq!(rep_opus.format_id.as_deref(), Some("opus"));
+    assert_eq!(
+        rep_opus.recompressibility,
+        RecompressibilityHint::AlreadyCompressed
+    );
+    match rep_opus.detail {
+        Some(EncodingDetail::Audio(a)) => {
+            assert_eq!(a.encoding, AudioEncoding::Opus);
+            assert_eq!(a.sample_rate, Some(48_000));
+            assert_eq!(a.channels, Some(2));
+            assert_eq!(a.duration_millis, Some(2000));
+        }
+        other => panic!("unexpected opus detail: {:?}", other),
+    }
+
+    // 7. Ogg Vorbis BOS page
+    let mut vorbis = vec![0u8; 58];
+    vorbis[0..4].copy_from_slice(b"OggS");
+    vorbis[4] = 0;
+    vorbis[5] = 0x02;
+    vorbis[26] = 1;
+    vorbis[27] = 30;
+    vorbis[28..35].copy_from_slice(b"\x01vorbis");
+    vorbis[39] = 2; // channels
+    vorbis[40..44].copy_from_slice(&44_100u32.to_le_bytes());
+    vorbis[48..52].copy_from_slice(&128_000i32.to_le_bytes());
+    let rep_vorbis = inspect_encoding_facts_bytes(&vorbis, &opts).unwrap();
+    assert_eq!(rep_vorbis.format_id.as_deref(), Some("ogg"));
+    match rep_vorbis.detail {
+        Some(EncodingDetail::Audio(a)) => {
+            assert_eq!(a.encoding, AudioEncoding::Vorbis);
+            assert_eq!(a.sample_rate, Some(44_100));
+            assert_eq!(a.channels, Some(2));
+            assert_eq!(a.bitrate_kbps, Some(128));
+        }
+        other => panic!("unexpected vorbis detail: {:?}", other),
+    }
+
+    // 8. MP3 with ID3v2 + MPEG1 Layer III 128 kbps 44.1 kHz stereo + Xing frame count (100 frames)
+    let mut mp3 = Vec::new();
+    mp3.extend_from_slice(b"ID3\x03\x00\x00\x00\x00\x00\x0A"); // 10-byte ID3v2 body
+    mp3.extend_from_slice(&[0u8; 10]);
+    // MPEG1 (11), Layer III (01), no CRC (1) -> 0xFB; 128 kbps (1001), 44.1kHz (00) -> 0x90; stereo (00) -> 0x00
+    let mut frame = vec![0u8; 128];
+    frame[0..4].copy_from_slice(&[0xFF, 0xFB, 0x90, 0x00]);
+    // Xing at offset 4 + 32 = 36
+    frame[36..40].copy_from_slice(b"Xing");
+    frame[40..44].copy_from_slice(&1u32.to_be_bytes()); // frames flag
+    frame[44..48].copy_from_slice(&100u32.to_be_bytes()); // 100 frames * 1152 / 44100 = 2612 ms
+    mp3.extend_from_slice(&frame);
+    let rep_mp3 = inspect_encoding_facts_bytes(&mp3, &opts).unwrap();
+    assert_eq!(rep_mp3.format_id.as_deref(), Some("mp3"));
+    assert_eq!(
+        rep_mp3.recompressibility,
+        RecompressibilityHint::AlreadyCompressed
+    );
+    match rep_mp3.detail {
+        Some(EncodingDetail::Audio(a)) => {
+            assert_eq!(a.encoding, AudioEncoding::Mp3);
+            assert_eq!(a.sample_rate, Some(44_100));
+            assert_eq!(a.channels, Some(2));
+            assert_eq!(a.duration_millis, Some(2612));
+        }
+        other => panic!("unexpected mp3 detail: {:?}", other),
+    }
+
+    // 9. AAC ADTS (48 kHz = idx 3, stereo = ch_cfg 2)
+    let mut aac = vec![0u8; 32];
+    aac[0] = 0xFF;
+    aac[1] = 0xF1; // MPEG-4 ADTS, no CRC
+    aac[2] = (1 << 6) | (3 << 2); // AAC-LC, 48kHz
+    aac[3] = 2 << 6; // 2 channels
+    let rep_aac = inspect_encoding_facts_bytes(&aac, &opts).unwrap();
+    assert_eq!(rep_aac.format_id.as_deref(), Some("aac"));
+    match rep_aac.detail {
+        Some(EncodingDetail::Audio(a)) => {
+            assert_eq!(a.encoding, AudioEncoding::Aac);
+            assert_eq!(a.sample_rate, Some(48_000));
+            assert_eq!(a.channels, Some(2));
+        }
+        other => panic!("unexpected aac detail: {:?}", other),
+    }
+
+    // 10. Sun/NeXT .au 16-bit linear PCM (encoding=3, 16kHz, mono) -> HighGeneric
+    let mut au = Vec::new();
+    au.extend_from_slice(b".snd");
+    au.extend_from_slice(&24u32.to_be_bytes());
+    au.extend_from_slice(&32_000u32.to_be_bytes()); // 1 second
+    au.extend_from_slice(&3u32.to_be_bytes()); // 16-bit linear PCM
+    au.extend_from_slice(&16_000u32.to_be_bytes());
+    au.extend_from_slice(&1u32.to_be_bytes());
+    au.extend_from_slice(&[0u8; 16]);
+    let rep_au = inspect_encoding_facts_bytes(&au, &opts).unwrap();
+    assert_eq!(rep_au.format_id.as_deref(), Some("au"));
+    assert_eq!(rep_au.recompressibility, RecompressibilityHint::HighGeneric);
+    match rep_au.detail {
+        Some(EncodingDetail::Audio(a)) => {
+            assert_eq!(a.encoding, AudioEncoding::Pcm);
+            assert_eq!(a.sample_rate, Some(16_000));
+            assert_eq!(a.channels, Some(1));
+            assert_eq!(a.bits_per_sample, Some(16));
+            assert_eq!(a.duration_millis, Some(1000));
+            assert_eq!(a.uncompressed_pcm_bytes, Some(32_000));
+        }
+        other => panic!("unexpected au detail: {:?}", other),
+    }
 }
 
 #[test]
@@ -428,6 +756,15 @@ fn test_facts_deterministic_fuzz_no_panic() {
         b"\x00\x00\x00\x14ftypisom",
         b"\x1A\x45\xDF\xA3",
         b"RIFF\x24\x00\x00\x00AVI ",
+        b"RIFF\x24\x00\x00\x00WAVE",
+        b"RF64\xFF\xFF\xFF\xFFWAVE",
+        b"FORM\x00\x00\x00\x24AIFF",
+        b"fLaC\x00\x00\x00\x22",
+        b"OggS\x00\x02",
+        b"ID3\x03\x00\x00",
+        b"\xFF\xFB\x90\x00",
+        b"\xFF\xF1\x4C\x80",
+        b".snd\x00\x00\x00\x18",
     ];
 
     for i in 0..400usize {

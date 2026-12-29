@@ -80,7 +80,7 @@
   - `cargo fmt --check`、`cargo clippy --all-targets --all-features -- -D warnings`、全量 `cargo test --all-targets` + `cargo test --doc`（**303 项测试 / 63 套件全绿**）、`v2 --strict` **88/88** 全过。
   - Release 混合基准（`scripts/benchmark_mixed_corpus.py`）：12 份混合负载平均源读取从 **24,086 B** 降至 **6,558.42 B（总读取降 72.8%）**；`powerpoint-field-log.ppt` 读取 `217,011 → 17,920 B (-91.7%)`，`excel-field-log.xls` 读取 `21,996 → 10,752 B (-51.1%)`，混合 P95 为 `141 µs`（轮次范围 `109–163 µs`）。
 
-### 第二批高价值格式补齐（2026-12-29，待提交）
+### 第二批高价值格式补齐（2026-12-29，已提交 `4885301`）
 
 - **CFB 扩展办公格式**（[office_extra.rs](../../src/detectors/cfb/office_extra.rs)、[cfb/mod.rs](../../src/detectors/cfb/mod.rs)）：
   - **Outlook `.msg` / `.oft`**（`msg`）：单遍 `comp.walk()` 识别 `/__properties_version1.0` + 伴生存储（`__substg1.0_`/`__recip_version1.0_`/`__attach_version1.0_`/`__nameid_version1.0`），并校验 MS-OXMSG 2.4.1 前 8 字节保留全 0。
@@ -97,7 +97,20 @@
   - **Binary STL**（[models_bin.rs](../../src/detectors/models_bin.rs)、[slice.rs](../../src/detectors/slice.rs)、[stream.rs](../../src/detectors/stream.rs)）：校验非 `solid ` 头、合法三角面数、首面 12 个有限浮点与非全零顶点及精确文件长度 `84 + 50 * facet_count`，Slice 与 Stream 路径一致。
 - **元数据与索引一致性**：同步补齐 [tables.rs](../../src/model/tables.rs)（含 `xlsb`/`vsdx`/`vsdm`/`msg`/`vsd`/`ooxml_encrypted` 的 `DetectionCore` 静态映射与证据码）、[fast_path.rs](../../src/detectors/fast_path.rs)、重建 [static_index.rs](../../src/detectors/rules/static_index.rs)（789 条规则）与 [extension/registry.rs](../../src/extension/registry.rs)（1,423 项）。
 - **验证结论**：Windows 本地通过 `cargo fmt --check`、严格 Clippy、全量 `cargo test --all-targets` + `cargo test --doc`（**310 项测试全绿**，含新增 [test_batch2_formats.rs](../../tests/test_batch2_formats.rs)）、`v2 --strict` **88/88**。
-- **待办**：确认并提交推送本批改动；后续可继续推进音频 `facts`（WAV/FLAC/MP3/OGG/Opus/AAC/AIFF）与 `--batch --facts` 或第三批格式（OneNote `.one`、iWork、加密/签名容器等）。
+
+### 音频编码事实与 `--batch --facts` 批处理（2026-12-29，待提交）
+
+- **新增 `src/facts/audio.rs`**（[audio.rs](../../src/facts/audio.rs)、[facts/mod.rs](../../src/facts/mod.rs)、[lib.rs](../../src/lib.rs)）：导出 `AudioEncoding`、`AudioEncodingFacts` 与 `EncodingDetail::Audio`，有界解析 8 大音频家族：
+  - **WAV / RF64 WAV**：解析 `ds64`（支持 >4 GiB 64 位 `dataSize`）、`fmt `（含 `WAVE_FORMAT_EXTENSIBLE` SubFormat GUID）与 `data` 块长度，不读取音频主体；PCM / IEEE Float → `HighGeneric`，A-law / μ-law / ADPCM → `MediumGeneric`，MP3/AAC → `AlreadyCompressed`。
+  - **AIFF / AIFC**：解析大端 `COMM` 块（含 IEEE 754 80 位扩展浮点采样率）与 AIFC 压缩标记（`NONE`/`sowt`/`twos`/`fl32`/`fl64`/`alaw`/`ulaw`/`ima4`）。
+  - **FLAC**：解析 `STREAMINFO`（RFC 9639）20 位采样率、声道、位深与 36 位总样本数，计算未压缩 PCM 基线字节数与 `pcm_ratio_permille`，提示 `AlreadyCompressed`。
+  - **Ogg / Opus / Vorbis / Ogg FLAC / Speex**：解析 BOS 页头并逆向扫描末尾 ≤16 KiB 窗口提取最后一个有效 granule position，精确计算 Opus（扣 `pre_skip`、48 kHz 时基）与 Vorbis/Speex 时长及码率。
+  - **MP3**：跳过 ID3v2 标签，解析首个有效 MPEG 帧头及可选 `Xing`/`Info`/`VBRI` VBR 帧数。
+  - **AAC ADTS** 与 **Sun/NeXT `.au`/`.snd`**：解析采样率/声道与线性 PCM/浮点/μ-law/A-law 编码类型。
+- **CLI 批处理支持**（[main.rs](../../src/main.rs)、[batch/mod.rs](../../src/cli/batch/mod.rs)、[batch/format.rs](../../src/cli/batch/format.rs)）：
+  - 新增 `EncodingDetail::Audio` 文本渲染，支持 `--batch --facts`（单行摘要）与 `--batch --facts --jsonl` / `--json`（并发按序输出每文件 `facts` JSONL）；保留 `--facts --stdin` 与 `--facts --jsonl-report` 的冲突拦截（退出码 2）。
+- **验证结论**：Windows 本地通过 `cargo fmt --check`、严格 Clippy、全量 `cargo test --all-targets` + `cargo test --doc`（**311 项测试全绿**）、`v2 --strict` **88/88**，以及 11 份 FFmpeg 真实编码音频样本（PCM16/Float32/μ-law/RF64 WAV、AIFF、FLAC、VBR MP3、Vorbis、Opus、ADTS AAC、AU）的 `--batch --facts --jsonl` 实测。
+- **待办**：确认并提交推送本批改动；后续可按需继续第三批格式补齐（OneNote `.one`、iWork、其他 PRONOM 缺口）或发布新版本。
 
 ## 历史交接
 

@@ -6,6 +6,7 @@
 //! recompression, or direct storage.
 
 mod archive_stream;
+mod audio;
 mod image;
 mod video;
 mod zip_archive;
@@ -134,6 +135,39 @@ pub struct VideoEncodingFacts {
     pub has_uncompressed_audio: bool,
 }
 
+/// Audio codec / sample representation family.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AudioEncoding {
+    Pcm,
+    IeeeFloat,
+    Alaw,
+    Mulaw,
+    Adpcm,
+    Flac,
+    Mp3,
+    Aac,
+    Vorbis,
+    Opus,
+    Speex,
+    Other,
+}
+
+/// Encoding, sample-rate, and PCM baseline facts for standalone audio files.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct AudioEncodingFacts {
+    pub encoding: AudioEncoding,
+    pub is_lossless: Option<bool>,
+    pub sample_rate: Option<u32>,
+    pub channels: Option<u16>,
+    pub bits_per_sample: Option<u16>,
+    pub duration_millis: Option<u64>,
+    pub bitrate_kbps: Option<u64>,
+    pub uncompressed_pcm_bytes: Option<u64>,
+    /// `file_size * 1000 / uncompressed_pcm_bytes` when both are known and non-zero.
+    pub pcm_ratio_permille: Option<u32>,
+}
+
 /// Format-specific encoding and storage facts.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -142,6 +176,7 @@ pub enum EncodingDetail {
     ArchiveStream(ArchiveStreamFacts),
     Image(ImageEncodingFacts),
     Video(VideoEncodingFacts),
+    Audio(AudioEncodingFacts),
 }
 
 /// Top-level report returned by `inspect_encoding_facts_*`.
@@ -280,6 +315,11 @@ pub fn inspect_encoding_facts_with_core<R: Read + Seek>(
         "mp4" | "mov" | "m4a" | "m4b" | "3gp" | "3g2" | "mkv" | "webm" | "avi"
     ) {
         video::inspect_video_facts(fid, &mut budget_reader, file_size)
+    } else if matches!(
+        fid,
+        "wav" | "aiff" | "flac" | "opus" | "ogg" | "mp3" | "aac" | "au"
+    ) {
+        audio::inspect_audio_facts(fid, &mut budget_reader, file_size)
     } else {
         Ok(FactsOutcome::Unsupported)
     }?;

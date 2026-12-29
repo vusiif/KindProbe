@@ -124,7 +124,7 @@ fn print_help(lang: AppLanguage) {
 
 选项:
     --json           向标准输出输出机器可读的 JSON v1
-    --facts          输出编码与存储事实及再压缩路由提示（可配合 --json）
+    --facts          输出编码与存储事实及再压缩路由提示（支持 --json 及 --batch/--jsonl）
     --stdin          从标准输入读取一个文件（最多 8 MiB）
     --batch          启用批量模式（支持多文件/目录，使用零分配核心引擎）
     -r, --recursive  递归遍历目录（自动启用批量模式）
@@ -160,7 +160,7 @@ ARGS:
 
 OPTIONS:
     --json           Output machine-readable JSON v1 to stdout
-    --facts          Output encoding/storage facts and recompressibility hint (supports --json)
+    --facts          Output encoding/storage facts and recompressibility hint (supports --json and --batch/--jsonl)
     --stdin          Read one file from standard input (up to 8 MiB)
     --batch          Enable batch mode (multiple files/dirs via zero-alloc core)
     -r, --recursive  Recursively traverse directories (implies --batch)
@@ -215,7 +215,7 @@ fn print_arg_error(json_mode: bool, lang: AppLanguage, err: ArgErrorType) -> i32
                 "--stdin cannot be combined with file paths or batch options".to_string()
             }
             ArgErrorType::ConflictingFactsMode => {
-                "--facts cannot be combined with --batch or --stdin".to_string()
+                "--facts cannot be combined with --stdin or --jsonl-report".to_string()
             }
             ArgErrorType::MultipleFiles => "multiple file arguments provided".to_string(),
             ArgErrorType::MissingFile => {
@@ -251,7 +251,7 @@ fn print_arg_error(json_mode: bool, lang: AppLanguage, err: ArgErrorType) -> i32
                 eprintln!("错误: --stdin 不能与文件路径或批处理选项同时使用");
             }
             (AppLanguage::Chinese, ArgErrorType::ConflictingFactsMode) => {
-                eprintln!("错误: --facts 不能与 --batch 或 --stdin 同时使用");
+                eprintln!("错误: --facts 不能与 --stdin 或 --jsonl-report 同时使用");
             }
             (AppLanguage::Chinese, ArgErrorType::MultipleFiles) => {
                 eprintln!("错误: 提供了多个文件参数");
@@ -275,7 +275,7 @@ fn print_arg_error(json_mode: bool, lang: AppLanguage, err: ArgErrorType) -> i32
                 eprintln!("Error: --stdin cannot be combined with file paths or batch options");
             }
             (AppLanguage::English, ArgErrorType::ConflictingFactsMode) => {
-                eprintln!("Error: --facts cannot be combined with --batch or --stdin");
+                eprintln!("Error: --facts cannot be combined with --stdin or --jsonl-report");
             }
             (AppLanguage::English, ArgErrorType::MultipleFiles) => {
                 eprintln!("Error: multiple file arguments provided");
@@ -373,7 +373,7 @@ fn run(args: &[OsString], json_mode: bool, is_dedicated: bool, lang: AppLanguage
         i += 1;
     }
 
-    if facts_mode && (batch_mode || stdin_mode) {
+    if facts_mode && (stdin_mode || jsonl_report_mode) {
         return print_arg_error(json_mode, lang, ArgErrorType::ConflictingFactsMode);
     }
 
@@ -391,7 +391,13 @@ fn run(args: &[OsString], json_mode: bool, is_dedicated: bool, lang: AppLanguage
         if target_files.is_empty() {
             return print_arg_error(json_mode, lang, ArgErrorType::MissingFile);
         }
-        let output = if jsonl_report_mode {
+        let output = if facts_mode {
+            if jsonl_mode || json_mode {
+                BatchOutput::FactsJsonl
+            } else {
+                BatchOutput::FactsText
+            }
+        } else if jsonl_report_mode {
             BatchOutput::JsonlReport
         } else if jsonl_mode || json_mode {
             BatchOutput::Jsonl
@@ -573,6 +579,50 @@ fn print_facts_text(display: &str, report: &EncodingFactsReport, lang: AppLangua
                 v.audio_codecs,
                 v.has_uncompressed_video,
                 v.has_uncompressed_audio
+            );
+        }
+        Some(EncodingDetail::Audio(a)) => {
+            let sr = a
+                .sample_rate
+                .map(|v| format!("{} Hz", v))
+                .unwrap_or_else(|| "n/a".to_string());
+            let ch = a
+                .channels
+                .map(|v| v.to_string())
+                .unwrap_or_else(|| "n/a".to_string());
+            let bps = a
+                .bits_per_sample
+                .map(|v| format!("{}-bit", v))
+                .unwrap_or_else(|| "n/a".to_string());
+            let dur = a
+                .duration_millis
+                .map(|d| format!("{} ms", d))
+                .unwrap_or_else(|| "n/a".to_string());
+            let kbps = a
+                .bitrate_kbps
+                .map(|b| format!("{} kbps", b))
+                .unwrap_or_else(|| "n/a".to_string());
+            let raw_pcm = a
+                .uncompressed_pcm_bytes
+                .map(|v| format!("{} B", v))
+                .unwrap_or_else(|| "n/a".to_string());
+            let ratio = a
+                .pcm_ratio_permille
+                .map(|p| format!("{}.{}%", p / 10, p % 10))
+                .unwrap_or_else(|| "n/a".to_string());
+            println!(
+                "Audio: encoding={:?}, lossless={}, sample_rate={}, channels={}, bits={}, duration={}, bitrate={}, raw_pcm={}, ratio={}",
+                a.encoding,
+                a.is_lossless
+                    .map(|b| b.to_string())
+                    .unwrap_or_else(|| "n/a".to_string()),
+                sr,
+                ch,
+                bps,
+                dur,
+                kbps,
+                raw_pcm,
+                ratio
             );
         }
         None => {}

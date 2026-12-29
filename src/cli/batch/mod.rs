@@ -13,6 +13,7 @@ use std::sync::mpsc;
 use std::time::Instant;
 
 use kindprobe::budget::DetectOptions;
+use kindprobe::facts::inspect_encoding_facts_path;
 use kindprobe::model::DetectError;
 #[cfg(test)]
 use kindprobe::DetectionCore;
@@ -52,6 +53,8 @@ pub(crate) enum BatchOutput {
     Text,
     Jsonl,
     JsonlReport,
+    FactsText,
+    FactsJsonl,
 }
 
 pub(crate) fn run_batch(
@@ -85,6 +88,16 @@ pub(crate) fn run_batch(
             out,
             &mut err_out,
             detect_path_core,
+        ),
+        BatchOutput::FactsText | BatchOutput::FactsJsonl => run_batch_with_io(
+            paths,
+            recursive,
+            matches!(output, BatchOutput::FactsJsonl),
+            jobs,
+            lang,
+            out,
+            &mut err_out,
+            inspect_encoding_facts_path,
         ),
     }
 }

@@ -1,6 +1,7 @@
 use std::io::{self, Write};
 use std::path::Path;
 
+use kindprobe::facts::EncodingFactsReport;
 use kindprobe::model::DetectError;
 use kindprobe::{DetectionCore, DetectionReport, Identification};
 
@@ -22,6 +23,13 @@ struct BatchReportJson<'a> {
     path: &'a str,
     status: &'static str,
     report: &'a DetectionReport,
+}
+
+#[derive(serde::Serialize)]
+struct BatchFactsJson<'a> {
+    path: &'a str,
+    status: &'static str,
+    facts: &'a EncodingFactsReport,
 }
 
 #[derive(serde::Serialize)]
@@ -150,6 +158,34 @@ impl BatchReport for DetectionReport {
                 report: self,
             },
         )
+    }
+}
+
+impl BatchReport for EncodingFactsReport {
+    fn identification(&self) -> Identification {
+        self.identification
+    }
+
+    fn write(
+        &self,
+        path: &str,
+        jsonl_mode: bool,
+        _lang: AppLanguage,
+        out: &mut Vec<u8>,
+    ) -> io::Result<()> {
+        if jsonl_mode {
+            write_jsonl(
+                out,
+                &BatchFactsJson {
+                    path,
+                    status: "ok",
+                    facts: self,
+                },
+            )
+        } else {
+            let format = self.format_id.as_deref().unwrap_or("unknown");
+            writeln!(out, "{} -> {} ({:?})", path, format, self.recompressibility)
+        }
     }
 }
 
