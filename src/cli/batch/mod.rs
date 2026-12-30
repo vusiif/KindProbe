@@ -132,7 +132,7 @@ where
     let default_jobs = std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(4)
-        .clamp(2, 8);
+        .clamp(1, 8);
     let requested_jobs = jobs.unwrap_or(default_jobs).clamp(1, 16);
     let single_regular_file_fast = paths.len() == 1 && !paths[0].is_dir();
 

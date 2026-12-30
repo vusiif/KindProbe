@@ -40,6 +40,23 @@ fn read_stream_header<R: Read + Seek>(
 ) -> Result<HeaderReadOutcome, DetectError> {
     let mut total_read = 0;
     let mut reached_eof = false;
+    if header_buf.is_empty() {
+        if known_file_len == Some(0) {
+            reached_eof = true;
+        } else if options.max_source_bytes_read > 0 {
+            let mut probe = [0u8; 1];
+            match reader.read(&mut probe) {
+                Ok(0) => reached_eof = true,
+                Ok(_) => {}
+                Err(e) => {
+                    if reader.is_budget_exceeded() {
+                        return Ok(HeaderReadOutcome::BudgetExceeded);
+                    }
+                    return Err(DetectError::Io(e));
+                }
+            }
+        }
+    }
     while total_read < header_buf.len() {
         match reader.read(&mut header_buf[total_read..]) {
             Ok(0) => {
@@ -154,7 +171,11 @@ fn probe_stream_core<R: Read + Seek>(
     options: &DetectOptions,
 ) -> Result<DetectionCore, DetectError> {
     if header.is_empty() {
-        return Ok(DetectionCore::empty());
+        return Ok(if reached_eof {
+            DetectionCore::empty()
+        } else {
+            DetectionCore::unknown()
+        });
     }
 
     match probe_fast_path_core_with_eof(reader, header, reached_eof, options)? {
@@ -276,9 +297,12 @@ pub(crate) fn detect_stream_opts<R: Read + Seek>(
     let header = &header_buf[..total_read];
 
     if header.is_empty() {
-        return Ok(
-            DetectionCore::empty().to_report(Default::default(), ExtensionStatus::Undetermined)
-        );
+        let core = if reached_eof {
+            DetectionCore::empty()
+        } else {
+            DetectionCore::unknown()
+        };
+        return Ok(core.to_report(Default::default(), ExtensionStatus::Undetermined));
     }
 
     if let Some(rep) = probe_fast_path_with_eof(reader, header, reached_eof, options)? {

@@ -349,6 +349,28 @@ fn run(args: &[OsString], json_mode: bool, is_dedicated: bool, lang: AppLanguage
                     );
                 }
             }
+        } else if let Some(val_str) = arg.to_str().and_then(|s| {
+            s.strip_prefix("--jobs=")
+                .or_else(|| s.strip_prefix("-j").filter(|v| !v.is_empty()))
+        }) {
+            let opt_str = if arg.to_str().is_some_and(|s| s.starts_with("--jobs=")) {
+                "--jobs".to_string()
+            } else {
+                "-j".to_string()
+            };
+            match val_str.parse::<usize>() {
+                Ok(n) if n >= 1 => jobs = Some(n),
+                _ => {
+                    return print_arg_error(
+                        json_mode,
+                        lang,
+                        ArgErrorType::InvalidOptionValue {
+                            option: opt_str,
+                            value: val_str.to_string(),
+                        },
+                    );
+                }
+            }
         } else if arg == OsStr::new("-h") || arg == OsStr::new("--help") {
             print_help(lang);
             return 0;
@@ -495,31 +517,54 @@ fn print_facts_text(display: &str, report: &EncodingFactsReport, lang: AppLangua
         }
     }
 
+    let is_cn = matches!(lang, AppLanguage::Chinese);
     match &report.detail {
         Some(EncodingDetail::ZipArchive(z)) => {
-            println!(
-                "ZIP Entries: {} files, {} dirs (zip64={})",
-                z.file_entries, z.dir_entries, z.is_zip64
-            );
-            println!(
-                "ZIP Payload: compressed={} B, uncompressed={} B, ratio={}",
-                z.total_compressed_bytes,
-                z.total_uncompressed_bytes,
-                z.payload_ratio_permille
-                    .map(|p| format!("{}.{}%", p / 10, p % 10))
-                    .unwrap_or_else(|| "n/a".to_string())
-            );
-            println!(
-                "ZIP Breakdown: stored={} B ({}), deflate={} B ({}), other={} B ({}), encrypted={} B ({})",
-                z.stored_bytes,
-                z.stored_entries,
-                z.deflate_compressed_bytes,
-                z.deflate_entries,
-                z.other_compressed_bytes,
-                z.other_compressed_entries,
-                z.encrypted_bytes,
-                z.encrypted_entries
-            );
+            let ratio = z
+                .payload_ratio_permille
+                .map(|p| format!("{}.{}%", p / 10, p % 10))
+                .unwrap_or_else(|| "n/a".to_string());
+            if is_cn {
+                println!(
+                    "ZIP 条目: {} 个文件, {} 个目录 (zip64={})",
+                    z.file_entries, z.dir_entries, z.is_zip64
+                );
+                println!(
+                    "ZIP 载荷: 压缩后={} B, 原始={} B, 压缩率={}",
+                    z.total_compressed_bytes, z.total_uncompressed_bytes, ratio
+                );
+                println!(
+                    "ZIP 分账: stored={} B ({}), deflate={} B ({}), other={} B ({}), encrypted={} B ({})",
+                    z.stored_bytes,
+                    z.stored_entries,
+                    z.deflate_compressed_bytes,
+                    z.deflate_entries,
+                    z.other_compressed_bytes,
+                    z.other_compressed_entries,
+                    z.encrypted_bytes,
+                    z.encrypted_entries
+                );
+            } else {
+                println!(
+                    "ZIP Entries: {} files, {} dirs (zip64={})",
+                    z.file_entries, z.dir_entries, z.is_zip64
+                );
+                println!(
+                    "ZIP Payload: compressed={} B, uncompressed={} B, ratio={}",
+                    z.total_compressed_bytes, z.total_uncompressed_bytes, ratio
+                );
+                println!(
+                    "ZIP Breakdown: stored={} B ({}), deflate={} B ({}), other={} B ({}), encrypted={} B ({})",
+                    z.stored_bytes,
+                    z.stored_entries,
+                    z.deflate_compressed_bytes,
+                    z.deflate_entries,
+                    z.other_compressed_bytes,
+                    z.other_compressed_entries,
+                    z.encrypted_bytes,
+                    z.encrypted_entries
+                );
+            }
         }
         Some(EncodingDetail::ArchiveStream(a)) => {
             let hint_str = a
@@ -530,10 +575,17 @@ fn print_facts_text(display: &str, report: &EncodingFactsReport, lang: AppLangua
                 .header_encrypted
                 .map(|b| b.to_string())
                 .unwrap_or_else(|| "n/a".to_string());
-            println!(
-                "Archive Stream: encoding={:?}, uncompressed_hint={} (mod32={}), header_encrypted={}",
-                a.encoding, hint_str, a.is_size_hint_mod32, enc_str
-            );
+            if is_cn {
+                println!(
+                    "归档流: 编码={:?}, 原始大小提示={} (mod32={}), 头部加密={}",
+                    a.encoding, hint_str, a.is_size_hint_mod32, enc_str
+                );
+            } else {
+                println!(
+                    "Archive Stream: encoding={:?}, uncompressed_hint={} (mod32={}), header_encrypted={}",
+                    a.encoding, hint_str, a.is_size_hint_mod32, enc_str
+                );
+            }
         }
         Some(EncodingDetail::Image(img)) => {
             let dims = match (img.width, img.height) {
@@ -552,10 +604,17 @@ fn print_facts_text(display: &str, report: &EncodingFactsReport, lang: AppLangua
                 .uncompressed_pixel_bytes
                 .map(|v| format!("{} B", v))
                 .unwrap_or_else(|| "n/a".to_string());
-            println!(
-                "Image: {}, bpp={}, encoding={:?}, arithmetic={}, raw_pixels={}",
-                dims, bpp, img.encoding, arith, raw_px
-            );
+            if is_cn {
+                println!(
+                    "图像: {}, 位深={}, 编码={:?}, 算术编码={}, 原始像素={}",
+                    dims, bpp, img.encoding, arith, raw_px
+                );
+            } else {
+                println!(
+                    "Image: {}, bpp={}, encoding={:?}, arithmetic={}, raw_pixels={}",
+                    dims, bpp, img.encoding, arith, raw_px
+                );
+            }
         }
         Some(EncodingDetail::Video(v)) => {
             let dims = match (v.width, v.height) {
@@ -570,16 +629,29 @@ fn print_facts_text(display: &str, report: &EncodingFactsReport, lang: AppLangua
                 .bitrate_kbps
                 .map(|b| format!("{} kbps", b))
                 .unwrap_or_else(|| "n/a".to_string());
-            println!(
-                "Video: {}, duration={}, bitrate={}, video={:?}, audio={:?}, raw_video={}, raw_audio={}",
-                dims,
-                dur,
-                kbps,
-                v.video_codecs,
-                v.audio_codecs,
-                v.has_uncompressed_video,
-                v.has_uncompressed_audio
-            );
+            if is_cn {
+                println!(
+                    "视频: {}, 时长={}, 码率={}, 视频编码={:?}, 音频编码={:?}, 未压缩视频={}, 未压缩音频={}",
+                    dims,
+                    dur,
+                    kbps,
+                    v.video_codecs,
+                    v.audio_codecs,
+                    v.has_uncompressed_video,
+                    v.has_uncompressed_audio
+                );
+            } else {
+                println!(
+                    "Video: {}, duration={}, bitrate={}, video={:?}, audio={:?}, raw_video={}, raw_audio={}",
+                    dims,
+                    dur,
+                    kbps,
+                    v.video_codecs,
+                    v.audio_codecs,
+                    v.has_uncompressed_video,
+                    v.has_uncompressed_audio
+                );
+            }
         }
         Some(EncodingDetail::Audio(a)) => {
             let sr = a
@@ -610,20 +682,21 @@ fn print_facts_text(display: &str, report: &EncodingFactsReport, lang: AppLangua
                 .pcm_ratio_permille
                 .map(|p| format!("{}.{}%", p / 10, p % 10))
                 .unwrap_or_else(|| "n/a".to_string());
-            println!(
-                "Audio: encoding={:?}, lossless={}, sample_rate={}, channels={}, bits={}, duration={}, bitrate={}, raw_pcm={}, ratio={}",
-                a.encoding,
-                a.is_lossless
-                    .map(|b| b.to_string())
-                    .unwrap_or_else(|| "n/a".to_string()),
-                sr,
-                ch,
-                bps,
-                dur,
-                kbps,
-                raw_pcm,
-                ratio
-            );
+            let lossless = a
+                .is_lossless
+                .map(|b| b.to_string())
+                .unwrap_or_else(|| "n/a".to_string());
+            if is_cn {
+                println!(
+                    "音频: 编码={:?}, 无损={}, 采样率={}, 声道={}, 位深={}, 时长={}, 码率={}, 原始PCM={}, 压缩率={}",
+                    a.encoding, lossless, sr, ch, bps, dur, kbps, raw_pcm, ratio
+                );
+            } else {
+                println!(
+                    "Audio: encoding={:?}, lossless={}, sample_rate={}, channels={}, bits={}, duration={}, bitrate={}, raw_pcm={}, ratio={}",
+                    a.encoding, lossless, sr, ch, bps, dur, kbps, raw_pcm, ratio
+                );
+            }
         }
         None => {}
     }

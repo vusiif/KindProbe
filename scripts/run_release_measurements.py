@@ -29,6 +29,10 @@ def run_measurements():
         import hashlib
         bin_sha256 = hashlib.sha256(f.read()).hexdigest()
 
+    cargo_lock_path = os.path.join(PROJECT_ROOT, "Cargo.lock")
+    with open(cargo_lock_path, "r", encoding="utf-8") as lock_file:
+        dependencies_count = sum(1 for line in lock_file if line.strip() == "[[package]]")
+
     meta = {
         "platform": "Linux 6.6.137+ x86_64",
         "container_image": "local/rust-test:1.99.1-trixie",
@@ -39,7 +43,7 @@ def run_measurements():
         "binary_size_bytes": bin_size,
         "binary_sha256": bin_sha256,
         "features": ["zip/deflate"],
-        "dependencies_count": 43, # from Cargo.lock
+        "dependencies_count": dependencies_count,
     }
 
     results = []

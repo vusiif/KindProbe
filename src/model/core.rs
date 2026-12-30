@@ -257,16 +257,13 @@ impl DetectionCore {
             .and_then(|e| find_static_evidence(&e.code));
         let accepted_extensions = format_id.map(static_accepted_extensions).unwrap_or(&[]);
         let recommended_extension = format_id.and_then(|fid| {
-            rep.recommended_extension
-                .as_deref()
-                .and_then(|rec| {
-                    if rec == fid {
-                        Some(fid)
-                    } else {
-                        static_recommended_extension(fid)
-                    }
-                })
-                .or(Some(fid))
+            rep.recommended_extension.as_deref().and_then(|rec| {
+                if rec == fid {
+                    Some(fid)
+                } else {
+                    static_recommended_extension(fid)
+                }
+            })
         });
         let warning = rep
             .warnings

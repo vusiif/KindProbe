@@ -1,11 +1,29 @@
 # KindProbe 架构与工程交接文档 (HANDOFF)
 
-## 主线交接（2026-12-30，路线 1–2 已提交 + 路线 3 细节收尾进行中）
+## 主线交接（2026-12-30，路线 1–3 已全部提交并推送）
 
 ### 分支与发布状态
 
 - `v0.4.0` 已于 2026-12-29 从 `664036f` 正式发布，三平台 Release 构建/冒烟/SHA-256 校验、主线 CI、私有 R2 镜像、Worker 白名单（`725b983`）与 `https://icelolly.org`（`jp1` Release `20261229-220959`）均已同步验证上线。 [GitHub Release](https://github.com/vusiif/KindProbe/releases/tag/v0.4.0)
-- 路线 1（`3e7a311`）与路线 2（源码混淆矩阵治理）均已本地提交，正推进路线 3（审查遗留的中/低优先级细节收尾）。
+- 路线 1（`3e7a311`）、路线 2（`092f140`）与路线 3（细节收尾）均已完成验证、提交并推送至 `origin/main`。
+
+### 路线 3：审查遗留中/低优先级细节收尾（2026-12-30）
+
+- **核心与探测器边界修复**：
+  - [stream.rs](../../src/detectors/stream.rs)：`initial_window_size == 0` 面对非空流时不再误报 `input.empty`（仅在真正到达 EOF 或已知长度为 0 时报空，否则回退 `unknown`）。
+  - [core.rs](../../src/model/core.rs)：`DetectionCore::from_report` 忠实保留 `recommended_extension: None`，不再捏造 `Some(fid)`。
+  - [lib.rs](../../src/lib.rs)：将 `path_ext` 下传至 `detect_reader_opts`，消除 `detect_path` 冗余的第二次 `compare_extension` 调用。
+  - [modern_binary.rs](../../src/detectors/modern_binary.rs)：移除未校验版本的重复 `Cr24` 分支，统一由声明式规则 `validate_crx`（`Verification::Structure` + `sig.crx.magic`）处理有无后缀的 CRX。
+  - [pcap.rs](../../src/detectors/databases/pcap.rs) & [databases/mod.rs](../../src/detectors/databases/mod.rs)：收紧 PCAP 截断前缀校验，消除 2 字节 ASCII `"M<"` / `"\n\r"` 误报截断 `pcap`。
+  - [nested.rs](../../src/detectors/archives/nested.rs)：收紧 `svgz` 判定，要求 `<svg` 后接空白/`>`/`/` 且含 `>`/`xmlns`/`viewbox`，避免 gzip 纯文本误判。
+  - [zip_archive.rs](../../src/facts/zip_archive.rs)：中央目录解析收尾校验 `total_entries as u64 == loc.cd_entries && pos == cd_bytes.len()`，防止截断或尾随垃圾误报完整。
+- **CLI 与脚本体验打磨**：
+  - [main.rs](../../src/main.rs)：支持 `--jobs=N` 与 `-jN` 简写；补齐 `--facts` 文本输出中 ZIP/归档流/图像/视频/音频 5 类详情的中文本地化。
+  - [cli/batch/mod.rs](../../src/cli/batch/mod.rs)：默认并发数改为 `.clamp(1, 8)`（单核机器不再强开 2 线程）。
+  - [run_release_measurements.py](../../scripts/run_release_measurements.py)：动态统计 `Cargo.lock` 依赖包数，移除硬编码 `43`。
+- **验证结论**：
+  - 新增 `test_track3_core_detector_and_cli_edge_cases`（[test_audit_p0_p1_fixes.rs](../../tests/test_audit_p0_p1_fixes.rs)）。
+  - `cargo fmt --check`、严格 Clippy（0 警告）、**68 套件 / 337 项测试 + 5 项文档测试全绿**、`v3 --strict` **184/184 识别 + 63/63 `--facts` 全绿**。
 
 ### 路线 2：编程语言与配置识别混淆矩阵基准及误报治理（2026-12-30）
 

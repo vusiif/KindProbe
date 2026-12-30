@@ -54,10 +54,20 @@ fn classify_nested_gzip(decomp: &[u8]) -> Option<NestedGzipKind> {
         buf[i] = b.to_ascii_lowercase();
     }
     let head = &buf[..limit];
-    let is_xml = head.starts_with(b"<?xml");
-    let has_svg = head.windows(4).any(|w| w == b"<svg");
+    let trimmed_start = head
+        .iter()
+        .position(|b| !b.is_ascii_whitespace())
+        .unwrap_or(limit);
+    let head_trimmed = &head[trimmed_start..];
+    let is_xml = head_trimmed.starts_with(b"<?xml");
+    let has_svg_tag = head_trimmed.windows(5).any(|w| {
+        &w[..4] == b"<svg" && (w[4].is_ascii_whitespace() || w[4] == b'>' || w[4] == b'/')
+    });
+    let has_svg_structure = head_trimmed.contains(&b'>')
+        || head_trimmed.windows(5).any(|w| w == b"xmlns")
+        || head_trimmed.windows(7).any(|w| w == b"viewbox");
 
-    if head.starts_with(b"<svg") || (is_xml && has_svg) {
+    if has_svg_tag && has_svg_structure && (head_trimmed.starts_with(b"<svg") || is_xml) {
         return Some(NestedGzipKind::Svgz);
     }
 

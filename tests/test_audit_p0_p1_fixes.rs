@@ -207,3 +207,93 @@ fn test_detect_reader_core_preserves_budget_warning_over_format_unknown() {
         Some("budget.source_read_exceeded")
     );
 }
+
+#[test]
+fn test_track3_core_detector_and_cli_edge_cases() {
+    use flate2::write::GzEncoder;
+    use flate2::Compression;
+    use kindprobe::{detect_reader, DetectionCore, ExtensionStatus};
+    use std::io::Write;
+    use std::process::Command;
+
+    // 1. initial_window_size == 0 on non-empty reader must NOT falsely report input.empty
+    let zero_win = DetectOptions {
+        initial_window_size: 0,
+        ..DetectOptions::default()
+    };
+    let mut non_empty = Cursor::new(b"hello world".as_slice());
+    let rep_ne = detect_reader(&mut non_empty, &zero_win).expect("detect non-empty zero win");
+    assert!(
+        !rep_ne.warnings.iter().any(|w| w.code == "input.empty"),
+        "non-empty input with initial_window_size=0 must not report input.empty"
+    );
+    let mut truly_empty = Cursor::new(b"".as_slice());
+    let rep_em = detect_reader(&mut truly_empty, &zero_win).expect("detect empty zero win");
+    assert!(rep_em.warnings.iter().any(|w| w.code == "input.empty"));
+
+    // 2. DetectionCore::from_report must preserve recommended_extension = None
+    let mut rep_no_ext =
+        DetectionCore::unknown().to_report(Default::default(), ExtensionStatus::Undetermined);
+    rep_no_ext.identification = Identification::Format;
+    rep_no_ext.format_id = Some("png".to_string());
+    rep_no_ext.recommended_extension = None;
+    let core_no_ext = DetectionCore::from_report(&rep_no_ext);
+    assert_eq!(core_no_ext.recommended_extension, None);
+
+    // 3. CRX hinted vs unhinted parity: valid v3 succeeds with Structure, invalid version rejected
+    let opts = DetectOptions::default();
+    let crx_v3 = b"Cr24\x03\x00\x00\x00\x10\x00\x00\x00payload";
+    let rep_crx_plain = detect_bytes(crx_v3, &opts).expect("crx plain");
+    let mut crx_hinted = opts.clone();
+    crx_hinted.extension_hint = Some("crx".to_string());
+    let rep_crx_hint = detect_bytes(crx_v3, &crx_hinted).expect("crx hinted");
+    assert_eq!(rep_crx_plain.format_id.as_deref(), Some("crx"));
+    assert_eq!(rep_crx_plain.verification, Verification::Structure);
+    assert_eq!(rep_crx_hint.format_id, rep_crx_plain.format_id);
+    assert_eq!(rep_crx_hint.verification, rep_crx_plain.verification);
+
+    let crx_bad_ver = b"Cr24\x99\x00\x00\x00\x10\x00\x00\x00payload";
+    assert_ne!(
+        detect_bytes(crx_bad_ver, &opts)
+            .expect("crx bad ver")
+            .format_id
+            .as_deref(),
+        Some("crx")
+    );
+
+    // 4. 2-byte ASCII "M<" and "\n\r" must NOT falsely report truncated pcap
+    for sample in [b"M<".as_slice(), b"\n\r".as_slice()] {
+        let rep = detect_bytes(sample, &opts).expect("2-byte ascii");
+        assert!(
+            !rep.candidates
+                .as_deref()
+                .unwrap_or(&[])
+                .iter()
+                .any(|c| c == "pcap"),
+            "2-byte {:?} should not suggest truncated pcap",
+            sample
+        );
+    }
+
+    // 5. Gzipped plain text starting with "<svga" must stay plain gzip, not svgz
+    let mut enc = GzEncoder::new(Vec::new(), Compression::default());
+    enc.write_all(b"<svga mode=1024x768> not an svg image")
+        .unwrap();
+    let gz_not_svg = enc.finish().unwrap();
+    let rep_gz = detect_bytes(&gz_not_svg, &opts).expect("detect gz non-svg");
+    assert_eq!(rep_gz.format_id.as_deref(), Some("gzip"));
+
+    // 6. CLI accepts --jobs=2 and -j2 shorthand
+    let bin = env!("CARGO_BIN_EXE_kindprobe");
+    for flag in ["--jobs=2", "-j2"] {
+        let out = Command::new(bin)
+            .args(["--jsonl", flag, "fixtures/valid_png.png"])
+            .output()
+            .expect("run kindprobe with jobs flag");
+        assert!(
+            out.status.success(),
+            "flag {flag} failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+}

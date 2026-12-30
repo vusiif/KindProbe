@@ -32,11 +32,11 @@ pub fn probe_database_signatures_core(header: &[u8]) -> DatabaseMatchCore {
 
     // 2. PCAP / PCAPNG
     if header.len() < 4
-        && header.len() >= 2
-        && (header.starts_with(&[0xD4, 0xC3])
-            || header.starts_with(&[0xA1, 0xB2])
-            || header.starts_with(&[0x4D, 0x3C])
-            || header.starts_with(&[0x0A, 0x0D]))
+        && ((header.len() >= 2
+            && (header.starts_with(&[0xD4, 0xC3]) || header.starts_with(&[0xA1, 0xB2])))
+            || (header.len() >= 3
+                && (header.starts_with(&[0x4D, 0x3C, 0xB2])
+                    || header.starts_with(&[0x0A, 0x0D, 0x0D]))))
     {
         return DatabaseMatchCore::Truncated("pcap");
     }

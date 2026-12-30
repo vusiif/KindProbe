@@ -381,6 +381,13 @@ pub(crate) fn inspect_zip_facts<R: Read + Seek>(
         pos = next_pos;
     }
 
+    if total_entries as u64 != loc.cd_entries || pos != cd_bytes.len() {
+        return Ok(FactsOutcome::Limited {
+            hint: RecompressibilityHint::Unknown,
+            detail: None,
+        });
+    }
+
     let facts = ZipEncodingFacts {
         file_entries,
         dir_entries,

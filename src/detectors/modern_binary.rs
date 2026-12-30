@@ -50,17 +50,6 @@ pub(super) fn probe_modern_binary_core(header: &[u8]) -> Option<DetectionCore> {
         ));
     }
 
-    if header.len() >= 12 && header.starts_with(b"Cr24") {
-        return Some(make_modern_core(
-            "crx",
-            "package",
-            None,
-            Verification::Signature,
-            &["crx"],
-            "sig.crx.header",
-        ));
-    }
-
     if header.len() >= 12 && header.starts_with(b"fig-kiwi") {
         return Some(make_modern_core(
             "figma",

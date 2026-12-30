@@ -110,10 +110,8 @@ pub fn detect_path(path: &Path, options: &DetectOptions) -> Result<DetectionRepo
         local_opts.extension_hint = path_ext.and_then(|s| s.to_str()).map(|s| s.to_string());
     }
 
-    let mut report = detect_reader_opts(&mut file, &local_opts, false, Some(meta.len()))?;
+    let mut report = detect_reader_opts(&mut file, &local_opts, false, Some(meta.len()), path_ext)?;
 
-    // Perform independent extension diagnosis
-    report.extension_status = compare_extension(&report, path_ext);
     report.stats.duration_micros = start.elapsed().as_micros() as u64;
 
     Ok(report)
@@ -235,7 +233,7 @@ pub fn detect_bytes(bytes: &[u8], options: &DetectOptions) -> Result<DetectionRe
 
     report.stats.duration_micros = start.elapsed().as_micros() as u64;
 
-    // Independent extension diagnosis: readers and byte slices have no extension (None)
+    // Independent extension diagnosis: byte slices have no path extension (None)
     report.extension_status = compare_extension(&report, None);
 
     // Verify invariants
@@ -392,7 +390,7 @@ pub fn detect_reader<R: Read + Seek>(
     reader: &mut R,
     options: &DetectOptions,
 ) -> Result<DetectionReport, DetectError> {
-    detect_reader_opts(reader, options, true, None)
+    detect_reader_opts(reader, options, true, None, None)
 }
 
 fn detect_reader_opts<R: Read + Seek>(
@@ -400,6 +398,7 @@ fn detect_reader_opts<R: Read + Seek>(
     options: &DetectOptions,
     rewind_header: bool,
     known_file_len: Option<u64>,
+    path_ext: Option<&std::ffi::OsStr>,
 ) -> Result<DetectionReport, DetectError> {
     let start = Instant::now();
     let mut budget_reader = BudgetReader::new(reader, options.max_source_bytes_read)
@@ -428,8 +427,8 @@ fn detect_reader_opts<R: Read + Seek>(
 
     report.stats.duration_micros = start.elapsed().as_micros() as u64;
 
-    // Independent extension diagnosis: readers and byte slices have no extension (None)
-    report.extension_status = compare_extension(&report, None);
+    // Independent extension diagnosis (None for readers/byte slices, path extension for detect_path)
+    report.extension_status = compare_extension(&report, path_ext);
 
     // Verify invariants
     if let Err(inv) = report.validate_invariants() {
