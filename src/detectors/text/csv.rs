@@ -55,6 +55,7 @@ fn has_consistent_fields(text: &str, delimiter: u8) -> bool {
                         FieldState::Start
                     }
                     (FieldState::Start, b'"') => FieldState::Quoted,
+                    (FieldState::Unquoted, b'"') => return false,
                     (FieldState::AfterQuote, byte) if byte.is_ascii_whitespace() => {
                         FieldState::AfterQuote
                     }

@@ -1,11 +1,28 @@
 # KindProbe 架构与工程交接文档 (HANDOFF)
 
-## 主线交接（2026-12-30，已发布 `v0.4.0` + 路线 1 已提交）
+## 主线交接（2026-12-30，路线 1–2 已提交 + 路线 3 细节收尾进行中）
 
 ### 分支与发布状态
 
 - `v0.4.0` 已于 2026-12-29 从 `664036f` 正式发布，三平台 Release 构建/冒烟/SHA-256 校验、主线 CI、私有 R2 镜像、Worker 白名单（`725b983`）与 `https://icelolly.org`（`jp1` Release `20261229-220959`）均已同步验证上线。 [GitHub Release](https://github.com/vusiif/KindProbe/releases/tag/v0.4.0)
-- 路线 1（`v3` 语料门禁 + Fuzz 目标补齐 + 调试期测试提速）已完成全量验证并提交本地 `main`，正推进路线 2（编程语言识别真实代码混淆矩阵基准与误报治理）。
+- 路线 1（`3e7a311`）与路线 2（源码混淆矩阵治理）均已本地提交，正推进路线 3（审查遗留的中/低优先级细节收尾）。
+
+### 路线 2：编程语言与配置识别混淆矩阵基准及误报治理（2026-12-30）
+
+- **实测驱动的问题定位与修复（10 个源码文件 + 1 个新增集成测试）**：
+  1. **补齐通用 JavaScript (`js`) 与 TypeScript (`ts`) 识别**（[specialized_extra.rs](../../src/detectors/text/source_code/specialized_extra.rs)、[token_scan.rs](../../src/detectors/text/source_code/token_scan.rs)、[format_table.rs](../../src/classify/format_table.rs)、[i18n.rs](../../src/cli/i18n.rs)）：在 `specialized_extra.rs` 专项语言之后、SCSS/CSS 之前新增 `probe_js_ts`（覆盖 ESM、CommonJS、压缩/IIFE JS、TS 接口/类型注解，零抢占 `astro`/`dart`/`idl`）；同步在 `format_table.rs` 中将文本型 `ts` 折叠至 `"text"`（`FileClass::SourceText`），避免与 MPEG-TS (`FileClass::Compressed`) 冲突；修正 `token_scan.rs` Python 兜底（区分 `has_py_import`/`has_py_class`）杜绝 ES6/TS 误判 `py`。
+  2. **修复 TOML 识别漏检与误抢占**（[config.rs](../../src/detectors/text/config.rs)、[pre_token.rs](../../src/detectors/text/source_code/pre_token.rs)、[specialized_extra.rs](../../src/detectors/text/source_code/specialized_extra.rs)）：TOML 跳过头部 `#` 注释并支持顶层 `key = value`（如 `wrangler.toml`）；Julia (`jl`) 改为要求行首 `using `/`function `；Markdown (`md`) 排除含 `[package]`/`[dependencies]` 的 TOML 与 Python 文件，并支持 `## `/`[![` 开头文档。
+  3. **消除跨语言高危误报**：
+     - [signatures.rs](../../src/detectors/signatures.rs)：非 0 偏移 `%PDF-` 扫描要求后接 `<digit>.<digit>` 版本号，消除含 `b"%PDF-"` 字面量的 Rust/源码误判 `pdf`。
+     - [csv.rs](../../src/detectors/text/csv.rs) & [specialized_extra.rs](../../src/detectors/text/source_code/specialized_extra.rs)：按 RFC 4180 拒绝未加引号字段中出现裸 `"`，彻底消除 CSS 属性选择器误判 `csv`；扩充现代 CSS 标记。
+     - [token_scan.rs](../../src/detectors/text/source_code/token_scan.rs) & [config.rs](../../src/detectors/text/config.rs)：跳过 ```` ``` ```` 代码围栏防止 YAML Issue 模板内嵌 Rust 片段误判 `rs`；YAML 支持 `key: |` 块标量提前结束头部扫描；Rust 支持 `//!` 内文档注释 + `use super::`/`pub static`。
+     - [pre_token.rs](../../src/detectors/text/source_code/pre_token.rs) & [idl_and_diagrams.rs](../../src/detectors/text/source_code/idl_and_diagrams.rs)：支持无 `#include` 的 `#ifndef`/`#define`/`extern "C"` C 头文件，并在 KDL 中排除 C 预处理器。
+     - [text/mod.rs](../../src/detectors/text/mod.rs) & [specialized_extra.rs](../../src/detectors/text/source_code/specialized_extra.rs)：`b'<'` 分支在非 XML/HTML 时回退 `probe_source_code_core`，支持 `<# .Synopsis` 开头 PowerShell 脚本。
+     - [json.rs](../../src/detectors/text/json.rs)：CycloneDX 不再强求 `"specVersion"` 落在前 4 KiB，避免被 `package_json` 抢占。
+- **验证结论（459 份本机真实无后缀源码混淆矩阵 + 全量测试）**：
+  - 459 份真实无后缀源码总准确率：**`71.2% (327/459) → 88.2% (405/459)`（`+17.0 pp`）**，跨语言误报（不含 C/C++ `.h` 与 JSON 子类型）由 **15 例降至 0 例**：`toml` `2.9% → 100.0%`、`ts` `0.0% → 100.0%`、`js` `0.0% → 54.3%`、`rs` `94.3% → 100.0%`、`yaml` `97.1% → 100.0%`、`ps1` `66.7% → 100.0%`、`c` `77.1% → 85.7%`、`md` `42.9% → 60.0%`，CSS→CSV 6 例误报清零。
+  - 新增 22 项跨语言混淆矩阵集成测试 [test_source_code_confusion_matrix.rs](../../tests/test_source_code_confusion_matrix.rs)。
+  - `cargo fmt --check`、严格 Clippy（0 警告）、**68 套件 / 336 项测试 + 5 项文档测试全绿**、`v3 --strict` **184/184 识别 + 63/63 `--facts` 全绿**。
 
 ### 路线 1：v3 语料门禁、Fuzz 目标补齐与调试期测试提速（2026-12-30）
 

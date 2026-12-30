@@ -210,6 +210,9 @@ pub(super) fn probe_idl_and_diagrams(
     if w_bytes.contains(&b'{')
         && w_bytes.contains(&b'}')
         && !w_bytes.contains(&b';')
+        && !window.contains("#ifndef")
+        && !window.contains("#define")
+        && !window.contains("extern \"C\"")
         && window.lines().any(|l| {
             let t = l.trim();
             t.ends_with(" {") && t.contains('"')

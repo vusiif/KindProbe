@@ -8,12 +8,16 @@ pub(super) fn probe_token_scan(window: &super::WindowView<'_>) -> Option<Detecti
     let mut has_rs_kw = false;
     let mut has_rs_type = false;
     let mut has_rs_impl = false;
+    let mut has_rs_inner_doc = false;
     let mut has_package = false;
     let mut has_import = false;
+    let mut has_py_import = false;
     let mut has_class_or_pub = false;
+    let mut has_py_class = false;
     let mut has_go_func = false;
     let mut has_py_def = false;
     let mut has_py_from = false;
+    let mut in_code_fence = false;
 
     // Single-pass line-based token feature extraction
     for line in window.lines() {
@@ -22,7 +26,20 @@ pub(super) fn probe_token_scan(window: &super::WindowView<'_>) -> Option<Detecti
             continue;
         }
 
+        // Skip fenced code blocks embedded inside Markdown/YAML issue templates.
+        if trimmed.starts_with("```") {
+            in_code_fence = !in_code_fence;
+            continue;
+        }
+        if in_code_fence {
+            continue;
+        }
+
         // Fast comment and docstring bypass
+        if trimmed.starts_with("//!") {
+            has_rs_inner_doc = true;
+            continue;
+        }
         if trimmed.starts_with("//") || trimmed.starts_with("/*") || trimmed.starts_with('*') {
             continue;
         }
@@ -77,6 +94,8 @@ pub(super) fn probe_token_scan(window: &super::WindowView<'_>) -> Option<Detecti
                 } else if rest.starts_with("mod ")
                     || rest.starts_with("use ")
                     || rest.starts_with("const ")
+                    || rest.starts_with("static ")
+                    || rest.starts_with("type ")
                 {
                     has_rs_impl = true;
                 }
@@ -92,6 +111,9 @@ pub(super) fn probe_token_scan(window: &super::WindowView<'_>) -> Option<Detecti
                         "sig.text.rust",
                         Verification::Structure,
                     ));
+                }
+                if rest.starts_with("super::") || rest.starts_with("self::") {
+                    has_rs_type = true;
                 }
             }
             "struct" | "enum" => {
@@ -125,6 +147,18 @@ pub(super) fn probe_token_scan(window: &super::WindowView<'_>) -> Option<Detecti
                 if rest.starts_with('(') || rest.starts_with('"') {
                     has_go_func = true;
                 }
+                let is_non_py_import = rest.starts_with('{')
+                    || rest.starts_with("* as ")
+                    || rest.starts_with("type ")
+                    || rest.starts_with('\'')
+                    || rest.starts_with('"')
+                    || rest.starts_with('(')
+                    || rest.ends_with(';')
+                    || rest.contains(" from '")
+                    || rest.contains(" from \"");
+                if !is_non_py_import {
+                    has_py_import = true;
+                }
             }
             "func" => {
                 has_go_func = true;
@@ -144,7 +178,14 @@ pub(super) fn probe_token_scan(window: &super::WindowView<'_>) -> Option<Detecti
                     ));
                 }
             }
-            "class" | "interface" => {
+            "class" => {
+                has_class_or_pub = true;
+                let code_part = trimmed.split('#').next().unwrap_or(trimmed).trim_end();
+                if code_part.ends_with(':') {
+                    has_py_class = true;
+                }
+            }
+            "interface" => {
                 has_class_or_pub = true;
             }
             "def" => {
@@ -156,6 +197,7 @@ pub(super) fn probe_token_scan(window: &super::WindowView<'_>) -> Option<Detecti
                 has_py_from = true;
                 if trimmed.contains("import ") {
                     has_import = true;
+                    has_py_import = true;
                 }
             }
             "if" => {
@@ -188,7 +230,11 @@ pub(super) fn probe_token_scan(window: &super::WindowView<'_>) -> Option<Detecti
         ));
     }
 
-    if ((has_rs_fn && has_rs_kw) || (has_rs_type && has_rs_impl)) && !window.contains("@import(") {
+    if ((has_rs_fn && has_rs_kw)
+        || (has_rs_type && has_rs_impl)
+        || (has_rs_inner_doc && (has_rs_impl || has_rs_type)))
+        && !window.contains("@import(")
+    {
         return Some(make_source_core(
             "rs",
             &["rs"],
@@ -270,7 +316,7 @@ pub(super) fn probe_token_scan(window: &super::WindowView<'_>) -> Option<Detecti
         ));
     }
 
-    if has_py_def || (has_import && (has_py_def || has_class_or_pub || has_py_from)) {
+    if has_py_def || (has_py_import && (has_py_class || has_py_from)) {
         return Some(make_source_core(
             "py",
             &["py", "pyw"],

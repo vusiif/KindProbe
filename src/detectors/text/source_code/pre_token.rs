@@ -194,9 +194,30 @@ pub(super) fn probe_shebang_and_pretoken(
     // C / C++ and Markdown fast check (only executed if `#` is present)
     let has_hash = w_bytes.contains(&b'#');
     if has_hash {
+        // Do not let `# `-commented TOML or Python files trigger Markdown.
+        let looks_like_toml = (window.contains("\n[package]")
+            || window.contains("\n[dependencies]")
+            || window.contains("\n[workspace]")
+            || window.contains("\n[lib]")
+            || window.contains("\n[[bin]]")
+            || window.contains("\n[tool."))
+            && window.contains(" = ");
+        let looks_like_py = window.contains("\ndef ")
+            || window.contains("\nclass ")
+            || window.contains("\nimport ")
+            || window.contains("\nfrom ");
+
         // Check structured Markdown documents before C `#include` so C code blocks inside docs don't hijack Markdown.
-        if window.starts_with("# ")
-            && (window.contains("](") || window.contains("\n- ") || window.contains("\n```"))
+        if !looks_like_toml
+            && !looks_like_py
+            && ((window.starts_with("# ")
+                || window.starts_with("## ")
+                || window.starts_with("[!["))
+                && (window.contains("](")
+                    || window.contains("\n- ")
+                    || window.contains("\n* ")
+                    || window.contains("\n```")
+                    || window.contains("\n## ")))
         {
             return Some(make_source_core(
                 "md",
@@ -205,7 +226,14 @@ pub(super) fn probe_shebang_and_pretoken(
                 Verification::Structure,
             ));
         }
-        if window.contains("#include <") || window.contains("#include \"") {
+        if window.contains("#include <")
+            || window.contains("#include \"")
+            || (window.contains("#ifndef ")
+                && window.contains("#define ")
+                && (window.contains("#ifdef __cplusplus")
+                    || window.contains("extern \"C\"")
+                    || window.contains("#endif")))
+        {
             if window.contains("std::")
                 || window.contains("namespace ")
                 || window.contains("template<")

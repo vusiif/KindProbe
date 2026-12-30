@@ -237,10 +237,7 @@ pub fn probe_json_core(text: &str) -> Option<DetectionCore> {
             &["sarif", "json"],
             "sig.text.sarif",
         )
-    } else if geo_window.contains("\"bomFormat\"")
-        && geo_window.contains("\"CycloneDX\"")
-        && geo_window.contains("\"specVersion\"")
-    {
+    } else if geo_window.contains("\"bomFormat\"") && geo_window.contains("\"CycloneDX\"") {
         (
             "cyclonedx",
             "data",

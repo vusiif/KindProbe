@@ -325,13 +325,17 @@ pub fn probe_signatures_core(header: &[u8]) -> SignatureMatchCore {
         return SignatureMatchCore::Confirmed(make_pdf_core());
     }
     let scan_limit = header.len().min(1024);
-    if scan_limit >= 5 && header[..scan_limit].contains(&b'%') {
+    if scan_limit >= 8 && header[..scan_limit].contains(&b'%') {
         let slice = &header[..scan_limit];
-        let mut idx = 0;
-        while idx + 5 <= scan_limit {
+        let mut idx = 1;
+        while idx + 8 <= scan_limit {
             if let Some(pos) = slice[idx..].iter().position(|&b| b == b'%') {
                 let match_pos = idx + pos;
-                if match_pos + 5 <= scan_limit && &slice[match_pos..match_pos + 5] == PDF_SIGNATURE
+                if match_pos + 8 <= scan_limit
+                    && &slice[match_pos..match_pos + 5] == PDF_SIGNATURE
+                    && slice[match_pos + 5].is_ascii_digit()
+                    && slice[match_pos + 6] == b'.'
+                    && slice[match_pos + 7].is_ascii_digit()
                 {
                     return SignatureMatchCore::Confirmed(make_pdf_core());
                 }

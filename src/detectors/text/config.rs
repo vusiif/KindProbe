@@ -25,32 +25,11 @@ pub fn probe_config_core(text: &str) -> Option<DetectionCore> {
                 }
             }
         }
-        // 2. TOML detection: Section headers like [package] with at least one key=value assignment (excluding EditorConfig, systemd, INI, etc.)
-        if fl.starts_with('[')
-            && fl.ends_with(']')
-            && fl != "[*]"
-            && fl != "[Unit]"
-            && fl != "[Desktop Entry]"
-            && fl != "[user]"
-            && fl != "[core]"
-            && !fl.starts_with("[submodule ")
-            && !fl.starts_with("[program:")
-            && fl != "[Flatpak Ref]"
-            && fl != "[mysqld]"
-            && fl != "[PHP]"
-            && !fl.contains("://")
-            && !fl.contains('(')
-            && fl.len() >= 3
-        {
-            let rest_lines: Vec<&str> = lines.map(|l| l.trim()).collect();
-            let has_semicolon_comment = rest_lines.iter().any(|l| l.starts_with(';'));
-            let has_assignment = rest_lines
-                .iter()
-                .any(|l| !l.starts_with('[') && !l.starts_with('#') && l.contains('='));
-            if has_assignment && !has_semicolon_comment {
-                return Some(make_config_core("toml", &["toml"], "sig.text.toml"));
-            }
-        }
+    }
+
+    // 2. TOML detection (skipping leading `#` comments, excluding shebangs/preprocessor/Rust attrs)
+    if is_toml_document(trimmed) {
+        return Some(make_config_core("toml", &["toml"], "sig.text.toml"));
     }
 
     // 3. EML (RFC 5322 email) detection: >= 2 standard email headers at top
@@ -115,7 +94,7 @@ pub fn probe_config_core(text: &str) -> Option<DetectionCore> {
         total_lines += 1;
         if l.starts_with("- ") {
             valid_yaml_lines += 1;
-        } else if let Some((k, _v)) = l.split_once(':') {
+        } else if let Some((k, v)) = l.split_once(':') {
             let k_trimmed = k.trim();
             if !k_trimmed.is_empty()
                 && !k_trimmed.contains(' ')
@@ -124,6 +103,9 @@ pub fn probe_config_core(text: &str) -> Option<DetectionCore> {
                     .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
             {
                 valid_yaml_lines += 1;
+                if matches!(v.trim(), "|" | ">" | "|-" | ">-" | "|+" | ">+") {
+                    break;
+                }
             }
         }
     }
@@ -139,6 +121,135 @@ pub fn probe_config_core(text: &str) -> Option<DetectionCore> {
     }
 
     None
+}
+
+fn is_toml_section_header(line: &str) -> bool {
+    if !line.starts_with('[') || !line.ends_with(']') || line.len() < 3 {
+        return false;
+    }
+    if matches!(
+        line,
+        "[*]"
+            | "[Unit]"
+            | "[Desktop Entry]"
+            | "[user]"
+            | "[core]"
+            | "[Flatpak Ref]"
+            | "[mysqld]"
+            | "[PHP]"
+    ) || line.starts_with("[submodule ")
+        || line.starts_with("[program:")
+        || line.contains("://")
+        || line.contains('(')
+    {
+        return false;
+    }
+    let inner = if let Some(s) = line.strip_prefix("[[").and_then(|s| s.strip_suffix("]]")) {
+        s.trim()
+    } else {
+        line[1..line.len() - 1].trim()
+    };
+    !inner.is_empty()
+        && inner.bytes().all(|b| {
+            b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.' | b'"' | b'\'' | b' ')
+        })
+}
+
+fn is_toml_assignment(line: &str) -> bool {
+    let Some((lhs, rhs)) = line.split_once('=') else {
+        return false;
+    };
+    let k = lhs.trim();
+    let v = rhs.trim();
+    if k.is_empty() || v.is_empty() || v.starts_with('=') {
+        return false;
+    }
+    // Reject shell/code declarations (`const x =`, `let x =`, `export x =`, `var x =`, `def `)
+    if k.contains(' ') {
+        return false;
+    }
+    // Reject ALL_CAPS .env variables without section headers by requiring valid TOML bare/dotted key
+    let valid_key = k
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.' | b'"' | b'\''));
+    if !valid_key {
+        return false;
+    }
+    true
+}
+
+fn is_toml_typed_value(line: &str) -> bool {
+    let Some((_, rhs)) = line.split_once('=') else {
+        return false;
+    };
+    let v = rhs.trim();
+    v.starts_with('"')
+        || v.starts_with('\'')
+        || v.starts_with('[')
+        || v.starts_with('{')
+        || v == "true"
+        || v == "false"
+        || v.starts_with("true ")
+        || v.starts_with("false ")
+}
+
+fn is_toml_document(trimmed: &str) -> bool {
+    // Exclude shebangs, C/C++ preprocessor, and Rust attributes immediately
+    if trimmed.starts_with("#!")
+        || trimmed.starts_with("#include")
+        || trimmed.starts_with("#define")
+        || trimmed.starts_with("#ifndef")
+        || trimmed.starts_with("#ifdef")
+        || trimmed.starts_with("#pragma")
+        || trimmed.starts_with("#[")
+    {
+        return false;
+    }
+
+    let mut non_comment_lines = trimmed
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'));
+
+    let Some(first_code) = non_comment_lines.next() else {
+        return false;
+    };
+
+    if trimmed.lines().any(|l| l.trim_start().starts_with(';')) {
+        return false;
+    }
+
+    // Case A: First non-comment line is a TOML `[section]` or `[[array_table]]` header.
+    if is_toml_section_header(first_code) {
+        return non_comment_lines
+            .take(64)
+            .any(|l| !l.starts_with('[') && is_toml_assignment(l));
+    }
+
+    // Case B: Top-level TOML key = value (e.g. wrangler.toml / pyproject.toml) followed by
+    // a `[section]`/`[[array]]` header or >= 3 typed TOML assignments.
+    if is_toml_assignment(first_code)
+        && first_code
+            .split_once('=')
+            .is_some_and(|(k, _)| k.trim().bytes().any(|b| b.is_ascii_lowercase()))
+    {
+        let mut typed_assignments = usize::from(is_toml_typed_value(first_code));
+        let mut has_section = false;
+        for line in non_comment_lines.take(40) {
+            if is_toml_section_header(line) {
+                has_section = true;
+                break;
+            }
+            if is_toml_assignment(line) && is_toml_typed_value(line) {
+                typed_assignments += 1;
+            }
+        }
+        if (has_section && typed_assignments >= 1) || typed_assignments >= 3 {
+            return true;
+        }
+    }
+
+    false
 }
 
 fn is_yaml_doc_start(trimmed: &str) -> bool {

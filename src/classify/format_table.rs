@@ -670,6 +670,12 @@ pub(crate) fn canonicalize_main_format(
             if fid == "fbx" && head.starts_with(b"; FBX ") {
                 return Some("text");
             }
+            if fid == "ts"
+                && !(head.first() == Some(&0x47)
+                    && (head.get(188) == Some(&0x47) || head.contains(&0)))
+            {
+                return Some("text");
+            }
             if let Some(canonical) = lookup_canonical_id(fid) {
                 return Some(canonical);
             }

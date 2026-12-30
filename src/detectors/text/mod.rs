@@ -155,6 +155,9 @@ fn probe_text_str_core(text: &str) -> Option<DetectionCore> {
             if let Some(core) = probe_xml_or_html_core(text) {
                 return Some(core);
             }
+            if let Some(core) = probe_source_code_core(text) {
+                return Some(core);
+            }
         }
         b'#' => {
             if let Some(core) = probe_source_code_core(text) {

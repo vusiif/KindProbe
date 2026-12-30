@@ -295,6 +295,8 @@ pub(crate) fn format_evidence_explanation_cn(code: &str) -> Option<&'static str>
         "sig.xz.crc" => Some("XZ Stream Flags CRC32 校验有效"),
         "sig.zstd.magic" => Some("Zstandard 压缩魔数签名有效"),
         "sig.text.json" => Some("JSON 文档语法结构有效"),
+        "sig.text.javascript" => Some("JavaScript 源码语法结构有效"),
+        "sig.text.typescript" => Some("TypeScript 源码语法结构有效"),
         "sig.text.xml" => Some("XML 处理指令或文档根标记有效"),
         "sig.text.html" => Some("HTML DOCTYPE 或核心标签结构有效"),
         "sig.text.yaml" => Some("YAML 文档分隔符或键值结构有效"),
