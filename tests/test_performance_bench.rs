@@ -5,6 +5,14 @@ use std::fs::File;
 use std::path::PathBuf;
 use std::time::Instant;
 
+fn bench_iters(release_iters: usize, debug_iters: usize) -> usize {
+    if !cfg!(debug_assertions) || std::env::var_os("KINDPROBE_FULL_BENCH").is_some() {
+        release_iters
+    } else {
+        debug_iters
+    }
+}
+
 #[test]
 fn test_micro_benchmark_performance() {
     let opts = DetectOptions::default();
@@ -21,7 +29,7 @@ fn test_micro_benchmark_performance() {
     let ext_test_cases = [
         "png", "jpg", "docx", "blend", "h5", "pdf", "flv", "zip", "exe", "xyz123",
     ];
-    let ext_iterations = 500_000;
+    let ext_iterations = bench_iters(500_000, 500);
     let start_ext = Instant::now();
     for i in 0..ext_iterations {
         let ext = ext_test_cases[i % ext_test_cases.len()];
@@ -58,7 +66,7 @@ fn test_micro_benchmark_performance() {
         ("Unknown Binary (Full Scan Miss)", b"\x12\x34\x56\x78\x9a\xbc\xde\xf0\x11\x22\x33\x44"),
     ];
 
-    let bytes_iterations = 200_000;
+    let bytes_iterations = bench_iters(200_000, 20);
     for &(name, data) in samples {
         let start = Instant::now();
         for _ in 0..bytes_iterations {
@@ -131,7 +139,7 @@ fn test_micro_benchmark_performance() {
         "sample.h5",
         "sample.pbm",
     ];
-    let path_iterations = 2_000;
+    let path_iterations = bench_iters(2_000, 5);
     println!("[4] detect_path (Full OS open + fstat + budget read):");
     for &file_name in &disk_files {
         let path = real_dir.join(file_name);
@@ -157,7 +165,7 @@ fn test_micro_benchmark_performance() {
     let zip_path = fixtures_dir.join("plain_zip.zip");
     let docx_path = fixtures_dir.join("true_docx.docx");
     let doc_path = fixtures_dir.join("true_doc.doc");
-    let container_iterations = 5_000;
+    let container_iterations = bench_iters(5_000, 5);
 
     println!("[5] Deep Container Structural Parsing (in-memory reader):");
     if zip_path.exists() {

@@ -188,9 +188,22 @@ fn test_phase18_ooxml_and_text_anti_overfitting_bench() {
         ("near_miss_binary_8k", near_miss_binary_8k, None),
     ];
 
+    let full = !cfg!(debug_assertions) || std::env::var_os("KINDPROBE_FULL_BENCH").is_some();
     let mut total = 0.0;
-    total += bench_group("OOXML Diverse (Deflate/Stored)", &ooxml_samples, 600);
-    total += bench_group("Non-OOXML ZIP Short-Circuit", &non_ooxml_zip_samples, 1500);
-    total += bench_group("Text & Near-Miss 8K-16K", &text_samples, 1500);
+    total += bench_group(
+        "OOXML Diverse (Deflate/Stored)",
+        &ooxml_samples,
+        if full { 600 } else { 2 },
+    );
+    total += bench_group(
+        "Non-OOXML ZIP Short-Circuit",
+        &non_ooxml_zip_samples,
+        if full { 1500 } else { 2 },
+    );
+    total += bench_group(
+        "Text & Near-Miss 8K-16K",
+        &text_samples,
+        if full { 1500 } else { 2 },
+    );
     println!("[Phase 18 Bench] TOTAL elapsed: {:.3} s", total);
 }

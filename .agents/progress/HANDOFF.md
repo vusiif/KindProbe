@@ -1,10 +1,29 @@
 # KindProbe 架构与工程交接文档 (HANDOFF)
 
-## 主线交接（2026-12-29，准备发布 `v0.4.0`）
+## 主线交接（2026-12-30，已发布 `v0.4.0` + 路线 1 已提交）
 
 ### 分支与发布状态
 
-- 当前本地 `main` 准备切出 **`v0.4.0`**（在 `56cd5d3` 之上更新 `Cargo.toml`、`Cargo.lock`、`CHANGELOG.md`、`README.md`），涵盖 Batches 1–3 格式扩充、有界编码事实 (`--facts`)、P0/P1/P2 全量审计修复及两轮热路径性能优化。
+- `v0.4.0` 已于 2026-12-29 从 `664036f` 正式发布，三平台 Release 构建/冒烟/SHA-256 校验、主线 CI、私有 R2 镜像、Worker 白名单（`725b983`）与 `https://icelolly.org`（`jp1` Release `20261229-220959`）均已同步验证上线。 [GitHub Release](https://github.com/vusiif/KindProbe/releases/tag/v0.4.0)
+- 路线 1（`v3` 语料门禁 + Fuzz 目标补齐 + 调试期测试提速）已完成全量验证并提交本地 `main`，正推进路线 2（编程语言识别真实代码混淆矩阵基准与误报治理）。
+
+### 路线 1：v3 语料门禁、Fuzz 目标补齐与调试期测试提速（2026-12-30）
+
+- **改动范围**：
+  1. **`v3` 识别 + `--facts` 严格语料与 CI 门禁**（[generate_corpus_v3_fixtures.py](../../tools/generate_corpus_v3_fixtures.py)、[corpus-v3/manifest.json](../../fixtures/corpus-v3/manifest.json)、[evaluate_file_corpus.py](../../scripts/evaluate_file_corpus.py)、[ci.yml](../../.github/workflows/ci.yml)、[release.yml](../../.github/workflows/release.yml)）：
+     - 新增 32 份紧凑自生成夹具（总计 73,334 B），覆盖 `v0.4.0` 第 1–3 批格式（BMP/TGA/BigTIFF/PSB/Aseprite/CRW、XLSB/VSDX/Pages/Numbers/Keynote、MSG/VSD/加密 OOXML/MSI/PUB/OneNote、WAV/RF64/FLAC/MP3/Opus/MP4/MKV/Raw DIB AVI、ASCII DXF/FBX/Binary STL/Draco/AUP3/Feather V1/Gzip）。
+     - `evaluate_file_corpus.py` 新增 `--suite v3`（保留 `v1` 58 用例、`v2` 88 用例不变），同时执行 `--jsonl-report`（64 输入 / 184 用例）与 `--batch --facts --jsonl`（21 份带事实断言输入 × 3 后缀变体 = 63 项严格 `--facts` 用例）。
+     - `ci.yml` 与 `release.yml` 升级至 `--suite v3 --strict`，`ci.yml` 同步补齐 `--locked` 与 `manifest.json` 哈希核验。
+  2. **Fuzz 目标与短读/事实不变量补齐**（[fuzz/Cargo.toml](../../fuzz/Cargo.toml)、[fuzz_encoding_facts.rs](../../fuzz/fuzz_targets/fuzz_encoding_facts.rs)、[fuzz_detect_reader.rs](../../fuzz/fuzz_targets/fuzz_detect_reader.rs)、[test_adversarial_fuzzing.rs](../../tests/test_adversarial_fuzzing.rs)）：
+     - 新增 `fuzz_encoding_facts`（27 类媒体/归档前缀引导，`bytes` vs `reader` vs `with_core` 一致性 + 紧预算）与 `fuzz_detect_reader`（1–13 B `ShortChunkReader` 短读 + 4 档预算，`reader` vs `core` vs `bytes` 一致性），5 个 fuzz target 全部通过 `cargo check --manifest-path fuzz/Cargo.toml`。
+     - 将同类确定性混沌与真实夹具 1B/7B 短读回归纳入 `tests/test_adversarial_fuzzing.rs`，确保三平台常规 CI 每次必跑。
+  3. **调试期 `cargo test` 提速（零跳过、零削弱断言）**（[test_performance_bench.rs](../../tests/test_performance_bench.rs)、[test_anti_overfitting_bench.rs](../../tests/test_anti_overfitting_bench.rs)、[test_fresh_large_dataset_bench.rs](../../tests/test_fresh_large_dataset_bench.rs)、[test_phase18_ooxml_and_text_bench.rs](../../tests/test_phase18_ooxml_and_text_bench.rs)）：
+     - 保留 100% 样本与所有断言在常规 `cargo test` 中执行，仅在 `debug_assertions` 且未设 `KINDPROBE_FULL_BENCH` 时收窄纯重复计时循环次数；`--release` 或 `KINDPROBE_FULL_BENCH=1` 仍运行原全量压测次数。
+- **验证结论**：
+  - `cargo fmt --check`、`cargo check --manifest-path fuzz/Cargo.toml`、`cargo clippy --locked --all-targets --all-features -- -D warnings`（0 警告）全过。
+  - `cargo test --locked --all-targets` + `cargo test --locked --doc`：**67 套件 / 335 项测试全部通过**（0 失败，0 忽略）；调试期热跑耗时由 `~60.7s` 降至实测个位数秒。
+  - `tools/generate_exported_fixtures.py --check`（6/6）与 `tools/generate_corpus_v3_fixtures.py --check`（32/32）全过。
+  - `evaluate_file_corpus.py` Debug/Release 均通过：`v1` 58/58、`v2` 88/88、`v3` **184/184 识别 + 63/63 `--facts` 全绿**。
 - `v0.3.1` 发布基线为 `d3b734b`。CSV/TSV 修复、ZIP 优化和 v1 语料评测随该版本发布。 [变更日志](../../CHANGELOG.md#031---2026-12-28)
 - `v0.3.1` 的 Windows x64、Linux x64 和 macOS ARM64 发布包及对应 SHA-256 校验文件已上线。 [GitHub Release](https://github.com/vusiif/KindProbe/releases/tag/v0.3.1)
 - `v0.3.2` 已于 2026-12-28 从 `c3d10d8` 正式发布。变更包含 ZIP 去重优化、v2 语料扩充及三平台严格检查。 [变更日志](../../CHANGELOG.md#032---2026-12-28) · [GitHub Release](https://github.com/vusiif/KindProbe/releases/tag/v0.3.2)

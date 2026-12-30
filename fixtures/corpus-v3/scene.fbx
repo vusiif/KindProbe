@@ -1,0 +1,5 @@
+; FBX 7.4.0 project file
+; KindProbe fixture
+FBXHeaderExtension:  {
+	FBXHeaderVersion: 1003
+}

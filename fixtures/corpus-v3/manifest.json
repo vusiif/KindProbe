@@ -1,0 +1,365 @@
+[
+  {
+    "file": "canvas.bmp",
+    "expected_format": "bmp",
+    "expected_container": null,
+    "size_bytes": 822,
+    "sha256": "9410d63745608e2803a796e43e16220c22aaaa9fc4f3074fec4ff5d50b4be788",
+    "exporter": "Pillow 12.3.0",
+    "expected_facts": {
+      "detail_kind": "image",
+      "recompressibility": "high_generic",
+      "detail_fields": {
+        "encoding": "uncompressed",
+        "width": 16,
+        "height": 16
+      }
+    }
+  },
+  {
+    "file": "canvas.tga",
+    "expected_format": "tga",
+    "expected_container": null,
+    "size_bytes": 812,
+    "sha256": "378fb038261f71c910c11d5ca8e1dd7b4b8c65e937f6fbc5fa88a06d14647b94",
+    "exporter": "Pillow 12.3.0",
+    "expected_facts": {
+      "detail_kind": "image",
+      "recompressibility": "high_generic",
+      "detail_fields": {
+        "encoding": "uncompressed",
+        "width": 16,
+        "height": 16
+      }
+    }
+  },
+  {
+    "file": "tile.btf",
+    "expected_format": "bigtiff",
+    "expected_container": null,
+    "size_bytes": 940,
+    "sha256": "ff67a05d38ce2b8599661499315faf9bf06e672289d157cba9bd957ff90854f2",
+    "exporter": "Python 3.15.2 struct (BigTIFF LE)",
+    "expected_facts": {
+      "detail_kind": "image",
+      "recompressibility": "high_generic",
+      "detail_fields": {
+        "encoding": "uncompressed",
+        "width": 16,
+        "height": 16
+      }
+    }
+  },
+  {
+    "file": "layer.psb",
+    "expected_format": "psb",
+    "expected_container": null,
+    "size_bytes": 50,
+    "sha256": "487fd7c33c6ffe94a7e0437649d9c04a7cfe0b5b3510d64955856640950dd70a",
+    "exporter": "Python 3.15.2 struct (8BPS v2)"
+  },
+  {
+    "file": "sprite.aseprite",
+    "expected_format": "aseprite",
+    "expected_container": null,
+    "size_bytes": 128,
+    "sha256": "a675973acf7717683aead11fc4042ea732be4059452ed8a74a10f9a3acb5d76d",
+    "exporter": "Python 3.15.2 struct (Aseprite)"
+  },
+  {
+    "file": "raw.crw",
+    "expected_format": "crw",
+    "expected_container": null,
+    "size_bytes": 18,
+    "sha256": "e1ce1766d022f584cc1a7abbd292d4db6199ab966b85ef68e7278cdefa64a964",
+    "exporter": "Python 3.15.2 struct (CIFF LE)"
+  },
+  {
+    "file": "workbook.xlsb",
+    "expected_format": "xlsb",
+    "expected_container": "zip",
+    "size_bytes": 699,
+    "sha256": "65b7df5ba6a762f2d61028169e4ee58c78641675a8c74c4ee5fae6516250e892",
+    "exporter": "Python 3.15.2 zipfile (OPC XLSB)",
+    "expected_facts": {
+      "detail_kind": "zip_archive",
+      "recompressibility": "deflate_recompressible"
+    }
+  },
+  {
+    "file": "diagram.vsdx",
+    "expected_format": "vsdx",
+    "expected_container": "zip",
+    "size_bytes": 804,
+    "sha256": "e08ccc93161b1cb03eee7ebbd647c890ba0e0c1263de9a212ef93f9b85101caa",
+    "exporter": "Python 3.15.2 zipfile (Visio OOXML)",
+    "expected_facts": {
+      "detail_kind": "zip_archive",
+      "recompressibility": "deflate_recompressible"
+    }
+  },
+  {
+    "file": "notes.pages",
+    "expected_format": "pages",
+    "expected_container": "zip",
+    "size_bytes": 284,
+    "sha256": "bfe4ae61aac01d4c20ee7e84cf150a66e1e29c658bd4ff461def72209e442c94",
+    "exporter": "Python 3.15.2 zipfile (iWork Pages)",
+    "expected_facts": {
+      "detail_kind": "zip_archive",
+      "recompressibility": "high_generic"
+    }
+  },
+  {
+    "file": "budget.numbers",
+    "expected_format": "numbers",
+    "expected_container": "zip",
+    "size_bytes": 426,
+    "sha256": "9e7581ac0f17873e390f5c34ccd0c102ec81bcd7163ceb63dc504dd47c318485",
+    "exporter": "Python 3.15.2 zipfile (iWork Numbers)",
+    "expected_facts": {
+      "detail_kind": "zip_archive",
+      "recompressibility": "high_generic"
+    }
+  },
+  {
+    "file": "slides.key",
+    "expected_format": "keynote",
+    "expected_container": "zip",
+    "size_bytes": 403,
+    "sha256": "1ce5d5684dd2783668cb276d9d61ae746f628e663b0ac38457b68393c337d7a0",
+    "exporter": "Python 3.15.2 zipfile (iWork Keynote)",
+    "expected_facts": {
+      "detail_kind": "zip_archive",
+      "recompressibility": "high_generic"
+    }
+  },
+  {
+    "file": "message.msg",
+    "expected_format": "msg",
+    "expected_container": "cfb",
+    "size_bytes": 9728,
+    "sha256": "5f92bf5e15f7968f695e9deb7e902f25e5786d973b3abbc43a3d6a552608f5e6",
+    "exporter": "Python 3.15.2 MS-CFB v3 (OXMSG)"
+  },
+  {
+    "file": "drawing.vsd",
+    "expected_format": "vsd",
+    "expected_container": "cfb",
+    "size_bytes": 5632,
+    "sha256": "76ac9527e44422e0c2c8873b50cf5e4c1ea3efc07bec6699c46be0c631436a76",
+    "exporter": "Python 3.15.2 MS-CFB v3 (Visio)"
+  },
+  {
+    "file": "encrypted.docx",
+    "expected_format": "ooxml_encrypted",
+    "expected_container": "cfb",
+    "size_bytes": 9728,
+    "sha256": "5819f587fe401301e65ad7eb7af207adbfe8553833b3425f801ae1396c28d51c",
+    "exporter": "Python 3.15.2 MS-CFB v3 (MS-OFFCRYPTO)"
+  },
+  {
+    "file": "installer.msi",
+    "expected_format": "msi",
+    "expected_container": "cfb",
+    "size_bytes": 5632,
+    "sha256": "34dd3bc7475950224f26f593aa0e8819fc84a473ef00b60cf307b5689ddf4853",
+    "exporter": "Python 3.15.2 MS-CFB v3 (MSI CLSID)"
+  },
+  {
+    "file": "brochure.pub",
+    "expected_format": "pub",
+    "expected_container": "cfb",
+    "size_bytes": 5632,
+    "sha256": "22dfd968ddf262f81a5f72811599279ba34f7656f4ff94fd474762eb143b782c",
+    "exporter": "Python 3.15.2 MS-CFB v3 (Publisher CLSID)"
+  },
+  {
+    "file": "notebook.one",
+    "expected_format": "one",
+    "expected_container": null,
+    "size_bytes": 64,
+    "sha256": "8ef8985d327c457daa0f2a5db6cc84feeae354a466daf590d2a52dff59cad66a",
+    "exporter": "Python 3.15.2 struct (MS-ONESTORE)"
+  },
+  {
+    "file": "tone.wav",
+    "expected_format": "wav",
+    "expected_container": "riff",
+    "size_bytes": 878,
+    "sha256": "249eaad3a42aab78b906c9600515d415ce86f68d9f03b963425fcf1d21f2c499",
+    "exporter": "ffmpeg version N-126947-g45f3fecca9-20260928 pcm_s16le",
+    "expected_facts": {
+      "detail_kind": "audio",
+      "recompressibility": "high_generic",
+      "detail_fields": {
+        "encoding": "pcm"
+      }
+    }
+  },
+  {
+    "file": "tone_rf64.wav",
+    "expected_format": "wav",
+    "expected_container": "riff",
+    "size_bytes": 240,
+    "sha256": "788041ea8ab8925e9aadfcbd19fa7e5dd3866d0527d855adfd1d30cd8344c23a",
+    "exporter": "Python 3.15.2 struct (RF64 PCM16)",
+    "expected_facts": {
+      "detail_kind": "audio",
+      "recompressibility": "high_generic",
+      "detail_fields": {
+        "encoding": "pcm"
+      }
+    }
+  },
+  {
+    "file": "tone.flac",
+    "expected_format": "flac",
+    "expected_container": null,
+    "size_bytes": 8484,
+    "sha256": "36a8ed7340e56db83c49dfc15e5e0f05742e6925915ba0068e32a2392f22fd1e",
+    "exporter": "ffmpeg version N-126947-g45f3fecca9-20260928 flac",
+    "expected_facts": {
+      "detail_kind": "audio",
+      "recompressibility": "already_compressed",
+      "detail_fields": {
+        "encoding": "flac"
+      }
+    }
+  },
+  {
+    "file": "tone.mp3",
+    "expected_format": "mp3",
+    "expected_container": null,
+    "size_bytes": 2348,
+    "sha256": "1a73f3e7f5df7d7ea06e8b5621ca01d11bfd30bc9c0f3817290c10a67e0d5e65",
+    "exporter": "ffmpeg version N-126947-g45f3fecca9-20260928 libmp3lame",
+    "expected_facts": {
+      "detail_kind": "audio",
+      "recompressibility": "already_compressed",
+      "detail_fields": {
+        "encoding": "mp3"
+      }
+    }
+  },
+  {
+    "file": "tone.opus",
+    "expected_format": "opus",
+    "expected_container": "ogg",
+    "size_bytes": 446,
+    "sha256": "694a36def6eba4bbebad5781395aef5a1881cb4b16e4e22d6b6d21cbde5227e1",
+    "exporter": "ffmpeg version N-126947-g45f3fecca9-20260928 libopus",
+    "expected_facts": {
+      "detail_kind": "audio",
+      "recompressibility": "already_compressed",
+      "detail_fields": {
+        "encoding": "opus"
+      }
+    }
+  },
+  {
+    "file": "clip.mp4",
+    "expected_format": "mp4",
+    "expected_container": "isobmff",
+    "size_bytes": 1709,
+    "sha256": "63dbac2a10c02504cfe19bb1983c4d7d2876638e5b2b92eaeaee6f004ae67309",
+    "exporter": "ffmpeg version N-126947-g45f3fecca9-20260928 libx264",
+    "expected_facts": {
+      "detail_kind": "video",
+      "recompressibility": "already_compressed",
+      "detail_fields": {
+        "has_uncompressed_video": false
+      }
+    }
+  },
+  {
+    "file": "clip.mkv",
+    "expected_format": "mkv",
+    "expected_container": "matroska",
+    "size_bytes": 1486,
+    "sha256": "1ea2300df255a067dd061e46b3c9aea112b000649fabdd2cdc8185eb6c603871",
+    "exporter": "ffmpeg version N-126947-g45f3fecca9-20260928 libx264",
+    "expected_facts": {
+      "detail_kind": "video",
+      "recompressibility": "already_compressed",
+      "detail_fields": {
+        "has_uncompressed_video": false
+      }
+    }
+  },
+  {
+    "file": "raw_clip.avi",
+    "expected_format": "avi",
+    "expected_container": "riff",
+    "size_bytes": 7346,
+    "sha256": "9360dd13d90d73a4d1d77a93f2537d00da0020f548a64302e2e0d8d6086fcfc8",
+    "exporter": "ffmpeg version N-126947-g45f3fecca9-20260928 rawvideo DIB",
+    "expected_facts": {
+      "detail_kind": "video",
+      "recompressibility": "high_generic",
+      "detail_fields": {
+        "has_uncompressed_video": true
+      }
+    }
+  },
+  {
+    "file": "part.dxf",
+    "expected_format": "dxf",
+    "expected_container": null,
+    "size_bytes": 60,
+    "sha256": "eae77f34b586d3b62e9d019399aff4cf9ab0da361e7e14e55bb5221af2d1a47e",
+    "exporter": "Python 3.15.2 ASCII DXF"
+  },
+  {
+    "file": "scene.fbx",
+    "expected_format": "fbx",
+    "expected_container": null,
+    "size_bytes": 94,
+    "sha256": "211244811708f3028793a1185a15cf29ae7be51098b22052481060e390ca8b0c",
+    "exporter": "Python 3.15.2 ASCII FBX"
+  },
+  {
+    "file": "mesh.stl",
+    "expected_format": "stl",
+    "expected_container": null,
+    "size_bytes": 134,
+    "sha256": "1b87e2d36e43c3be9d4a6be7bc6a9edce90ec72ec9501894cab4c1b3e1989e7f",
+    "exporter": "Python 3.15.2 struct (Binary STL)"
+  },
+  {
+    "file": "mesh.drc",
+    "expected_format": "draco",
+    "expected_container": null,
+    "size_bytes": 16,
+    "sha256": "26f51b10e8ed0c30b2740273bebb8a62c11e92050ffc24ed1094f25026368a9a",
+    "exporter": "Python 3.15.2 struct (Draco)"
+  },
+  {
+    "file": "project.aup3",
+    "expected_format": "aup3",
+    "expected_container": "sqlite3",
+    "size_bytes": 8192,
+    "sha256": "15cfca89b15677ef2fc786d63da9ed72dde0c7587fd999d9815bf72d1a1cbe02",
+    "exporter": "SQLite 3.53.4 (AUDY)"
+  },
+  {
+    "file": "table.feather",
+    "expected_format": "feather",
+    "expected_container": null,
+    "size_bytes": 28,
+    "sha256": "2de1a0b188125666b97f0c87ed855113950d6ea95e18edd2e9941858f719bc7f",
+    "exporter": "Python 3.15.2 struct (Feather V1)"
+  },
+  {
+    "file": "archive.gz",
+    "expected_format": "gzip",
+    "expected_container": "gzip",
+    "size_bytes": 71,
+    "sha256": "2f65efb5fc92c1b9724eb9955cded08bf005303812eb23efda911bdd48e65d87",
+    "exporter": "Python 3.15.2 gzip",
+    "expected_facts": {
+      "detail_kind": "archive_stream",
+      "recompressibility": "deflate_recompressible"
+    }
+  }
+]

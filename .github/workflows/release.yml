@@ -62,9 +62,9 @@ jobs:
         with:
           python-version: '3.13'
 
-      - name: Check v2 identification corpus
+      - name: Check v3 identification and facts corpus
         run: >-
-          python scripts/evaluate_file_corpus.py --suite v2 --strict
+          python scripts/evaluate_file_corpus.py --suite v3 --strict
           --binary target/${{ matrix.target }}/release/kindprobe${{ matrix.ext }}
 
       - name: Package artifact (Unix)

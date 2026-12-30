@@ -756,7 +756,12 @@ fn test_fresh_large_scale_multi_stage_benchmark() {
     // Part 1: High-Volume In-Memory Multi-Format Stress Test (Phase 16 Engine)
     // =========================================================================
     // 1,000,000 total interleaved operations across all samples
-    let total_ops = 1_000_000usize;
+    let total_ops = if !cfg!(debug_assertions) || std::env::var_os("KINDPROBE_FULL_BENCH").is_some()
+    {
+        1_000_000usize
+    } else {
+        total_sample_count * 2
+    };
     let rounds = total_ops / total_sample_count;
     let actual_ops = rounds * total_sample_count;
 

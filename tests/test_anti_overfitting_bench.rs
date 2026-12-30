@@ -52,6 +52,14 @@ fn create_cfb_ppt(has_current_user: bool) -> Vec<u8> {
     comp.into_inner().into_inner()
 }
 
+fn bench_iters(release_iters: usize, debug_iters: usize) -> usize {
+    if !cfg!(debug_assertions) || std::env::var_os("KINDPROBE_FULL_BENCH").is_some() {
+        release_iters
+    } else {
+        debug_iters
+    }
+}
+
 #[test]
 fn test_anti_overfitting_comprehensive_benchmark() {
     let opts = DetectOptions::default();
@@ -139,7 +147,7 @@ fn test_anti_overfitting_comprehensive_benchmark() {
     ];
 
     let total_samples = mixed_samples.len();
-    let rounds = 2_000;
+    let rounds = bench_iters(2_000, 2);
     let total_operations = total_samples * rounds;
 
     println!("[1] Dynamic Mixed-Stream Detection (55 Formats Interleaved):");
@@ -225,7 +233,7 @@ fn test_anti_overfitting_comprehensive_benchmark() {
         }),
     ];
 
-    let text_iterations = 20_000;
+    let text_iterations = bench_iters(20_000, 5);
     for (desc, expected_ext, data) in &complex_text_cases {
         let rep = detect_bytes(data, &opts).expect("detect complex text");
         let detected = rep.recommended_extension.as_deref().unwrap_or("none");
@@ -298,7 +306,7 @@ fn test_anti_overfitting_comprehensive_benchmark() {
         ),
     ];
 
-    let miss_iterations = 50_000;
+    let miss_iterations = bench_iters(50_000, 10);
     for (desc, data, forbidden) in &near_misses {
         let rep = detect_bytes(data, &opts).expect("detect near miss");
         assert_ne!(
@@ -329,7 +337,7 @@ fn test_anti_overfitting_comprehensive_benchmark() {
     // =========================================================================
     println!("\n[4] Payload Size Scaling (Unknown Binary Stress):");
     let sizes = [16, 64, 512, 4096, 65536, 262144];
-    let size_iterations = 20_000;
+    let size_iterations = bench_iters(20_000, 5);
     for &sz in &sizes {
         let data: Vec<u8> = (0..sz).map(|i| (i * 71 + 3) as u8).collect();
         let start = Instant::now();
@@ -387,7 +395,7 @@ fn test_anti_overfitting_comprehensive_benchmark() {
     containers.push(("MS-XLS Book (BIFF5) CFB", create_cfb_xls("Book", 0x0500)));
     containers.push(("MS-PPT PowerPoint CFB", create_cfb_ppt(true)));
 
-    let container_iter = 3_000;
+    let container_iter = bench_iters(3_000, 5);
     for (desc, buf) in &containers {
         let mut cur = Cursor::new(buf);
         let rep = detect_reader(&mut cur, &opts).expect("detect container");
