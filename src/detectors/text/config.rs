@@ -169,13 +169,8 @@ fn is_toml_assignment(line: &str) -> bool {
         return false;
     }
     // Reject ALL_CAPS .env variables without section headers by requiring valid TOML bare/dotted key
-    let valid_key = k
-        .bytes()
-        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.' | b'"' | b'\''));
-    if !valid_key {
-        return false;
-    }
-    true
+    k.bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.' | b'"' | b'\''))
 }
 
 fn is_toml_typed_value(line: &str) -> bool {
