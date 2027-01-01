@@ -12,8 +12,8 @@ categories = ["filesystem", "parsing", "command-line-utilities"]
 exclude = [".agents/", ".github/", "docs/", "fuzz/", "research/", "scripts/", "tasks/", "tools/"]
 
 [dependencies]
-zip = { version = "9.8", default-features = false, features = ["deflate"] }
-flate2 = { version = "1.0", default-features = false, features = ["rust_backend"] }
+zip = { version = "9.8", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+flate2 = { version = "1.0", default-features = false, features = ["zlib-rs"] }
 quick-xml = "0.43"
 cfb = "0.17.0"
 serde = { version = "1.0", features = ["derive"] }
