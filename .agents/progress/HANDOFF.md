@@ -1,5 +1,19 @@
 # KindProbe 架构与工程交接文档 (HANDOFF)
 
+## 最新交接（2027-01-01，依赖瘦身：`zip` 去 `zopfli` + `flate2` 统一 `zlib-rs`）
+
+- **[已完成]**：
+  - `main`（`90d4e73d4d243771633e79a058c4b0245d24281f`）与 `toss-integration`（`38140fb6612f02352ee693ff077d7921ef7a2862`，基于 `9ee7995`）同步修改 `Cargo.toml` 并刷新 `Cargo.lock`（各 `-43` 行，移除 `zopfli`、`miniz_oxide`、`adler2`、`simd-adler32`、`log`；原生目标下 `bumpalo` 不再激活）：
+    - `zip`：`features = ["deflate"]` → `features = ["deflate-flate2-zlib-rs"]`（保持 `default-features = false`）
+    - `flate2`：`features = ["rust_backend"]` → `features = ["zlib-rs"]`（保持 `default-features = false`）
+- **[当前状态]**：
+  - `main` 验收全绿：`cargo fmt --check`、严格 Clippy（0 警告）、`cargo test --locked --all-targets` + `--doc`（**68 套件 / 337 项通过**）、`cargo check --manifest-path fuzz/Cargo.toml`、`evaluate_file_corpus.py --suite v3 --strict`（**184/184 识别 + 63/63 `--facts`**），`cargo tree -i zopfli` / `miniz_oxide` 均无匹配。
+  - `toss-integration` 验收全绿：`cargo test --locked`（**63 套件 / 275 项通过**）、`cargo test --locked --no-default-features --features toss-core --lib --test test_toss_contract_matrix --test test_reader_contract --test test_toss_io_profile`（**4 套件 / 11 项通过**），`cargo tree --no-default-features --features toss-core -i zopfli` / `miniz_oxide` 均无匹配（注：不带目标过滤直接运行 `cargo test --no-default-features --features toss-core` 时，原有依赖 `report` 特性的集成测试无法编译，属 `toss-integration` 既有状态）。
+  - `main` 与 `toss-integration` 均已提交并推送至 `origin`。
+- **[待办与阻塞]**：
+  - 将 `toss-integration` 新提交号 `38140fb6612f02352ee693ff077d7921ef7a2862` 交给上游 Toss 更新 `rev` 并刷新 `Cargo.lock`。
+  - 如上游后续下发 `KindProbe识别TIFF与ICO任务书`，再基于 `38140fb` 继续在 `toss-integration` 推进。
+
 ## 主线交接（2026-12-30，路线 1–3 已全部提交并推送）
 
 ### 分支与发布状态
